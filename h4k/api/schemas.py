@@ -1537,6 +1537,48 @@ class DisclosurePackResult(BaseModel):
     sandbox: bool = False
 
 
+# ---- Exploit-DB mirror search + MSF delta + technology -> CVE ----
+class VulnIntelRequest(BaseModel):
+    """Offline exploit/CVE intelligence from operator-supplied input.
+
+    `exploit_query`/`cve`/`platform`/`exploit_type` search a local Exploit-DB
+    mirror in the upstream ``files_exploits.csv`` format. The mirror path is
+    `exploitdb_csv` or the `H4K_EXPLOITDB_CSV` environment variable; h4k
+    bundles no Exploit-DB data, so without a mirror the search is empty with a
+    hint. `technologies` accepts WhatWeb/Wappalyzer-style fingerprints
+    (``"nginx 1.18.0"`` or ``{name, version}``) and links them to curated CVEs.
+    `modules`/`baseline_modules` are Metasploit module name lists; the delta
+    names what is new since baseline. Linked CVEs and new mapped modules ledger
+    on `host` when `engagement_id` is set (scope-enforced). Nothing runs
+    Metasploit, scans a host or fetches Exploit-DB.
+    """
+
+    exploit_query: str = ""
+    cve: str = ""
+    platform: str = ""
+    exploit_type: str = ""
+    verified_only: bool = False
+    exploit_limit: int = Field(default=10, ge=1, le=50)
+    exploitdb_csv: str = ""
+    technologies: list[Any] = Field(default_factory=list)
+    modules: list[Any] = Field(default_factory=list)
+    baseline_modules: list[Any] | None = None
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class VulnIntelResult(BaseModel):
+    mirror: dict[str, Any] = Field(default_factory=dict)
+    exploits: dict[str, Any] | None = None
+    msf_delta: dict[str, Any] | None = None
+    technologies: list[dict[str, Any]] = []
+    summary: dict[str, Any] = Field(default_factory=dict)
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = []
+
+
 # ---- AI-style patch ranking + regression tests + false-positive judge ----
 class PatchReviewRequest(BaseModel):
     """Offline review inputs supplied by the operator.
