@@ -1543,9 +1543,9 @@ class VulnIntelRequest(BaseModel):
 
     `exploit_query`/`cve`/`platform`/`exploit_type` search a local Exploit-DB
     mirror in the upstream ``files_exploits.csv`` format. The mirror path is
-    `exploitdb_csv` or the `H4K_EXPLOITDB_CSV` environment variable; h4k
-    bundles no Exploit-DB data, so without a mirror the search is empty with a
-    hint. `technologies` accepts WhatWeb/Wappalyzer-style fingerprints
+    read only from the `H4K_EXPLOITDB_CSV` environment variable; h4k bundles no
+    Exploit-DB data, so without a mirror the search is empty with a hint.
+    `technologies` accepts WhatWeb/Wappalyzer-style fingerprints
     (``"nginx 1.18.0"`` or ``{name, version}``) and links them to curated CVEs.
     `modules`/`baseline_modules` are Metasploit module name lists; the delta
     names what is new since baseline. Linked CVEs and new mapped modules ledger
@@ -1559,7 +1559,6 @@ class VulnIntelRequest(BaseModel):
     exploit_type: str = ""
     verified_only: bool = False
     exploit_limit: int = Field(default=10, ge=1, le=50)
-    exploitdb_csv: str = ""
     technologies: list[Any] = Field(default_factory=list)
     modules: list[Any] = Field(default_factory=list)
     baseline_modules: list[Any] | None = None

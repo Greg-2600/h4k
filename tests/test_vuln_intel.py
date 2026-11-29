@@ -64,32 +64,38 @@ def test_no_mirror_returns_empty_result_with_hint(
     assert "does not bundle" in result["hint"]
 
 
-def test_mirror_comes_from_env_or_explicit_path(
-    mirror: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_mirror_comes_from_env(mirror: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("H4K_EXPLOITDB_CSV", str(mirror))
     result = search_exploits("demo")
     assert result["mirror"]["configured"] is True
     assert result["mirror"]["path"] == str(mirror)
     assert result["mirror"]["rows"] == 3
-    explicit = search_exploits("demo", csv_path=str(mirror))
-    assert explicit["total"] == result["total"] == 3
-    entries, path = load_mirror(str(mirror))
+    entries, path = load_mirror()
     assert path == str(mirror)
     assert entries is not None and len(entries) == 3
 
 
-def test_missing_or_unreadable_mirror_is_a_clear_error(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="mirror not found"):
-        search_exploits("demo", csv_path=str(tmp_path / "missing.csv"))
+def test_missing_or_unreadable_mirror_is_a_clear_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    missing = tmp_path / "missing.csv"
+    monkeypatch.setenv("H4K_EXPLOITDB_CSV", str(missing))
+    with pytest.raises(ValueError, match="mirror not found") as excinfo:
+        search_exploits("demo")
+    assert str(missing) not in str(excinfo.value)
     bad = tmp_path / "bad.csv"
     bad.write_bytes(b"\xff\xfe\x00bad")
-    with pytest.raises(ValueError, match="could not read"):
-        search_exploits("demo", csv_path=str(bad))
+    monkeypatch.setenv("H4K_EXPLOITDB_CSV", str(bad))
+    with pytest.raises(ValueError, match="could not read") as excinfo:
+        search_exploits("demo")
+    assert str(bad) not in str(excinfo.value)
 
 
-def test_search_by_keyword_cve_platform_type_and_limits(mirror: Path) -> None:
-    demo = search_exploits("demo", csv_path=str(mirror))
+def test_search_by_keyword_cve_platform_type_and_limits(
+    mirror: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("H4K_EXPLOITDB_CSV", str(mirror))
+    demo = search_exploits("demo")
     assert demo["total"] == 3
     assert [entry["id"] for entry in demo["entries"]] == [
         "EDB-990001",
@@ -101,50 +107,52 @@ def test_search_by_keyword_cve_platform_type_and_limits(mirror: Path) -> None:
     assert demo["entries"][0]["verified"] is True
     assert demo["entries"][0]["author"] == "Fixture Author"
 
-    by_cve = search_exploits(cve="2099-0001", csv_path=str(mirror))
+    by_cve = search_exploits(cve="2099-0001")
     assert by_cve["cve"] == "CVE-2099-0001"
     assert by_cve["total"] == 1
     assert by_cve["entries"][0]["id"] == "EDB-990001"
     assert "cve" in by_cve["entries"][0]["matched_on"]
 
-    by_id = search_exploits("EDB-990003", csv_path=str(mirror))
+    by_id = search_exploits("EDB-990003")
     assert [entry["id"] for entry in by_id["entries"]] == ["EDB-990003"]
     assert "id" in by_id["entries"][0]["matched_on"]
 
-    local_windows = search_exploits(
-        "", platform="Windows", etype="local", csv_path=str(mirror)
-    )
+    local_windows = search_exploits("", platform="Windows", etype="local")
     assert local_windows["total"] == 1
     assert local_windows["entries"][0]["platform"] == "windows"
 
-    verified = search_exploits("", verified_only=True, csv_path=str(mirror))
+    verified = search_exploits("", verified_only=True)
     assert verified["total"] == 2
     assert all(entry["verified"] for entry in verified["entries"])
 
-    limited = search_exploits("", limit=2, csv_path=str(mirror))
+    limited = search_exploits("", limit=2)
     assert limited["total"] == 3
     assert limited["count"] == 2
     assert len(limited["entries"]) == 2
 
-    miss = search_exploits("does-not-exist-anywhere", csv_path=str(mirror))
+    miss = search_exploits("does-not-exist-anywhere")
     assert miss["entries"] == []
     assert "No matching entries" in miss["hint"]
 
     with pytest.raises(ValueError, match="limit"):
-        search_exploits(limit=0, csv_path=str(mirror))
+        search_exploits(limit=0)
     with pytest.raises(ValueError, match="limit"):
-        search_exploits(limit="many", csv_path=str(mirror))
+        search_exploits(limit="many")
 
 
-def test_header_only_mirror_browses_empty(mirror: Path, tmp_path: Path) -> None:
+def test_header_only_mirror_browses_empty(
+    mirror: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     empty = tmp_path / "empty.csv"
     empty.write_text(HEADER, encoding="utf-8")
-    result = search_exploits("", csv_path=str(empty))
+    monkeypatch.setenv("H4K_EXPLOITDB_CSV", str(empty))
+    result = search_exploits("")
     assert result["mirror"]["configured"] is True
     assert result["mirror"]["rows"] == 0
     assert result["total"] == 0
     assert "0 rows" in result["hint"]
-    assert search_exploits("", csv_path=str(mirror))["total"] == 3
+    monkeypatch.setenv("H4K_EXPLOITDB_CSV", str(mirror))
+    assert search_exploits("")["total"] == 3
 
 
 def test_msf_delta_names_new_modules_and_links_known_cves() -> None:
@@ -181,8 +189,9 @@ def test_msf_delta_names_new_modules_and_links_known_cves() -> None:
 
 
 def test_technology_to_cve_is_version_aware_and_cross_links_mirror(
-    mirror: Path,
+    mirror: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setenv("H4K_EXPLOITDB_CSV", str(mirror))
     items = tech_to_cve(
         [
             "vsftpd 2.3.4",
@@ -192,7 +201,6 @@ def test_technology_to_cve_is_version_aware_and_cross_links_mirror(
             "apache 2.4.51",
             {"name": "smb"},
         ],
-        csv_path=str(mirror),
     )
     results = {(item["name"], item["version"]): item for item in items}
     assert [cve["id"] for cve in results[("vsftpd", "2.3.4")]["cves"]] == [
@@ -213,7 +221,10 @@ def test_technology_to_cve_is_version_aware_and_cross_links_mirror(
         tech_to_cve([123])
 
 
-def test_analyze_validates_input_and_combines_sections(mirror: Path) -> None:
+def test_analyze_validates_input_and_combines_sections(
+    mirror: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("H4K_EXPLOITDB_CSV", str(mirror))
     with pytest.raises(ValueError, match="required"):
         analyze()
     with pytest.raises(ValueError, match="technologies must be a list"):
@@ -225,7 +236,6 @@ def test_analyze_validates_input_and_combines_sections(mirror: Path) -> None:
         technologies=[{"name": "vsftpd", "version": "2.3.4"}],
         modules=["exploit/windows/smb/ms17_010_eternalblue"],
         baseline_modules=["auxiliary/scanner/ssh/ssh_enumusers"],
-        exploitdb_csv=str(mirror),
     )
     assert result["sandbox"] is False
     assert result["mirror"]["rows"] == 3
@@ -277,12 +287,14 @@ def test_invalid_mirror_does_not_block_tech_or_delta(
     assert result["msf_delta"]["added_count"] == 1
 
 
-def test_ledger_rows_cover_linked_cves_and_new_modules(mirror: Path) -> None:
+def test_ledger_rows_cover_linked_cves_and_new_modules(
+    mirror: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("H4K_EXPLOITDB_CSV", str(mirror))
     result = analyze(
         technologies=[{"name": "vsftpd", "version": "2.3.4"}],
         modules=["exploit/windows/smb/ms17_010_eternalblue"],
         baseline_modules=[],
-        exploitdb_csv=str(mirror),
     )
     rows = to_ledger("10.10.10.77", result)
     assert {row["module"] for row in rows} == {"vuln-intel", "msf-delta"}
@@ -373,6 +385,7 @@ def test_router_sandbox_validation_and_ledger(
 def test_router_real_analysis_with_synthetic_mirror(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mirror: Path
 ) -> None:
+    monkeypatch.setenv("H4K_EXPLOITDB_CSV", str(mirror))
     client = _client(tmp_path, monkeypatch, sandbox=False)
     response = client.post(
         "/api/source/vuln-intel",
@@ -385,7 +398,6 @@ def test_router_real_analysis_with_synthetic_mirror(
             "modules": ["exploit/windows/smb/ms17_010_eternalblue"],
             "baseline_modules": ["auxiliary/scanner/ssh/ssh_enumusers"],
             "exploit_limit": 2,
-            "exploitdb_csv": str(mirror),
         },
     )
     assert response.status_code == 200
@@ -411,13 +423,22 @@ def test_router_real_analysis_with_synthetic_mirror(
         ).status_code
         == 400
     )
-    assert (
-        client.post(
-            "/api/source/vuln-intel",
-            json={"exploit_query": "demo", "exploitdb_csv": str(tmp_path / "no.csv")},
-        ).status_code
-        == 400
+
+
+def test_router_unknown_request_path_is_ignored(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mirror: Path
+) -> None:
+    monkeypatch.delenv("H4K_EXPLOITDB_CSV", raising=False)
+    client = _client(tmp_path, monkeypatch, sandbox=False)
+    response = client.post(
+        "/api/source/vuln-intel",
+        json={"exploit_query": "demo", "exploitdb_csv": str(mirror)},
     )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["mirror"]["configured"] is False
+    assert body["exploits"]["total"] == 0
+    assert body["exploits"]["hint"] == NO_MIRROR_HINT
 
 
 def test_router_no_mirror_hint_without_env(

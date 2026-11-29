@@ -1282,8 +1282,9 @@ def vuln_intel(req: VulnIntelRequest) -> VulnIntelResult:
     """Exploit-DB mirror search + Metasploit module delta + tech -> CVE.
 
     `exploit_query`/`cve`/`platform`/`exploit_type` search an operator-supplied
-    local Exploit-DB mirror (``files_exploits.csv``) named by `exploitdb_csv`
-    or `H4K_EXPLOITDB_CSV`; without a mirror the search is empty with a hint.
+    local Exploit-DB mirror (``files_exploits.csv``) named only by the
+    `H4K_EXPLOITDB_CSV` environment variable; without a mirror the search is
+    empty with a hint.
     `technologies` accepts WhatWeb/Wappalyzer-style fingerprints and links
     them to curated CVEs with version awareness. `modules`/`baseline_modules`
     compare Metasploit module lists offline and name what is new since
@@ -1323,7 +1324,6 @@ def vuln_intel(req: VulnIntelRequest) -> VulnIntelResult:
                 technologies=req.technologies,
                 modules=req.modules,
                 baseline_modules=req.baseline_modules,
-                exploitdb_csv=req.exploitdb_csv,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc

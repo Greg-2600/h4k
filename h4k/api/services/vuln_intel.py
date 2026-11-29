@@ -3,8 +3,8 @@
 Three offline helpers for the intelligence half of an assessment:
 
 * **Exploit-DB mirror search** reads an operator-supplied local mirror in the
-  upstream ``files_exploits.csv`` format (path in the request or
-  ``H4K_EXPLOITDB_CSV``). h4k bundles no Exploit-DB data and never fetches it;
+  upstream ``files_exploits.csv`` format named by the ``H4K_EXPLOITDB_CSV``
+  environment variable. h4k bundles no Exploit-DB data and never fetches it;
   without a configured mirror the search returns an empty result plus a hint.
 * **MSF module delta** compares operator-supplied current and baseline module
   lists to name what is new since the last update and links modules the
@@ -41,9 +41,9 @@ LIMITATIONS = (
 EXPLOITDB_ENV = "H4K_EXPLOITDB_CSV"
 MIRROR_FORMAT = "files_exploits.csv"
 NO_MIRROR_HINT = (
-    "No Exploit-DB mirror configured. Set H4K_EXPLOITDB_CSV or pass "
-    "exploitdb_csv pointing at an operator-supplied files_exploits.csv; h4k "
-    "does not bundle or fetch Exploit-DB data."
+    "No Exploit-DB mirror configured. Set H4K_EXPLOITDB_CSV to an "
+    "operator-supplied files_exploits.csv; h4k does not bundle or fetch "
+    "Exploit-DB data."
 )
 
 _WORD_RE = re.compile(r"[a-z0-9]+")
@@ -124,21 +124,18 @@ def _entry_from_row(row: dict[str, Any]) -> dict[str, Any] | None:
     }
 
 
-def _resolve_path(csv_path: str | None) -> str:
-    explicit = str(csv_path or "").strip()
-    if explicit:
-        return explicit
+def _resolve_path() -> str:
     return os.environ.get(EXPLOITDB_ENV, "").strip()
 
 
-def load_mirror(csv_path: str | None = None) -> tuple[list[dict[str, Any]] | None, str]:
-    """Load an operator-supplied Exploit-DB mirror; ``None`` when unconfigured."""
-    path_text = _resolve_path(csv_path)
+def load_mirror() -> tuple[list[dict[str, Any]] | None, str]:
+    """Load the operator-configured Exploit-DB mirror; ``None`` when unconfigured."""
+    path_text = _resolve_path()
     if not path_text:
         return None, ""
     path = Path(path_text).expanduser()
     if not path.is_file():
-        raise ValueError(f"Exploit-DB mirror not found: {path_text}")
+        raise ValueError("Exploit-DB mirror not found")
     try:
         with path.open(encoding="utf-8-sig", newline="") as handle:
             reader = csv.DictReader(handle)
@@ -149,7 +146,7 @@ def load_mirror(csv_path: str | None = None) -> tuple[list[dict[str, Any]] | Non
                 for row in reader
             ]
     except (OSError, UnicodeError, csv.Error) as exc:
-        raise ValueError(f"could not read Exploit-DB mirror: {exc}") from exc
+        raise ValueError("could not read Exploit-DB mirror") from exc
     entries = [entry for entry in (_entry_from_row(row) for row in rows) if entry]
     return entries, str(path)
 
@@ -254,11 +251,10 @@ def search_exploits(
     etype: str = "",
     limit: int = 10,
     verified_only: bool = False,
-    csv_path: str | None = None,
 ) -> dict[str, Any]:
-    """Search an operator-supplied Exploit-DB mirror; empty query browses it."""
+    """Search the configured Exploit-DB mirror; empty query browses it."""
     limit_value = _limit(limit)
-    entries, path = load_mirror(csv_path)
+    entries, path = load_mirror()
     cve_key = _normalize_cve(cve)
     base: dict[str, Any] = {
         "query": str(query or ""),
@@ -330,14 +326,12 @@ def _cve_public(
     return public
 
 
-def tech_to_cve(
-    technologies: list[Any], csv_path: str | None = None
-) -> list[dict[str, Any]]:
+def tech_to_cve(technologies: list[Any]) -> list[dict[str, Any]]:
     """Link WhatWeb/Wappalyzer fingerprints to curated CVEs (version-aware)."""
     if not isinstance(technologies, list):
         raise ValueError("technologies must be a list")
     try:
-        entries, _ = load_mirror(csv_path)
+        entries, _ = load_mirror()
     except ValueError:
         entries = None
     db = _cve_db()
@@ -438,7 +432,6 @@ def analyze(
     technologies: list[Any] | None = None,
     modules: list[Any] | None = None,
     baseline_modules: list[Any] | None = None,
-    exploitdb_csv: str | None = None,
 ) -> dict[str, Any]:
     """Build whichever exploit/CVE/delta sections the request asked for."""
     technologies = technologies or []
@@ -469,19 +462,18 @@ def analyze(
             etype=etype,
             limit=exploit_limit,
             verified_only=verified_only,
-            csv_path=exploitdb_csv,
         )
 
     delta = msf_delta(modules, baseline_modules) if wants_delta else None
-    linked = tech_to_cve(technologies, csv_path=exploitdb_csv) if technologies else []
+    linked = tech_to_cve(technologies) if technologies else []
     if exploits is not None:
         mirror = exploits["mirror"]
     else:
-        path = _resolve_path(exploitdb_csv)
+        path = _resolve_path()
         entries: list[dict[str, Any]] | None = None
         if technologies:
             try:
-                entries, path = load_mirror(exploitdb_csv)
+                entries, path = load_mirror()
             except ValueError:
                 entries = None
         mirror = {
