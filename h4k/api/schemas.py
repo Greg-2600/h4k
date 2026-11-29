@@ -1651,3 +1651,30 @@ class SimilarBugResult(BaseModel):
     embedder: str = ""
     limitations: str = ""
     sandbox: bool = False
+
+
+# ---- Prompt guard + AI cost badge + eval harness (Backlog #76) ----
+class PromptGuardRequest(BaseModel):
+    """Offline AI hygiene inputs; nothing is sent to a model or fetched.
+
+    `prompt` is operator-pasted text to strip secrets from, `usage` holds usage
+    and rate-card fields for the cost badge, and `fixtures` are eval rows
+    (``{id, input, expected, predicted?}``). Supply at least one section.
+    """
+
+    prompt: str = ""
+    usage: dict[str, Any] | None = None
+    fixtures: list[Any] = Field(default_factory=list)
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class PromptGuardResult(BaseModel):
+    guard: dict[str, Any] | None = None
+    cost: dict[str, Any] | None = None
+    evaluation: dict[str, Any] | None = None
+    summary: dict[str, Any] = Field(default_factory=dict)
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = []

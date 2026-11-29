@@ -26,6 +26,8 @@ from schemas import (
     OsPackageAuditResult,
     PatchReviewRequest,
     PatchReviewResult,
+    PromptGuardRequest,
+    PromptGuardResult,
     ReachabilityRequest,
     ReachabilityResult,
     RemediationPackRequest,
@@ -1401,6 +1403,62 @@ def patch_review(req: PatchReviewRequest) -> PatchReviewResult:
                 if entry["host"] not in skipped:
                     skipped.append(entry["host"])
     return PatchReviewResult(
+        **{
+            **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
+@router.post("/prompt-guard", response_model=PromptGuardResult)
+def prompt_guard(req: PromptGuardRequest) -> PromptGuardResult:
+    """Strip prompt secrets, build a cost badge and score eval fixtures offline.
+
+    `prompt` is sanitized with per-kind redaction counts only — secret values
+    are never echoed. `usage` feeds a deterministic token/cost/throughput
+    badge with a pluggable stub rate card and a fallback reason. `fixtures` are
+    scored with supplied predictions or an offline keyword stub. When a secret
+    is detected, a hygiene finding is ledgered on the labeled host when
+    `engagement_id` is set (scope-enforced). No model, price feed or network is
+    consulted; sandbox returns canned data.
+    """
+    from services import sandbox as sandbox_mode
+    from services.prompt_guard import analyze, sandbox_result, to_ledger
+
+    if not (req.prompt or req.usage or req.fixtures):
+        raise HTTPException(
+            status_code=400,
+            detail="prompt, usage or fixtures required",
+        )
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        try:
+            result = analyze(
+                prompt=req.prompt,
+                usage=req.usage,
+                fixtures=req.fixtures,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return PromptGuardResult(
         **{
             **result,
             "ingested": ingested,
