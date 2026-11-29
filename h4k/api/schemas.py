@@ -1610,3 +1610,44 @@ class PatchReviewResult(BaseModel):
     sandbox: bool = False
     ingested: int = 0
     skipped_out_of_scope: list[str] = []
+
+
+# ---- NL graph questions + similar-bug search (Backlog #75) ----
+class EngagementQueryRequest(BaseModel):
+    """A read-only natural-language question over the engagement graph."""
+
+    question: str = ""
+    limit: int = Field(default=10, ge=1, le=50)
+
+
+class EngagementQueryResult(BaseModel):
+    question: str = ""
+    intent: str = ""
+    answer: str = ""
+    data: dict[str, Any] = Field(default_factory=dict)
+    citations: list[dict[str, Any]] = []
+    confidence: str = "low"
+    limitations: str = ""
+    sandbox: bool = False
+
+
+class SimilarBugRequest(BaseModel):
+    """Rank candidate findings against a target finding (offline, read-only).
+
+    `candidates` may be supplied directly; when empty the engagement's vuln
+    inventory is used. `finding` is the target finding to compare against.
+    """
+
+    finding: dict[str, Any] | None = None
+    candidates: list[Any] = Field(default_factory=list)
+    limit: int = Field(default=10, ge=1, le=50)
+    threshold: float = Field(default=0.0, ge=0.0, le=1.0)
+
+
+class SimilarBugResult(BaseModel):
+    target: dict[str, Any] = Field(default_factory=dict)
+    matches: list[dict[str, Any]] = []
+    summary: dict[str, Any] = Field(default_factory=dict)
+    embedder: str = ""
+    limitations: str = ""
+    sandbox: bool = False
