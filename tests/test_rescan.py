@@ -140,3 +140,105 @@ def test_rescan_and_digest_router(tmp_path: Any, monkeypatch: Any) -> None:
     assert c.get("/api/engagement/nope/watch/digest").status_code == 404
     due = run_due_rescans(store)
     assert due["ran"] >= 0
+
+
+class _FakeStore:
+    """Minimal in-memory store for exercising the rescan scheduler."""
+
+    def __init__(self, engagements, configs, scopes):
+        self.engagements = engagements
+        self.configs = configs
+        self.scopes = scopes
+        self.recorded = []
+
+    def list_engagements(self):
+        return self.engagements
+
+    def get_watch_config(self, engagement_id):
+        return self.configs[engagement_id]
+
+    def get_engagement(self, engagement_id):
+        return self.scopes.get(engagement_id)
+
+    def record_scheduled_pass(self, engagement_id, when):
+        self.recorded.append((engagement_id, when))
+
+
+def test_scope_cidrs_handles_missing_and_present_scope():
+    from services.rescan import _scope_cidrs
+
+    assert _scope_cidrs(_FakeStore([], {}, {}), "nope") == []
+    store = _FakeStore([], {}, {"e1": {"scope": ["10.0.0.0/24"]}})
+    assert _scope_cidrs(store, "e1") == ["10.0.0.0/24"]
+
+
+def test_due_engagements_skips_bad_watch_config():
+    store = _FakeStore(
+        [{"id": "bad"}, {"id": "off"}],
+        {"off": {"interval": 0}},
+        {},
+    )
+
+    def _config(eid):
+        if eid == "bad":
+            raise ValueError("corrupt config")
+        return store.configs[eid]
+
+    store.get_watch_config = _config  # type: ignore[assignment]
+    assert due_engagements(store, now=1000.0) == []
+
+
+def test_run_due_rescans_aggregates_ipv4_and_records_pass(monkeypatch):
+    from services import auto_scan
+
+    calls = []
+
+    def _fake_pass(cidr, engagement_id):
+        calls.append((cidr, engagement_id))
+        return {"hosts": 1, "services": 2, "vulns": 3}
+
+    monkeypatch.setattr(auto_scan, "_run_one_pass", _fake_pass)
+    store = _FakeStore(
+        [{"id": "e1", "name": "Acme"}],
+        {"e1": {"interval": 60, "last_scheduled": None}},
+        {"e1": {"scope": ["10.0.0.0/24", "10.0.1.0/24", "2001:db8::/64", ""]}},
+    )
+    out = run_due_rescans(store, now=1000.0)
+    assert out == {
+        "ran": 1,
+        "results": [
+            {
+                "id": "e1",
+                "name": "Acme",
+                "hosts": 2,
+                "services": 4,
+                "vulns": 6,
+            }
+        ],
+    }
+    assert calls == [("10.0.0.0/24", "e1"), ("10.0.1.0/24", "e1")]
+    assert store.recorded == [("e1", 1000.0)]
+
+
+def test_run_due_rescans_reports_failure_without_recording(monkeypatch):
+    from services import auto_scan
+
+    def _boom(_cidr, _engagement_id):
+        raise RuntimeError("recon exploded")
+
+    monkeypatch.setattr(auto_scan, "_run_one_pass", _boom)
+    store = _FakeStore(
+        [{"id": "e1", "name": "Acme"}],
+        {"e1": {"interval": 60, "last_scheduled": None}},
+        {"e1": {"scope": ["10.0.0.0/24"]}},
+    )
+    out = run_due_rescans(store, now=1000.0)
+    assert out["ran"] == 1
+    assert out["results"][0]["id"] == "e1"
+    assert "recon exploded" in out["results"][0]["error"]
+    assert store.recorded == []
+
+
+def test_run_due_rescans_no_due_engagements():
+    store = _FakeStore([], {}, {})
+    assert run_due_rescans(store, now=1000.0) == {"ran": 0, "results": []}
