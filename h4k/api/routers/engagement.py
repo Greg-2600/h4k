@@ -8,7 +8,14 @@ import logging
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
-from schemas import EngagementRequest, PropagateRequest
+from schemas import (
+    EngagementQueryRequest,
+    EngagementQueryResult,
+    EngagementRequest,
+    PropagateRequest,
+    SimilarBugRequest,
+    SimilarBugResult,
+)
 from services.engagement import (
     COVERAGE_OUTCOMES,
     CRITICALITIES,
@@ -529,6 +536,78 @@ def engagement_graph_canvas(engagement_id: str) -> dict[str, Any]:
     if not store.get_engagement(engagement_id):
         raise HTTPException(status_code=404, detail="engagement not found")
     return layout_graph(store.graph(engagement_id))
+
+
+def _query_context(store: EngagementStore, engagement_id: str) -> dict[str, Any]:
+    from services.nl_query import build_context
+
+    return build_context(
+        store.graph(engagement_id),
+        vulns=store.vulns(engagement_id),
+        objectives=store.list_crown_jewels(engagement_id),
+        scope=store.scope_of(engagement_id),
+    )
+
+
+@router.post("/{engagement_id}/query", response_model=EngagementQueryResult)
+def engagement_query(
+    engagement_id: str, req: EngagementQueryRequest
+) -> EngagementQueryResult:
+    """Answer a read-only natural-language question about the graph.
+
+    Deterministic intent/entity heuristics only — no model, no network and no
+    writes. Credential passwords are never included in an answer. Unsupported
+    questions return a low-confidence response that lists the supported shapes.
+    """
+    from services import sandbox as sandbox_mode
+    from services.nl_query import answer_question, sandbox_answer
+
+    question = (req.question or "").strip()
+    if not question:
+        raise HTTPException(status_code=400, detail="question required")
+    store = get_store()
+    if not store.get_engagement(engagement_id):
+        raise HTTPException(status_code=404, detail="engagement not found")
+    if sandbox_mode.enabled():
+        return EngagementQueryResult(**sandbox_answer())
+    try:
+        result = answer_question(
+            question, _query_context(store, engagement_id), limit=req.limit
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return EngagementQueryResult(**result)
+
+
+@router.post("/{engagement_id}/similar", response_model=SimilarBugResult)
+def similar_bugs(engagement_id: str, req: SimilarBugRequest) -> SimilarBugResult:
+    """Rank candidate findings by similarity to a target finding.
+
+    Uses the engagement's vuln inventory when ``candidates`` is empty. The
+    score is a deterministic hashed bag-of-words embedding plus transparent
+    metadata signals (CWE/host/service/severity), not a model. Read-only.
+    """
+    from services import sandbox as sandbox_mode
+    from services.nl_query import find_similar, sandbox_similar
+
+    if not req.finding:
+        raise HTTPException(status_code=400, detail="finding required")
+    store = get_store()
+    if not store.get_engagement(engagement_id):
+        raise HTTPException(status_code=404, detail="engagement not found")
+    if sandbox_mode.enabled():
+        return SimilarBugResult(**sandbox_similar())
+    candidates = list(req.candidates) or store.vulns(engagement_id)
+    try:
+        result = find_similar(
+            req.finding,
+            candidates,
+            limit=req.limit,
+            threshold=req.threshold,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return SimilarBugResult(**result)
 
 
 @router.post("/{engagement_id}/crown-jewels")
