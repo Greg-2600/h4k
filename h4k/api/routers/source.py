@@ -20,6 +20,8 @@ from schemas import (
     CustomRuleRequest,
     DisclosurePackRequest,
     DisclosurePackResult,
+    GrcRequest,
+    GrcResult,
     MultilangScanRequest,
     MultilangScanResult,
     OsPackageAuditRequest,
@@ -1572,6 +1574,64 @@ def siem_handoff(req: SiemHandoffRequest) -> SiemHandoffResult:
                 if entry["host"] not in skipped:
                     skipped.append(entry["host"])
     return SiemHandoffResult(
+        **{
+            **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
+@router.post("/grc", response_model=GrcResult)
+def grc(req: GrcRequest) -> GrcResult:
+    """Compute offline SLA ageing/burndown, risk acceptance and crosswalk.
+
+    Dates come from the request (never the wall clock); acceptances are only
+    active when signed and unexpired. Overdue findings and expired acceptances
+    are ledgered on the labeled host when `engagement_id` is set
+    (scope-enforced). Nothing is fetched, executed or sent to a model, and
+    sandbox returns canned data.
+    """
+    from services import sandbox as sandbox_mode
+    from services.grc import analyze, sandbox_result, to_ledger
+
+    if not (req.findings or req.acceptances or req.cwe_ids):
+        raise HTTPException(
+            status_code=400,
+            detail="finding, acceptance or cwe id required",
+        )
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        try:
+            result = analyze(
+                findings=req.findings,
+                acceptances=req.acceptances,
+                as_of=req.as_of,
+                sla_days=req.sla_days,
+                cwe_ids=req.cwe_ids,
+                frameworks=req.frameworks,
+                burndown_days=req.burndown_days,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return GrcResult(
         **{
             **result,
             "ingested": ingested,
