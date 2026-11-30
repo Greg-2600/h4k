@@ -1712,3 +1712,36 @@ class PurpleTeamResult(BaseModel):
     sandbox: bool = False
     ingested: int = 0
     skipped_out_of_scope: list[str] = []
+
+
+# ---- SIEM/SOAR handoff pack: CEF/LEEF/STIX + stub dispatch (Backlog #78) ----
+class SiemHandoffRequest(BaseModel):
+    """Render CEF/LEEF/STIX handoff artifacts from operator-supplied findings.
+
+    `findings` are finding dicts (name, severity, host, port, service, module,
+    reference, cwe and detail are recognised). `target` optionally selects an
+    opt-in dispatch stub (misp/thehive/ticket/webhook/syslog) — every target is
+    a receipt-only stub and never transmits data. `vendor`, `product` and
+    `version` override the CEF/LEEF header fields. When `engagement_id` is
+    supplied, the export row is ledgered on `host` only if it is in scope.
+    """
+
+    findings: list[Any] = Field(default_factory=list)
+    target: str | None = None
+    vendor: str = "h4k"
+    product: str = "h4k"
+    version: str = "1.0"
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class SiemHandoffResult(BaseModel):
+    cef: list[str] = []
+    leef: list[str] = []
+    stix: dict[str, Any] = Field(default_factory=dict)
+    dispatch: dict[str, Any] = Field(default_factory=dict)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = []
