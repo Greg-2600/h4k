@@ -1678,3 +1678,37 @@ class PromptGuardResult(BaseModel):
     sandbox: bool = False
     ingested: int = 0
     skipped_out_of_scope: list[str] = []
+
+
+# ---- Purple-team pack: D3FEND map + tabletop + deception + replay (Backlog #77) ----
+class PurpleTeamRequest(BaseModel):
+    """Offline purple-team inputs; no attack is run and nothing is fetched.
+
+    Supply one or more of `techniques` (ATT&CK ids such as ``T1110``),
+    `actions` (h4k action names) or `findings` (finding dicts). `telemetry` is
+    an optional list of observed log sources/event IDs used for the replay
+    check; without it every technique is reported as ``not_checked`` and no
+    detection gap is ledgered. `scenario` optionally names the tabletop and
+    sets ``difficulty`` (light/standard/deep).
+    """
+
+    techniques: list[Any] = Field(default_factory=list)
+    actions: list[Any] = Field(default_factory=list)
+    findings: list[Any] = Field(default_factory=list)
+    telemetry: list[Any] = Field(default_factory=list)
+    scenario: dict[str, Any] | None = None
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class PurpleTeamResult(BaseModel):
+    techniques: list[dict[str, Any]] = []
+    d3fend: list[dict[str, Any]] = []
+    tabletop: dict[str, Any] = Field(default_factory=dict)
+    deception: list[dict[str, Any]] = []
+    replay: list[dict[str, Any]] = []
+    summary: dict[str, Any] = Field(default_factory=dict)
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = []
