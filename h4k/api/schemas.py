@@ -1745,3 +1745,40 @@ class SiemHandoffResult(BaseModel):
     sandbox: bool = False
     ingested: int = 0
     skipped_out_of_scope: list[str] = []
+
+
+# ---- GRC tracking: SLA + risk acceptance + compliance crosswalk (Backlog #79) ----
+class GrcRequest(BaseModel):
+    """Offline GRC inputs; dates are supplied by the operator.
+
+    `findings` are finding dicts (name/title, severity, host, cwe, owner,
+    opened_at, optional closed_at/status). `sla_days` overrides the default
+    per-severity due window. `acceptances` carry a finding id/name, reason,
+    signer, accepted_at and an explicit expires_at (expired/revoked rows are
+    inert). `cwe_ids` adds CWEs to the crosswalk even without a finding.
+    `as_of` defaults to the latest supplied finding/acceptance date, never the
+    wall clock. When `engagement_id` is set, overdue findings and expired
+    acceptances are ledgered on `host` only if it is in scope.
+    """
+
+    findings: list[Any] = Field(default_factory=list)
+    acceptances: list[Any] = Field(default_factory=list)
+    cwe_ids: list[Any] = Field(default_factory=list)
+    as_of: str | None = None
+    sla_days: dict[str, int] | None = None
+    frameworks: list[Any] = Field(default_factory=list)
+    burndown_days: int = Field(default=30, ge=7, le=365)
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class GrcResult(BaseModel):
+    as_of: str = ""
+    sla: dict[str, Any] = Field(default_factory=dict)
+    risk_acceptance: dict[str, Any] = Field(default_factory=dict)
+    compliance: dict[str, Any] = Field(default_factory=dict)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = []
