@@ -22,6 +22,8 @@ from schemas import (
     CustomRuleRequest,
     DisclosurePackRequest,
     DisclosurePackResult,
+    EvidenceLockerRequest,
+    EvidenceLockerResult,
     ExecDashboardRequest,
     ExecDashboardResult,
     GrcRequest,
@@ -1759,6 +1761,69 @@ def exec_dashboard(req: ExecDashboardRequest) -> ExecDashboardResult:
                 if entry["host"] not in skipped:
                     skipped.append(entry["host"])
     return ExecDashboardResult(
+        **{
+            **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
+@router.post("/evidence-locker", response_model=EvidenceLockerResult)
+def evidence_locker(req: EvidenceLockerRequest) -> EvidenceLockerResult:
+    """Build an offline evidence ledger, custody chain and air-gap bundle.
+
+    Evidence payloads are SHA-256 hashed and folded into an append-only chain;
+    custody events are chained separately and unknown evidence references are
+    reported, never guessed. A signed manifest (hash attestation only, no keys)
+    and a portable air-gap bundle are produced, and a supplied bundle is
+    verified offline. The field kit compares an operator-supplied kit against
+    the collection checklist. Integrity failures and kit gaps are ledgered on
+    the labeled host when `engagement_id` is set (scope-enforced); sandbox
+    returns canned data. Nothing is written, deleted, fetched or sent.
+    """
+    from services import sandbox as sandbox_mode
+    from services.evidence_locker import analyze, sandbox_result, to_ledger
+
+    if not (req.evidence or req.custody or req.import_bundle is not None or req.kit):
+        raise HTTPException(
+            status_code=400,
+            detail="evidence, custody, import_bundle or kit required",
+        )
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        try:
+            result = analyze(
+                evidence=req.evidence,
+                custody=req.custody,
+                import_bundle=req.import_bundle,
+                kit=req.kit,
+                as_of=req.as_of,
+                signer=req.signer,
+                signer_name=req.signer_name,
+                include_payloads=req.include_payloads,
+                engagement_id=req.engagement_id or "",
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return EvidenceLockerResult(
         **{
             **result,
             "ingested": ingested,
