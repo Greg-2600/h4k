@@ -458,12 +458,18 @@ class PassiveSniffer:
                 added["credentials"] += 1
         for finding in findings:
             fhost: str = str(finding.get("host") or "")
-            if fhost and not store.in_scope(engagement_id, fhost):
+            if not fhost:
+                # Scope is enforced per host, so a hostless finding (a DNS
+                # tunneling candidate, a traffic anomaly) has no address to
+                # attribute. It stays in the analysis result rather than being
+                # written under a sentinel the scope check would reject.
+                continue
+            if not store.in_scope(engagement_id, fhost):
                 skipped.append(fhost)
                 continue
             store.record_vuln(
                 engagement_id,
-                fhost or "network",
+                fhost,
                 {
                     "name": finding.get("detail")
                     or finding.get("kind", "sniffed finding"),
