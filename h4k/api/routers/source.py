@@ -15,6 +15,8 @@ from schemas import (
     AiLoopResult,
     AiRequest,
     AiResult,
+    AuditOpsRequest,
+    AuditOpsResult,
     CiGateRequest,
     CiGateResult,
     CustomRuleRequest,
@@ -1634,6 +1636,69 @@ def grc(req: GrcRequest) -> GrcResult:
                 if entry["host"] not in skipped:
                     skipped.append(entry["host"])
     return GrcResult(
+        **{
+            **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
+@router.post("/audit-ops", response_model=AuditOpsResult)
+def audit_ops(req: AuditOpsRequest) -> AuditOpsResult:
+    """Build an offline audit hash chain, backup bundle and retention plan.
+
+    Events are chained with SHA-256, records are packed into an integrity
+    manifest that restore verifies, and the retention planner produces an
+    explicit keep/prune plan from supplied artifact metadata. Nothing is
+    deleted, encrypted with bundled keys, fetched or sent. Integrity failures
+    and prunable artifacts are ledgered on the labeled host when
+    `engagement_id` is set (scope-enforced); sandbox returns canned data.
+    """
+    from services import sandbox as sandbox_mode
+    from services.audit_ops import analyze, sandbox_result, to_ledger
+
+    if not (req.events or req.records or req.artifacts or req.restore_bundle):
+        raise HTTPException(
+            status_code=400,
+            detail="events, records, artifacts or restore_bundle required",
+        )
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        try:
+            result = analyze(
+                events=req.events,
+                records=req.records,
+                artifacts=req.artifacts,
+                restore_bundle=req.restore_bundle,
+                as_of=req.as_of,
+                retain_days=req.retain_days,
+                kind_quotas=req.kind_quotas,
+                per_engagement_cap_bytes=req.per_engagement_cap_bytes,
+                max_artifacts=req.max_artifacts,
+                cipher=req.cipher,
+                engagement_id=req.engagement_id or "",
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return AuditOpsResult(
         **{
             **result,
             "ingested": ingested,
