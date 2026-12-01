@@ -20,6 +20,8 @@ from schemas import (
     CustomRuleRequest,
     DisclosurePackRequest,
     DisclosurePackResult,
+    ExecDashboardRequest,
+    ExecDashboardResult,
     GrcRequest,
     GrcResult,
     MultilangScanRequest,
@@ -1632,6 +1634,66 @@ def grc(req: GrcRequest) -> GrcResult:
                 if entry["host"] not in skipped:
                     skipped.append(entry["host"])
     return GrcResult(
+        **{
+            **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
+@router.post("/exec-dashboard", response_model=ExecDashboardResult)
+def exec_dashboard(req: ExecDashboardRequest) -> ExecDashboardResult:
+    """Build an offline executive dashboard + portfolio rollup + role view.
+
+    Snapshots come from the request (never the store or wall clock); the
+    exposure score/trend are deterministic weighted sums. The requested role
+    only filters the computed result: viewer sees aggregates, operator sees
+    per-engagement detail, auditor also sees finding dates. Credential values
+    are never read or echoed. High-exposure engagements are ledgered on the
+    labeled host when `engagement_id` is set (scope-enforced), and sandbox
+    returns canned data.
+    """
+    from services import sandbox as sandbox_mode
+    from services.exec_dashboard import analyze, sandbox_result, to_ledger
+
+    if not req.engagements:
+        raise HTTPException(
+            status_code=400,
+            detail="at least one engagement required",
+        )
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    if sandbox_mode.enabled():
+        try:
+            result = sandbox_result(role=req.role)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    else:
+        try:
+            result = analyze(
+                engagements=req.engagements,
+                as_of=req.as_of,
+                role=req.role,
+                trend_days=req.trend_days,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return ExecDashboardResult(
         **{
             **result,
             "ingested": ingested,

@@ -1782,3 +1782,38 @@ class GrcResult(BaseModel):
     sandbox: bool = False
     ingested: int = 0
     skipped_out_of_scope: list[str] = []
+
+
+# ---- Executive dashboard + portfolio + role views (Backlog #80) ----
+class ExecDashboardRequest(BaseModel):
+    """Offline engagement snapshots for an executive/portfolio rollup.
+
+    Each engagement is a dict with an optional `id`/`name`, a `findings` list
+    (name/title, severity, host, cwe, opened_at, optional closed_at/status), an
+    optional `assets` list and an optional `credentials` list whose length is
+    counted but whose values are never echoed. `as_of` defaults to the latest
+    supplied finding date, never the wall clock. `role` selects the rendered
+    view (`operator`, `viewer`, `auditor`). When `engagement_id` is set,
+    high-exposure engagements are ledgered on `host` only if it is in scope.
+    """
+
+    engagements: list[Any] = Field(default_factory=list)
+    as_of: str | None = None
+    role: str = "operator"
+    trend_days: int = Field(default=30, ge=7, le=365)
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class ExecDashboardResult(BaseModel):
+    as_of: str = ""
+    role: str = "operator"
+    exposure: dict[str, Any] = Field(default_factory=dict)
+    trend: list[dict[str, Any]] = Field(default_factory=list)
+    portfolio: dict[str, Any] = Field(default_factory=dict)
+    engagements: list[dict[str, Any]] = Field(default_factory=list)
+    role_view: dict[str, Any] = Field(default_factory=dict)
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = []
