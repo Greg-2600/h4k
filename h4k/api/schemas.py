@@ -1817,3 +1817,45 @@ class ExecDashboardResult(BaseModel):
     sandbox: bool = False
     ingested: int = 0
     skipped_out_of_scope: list[str] = []
+
+
+# ---- Audit log + backup/restore + retention/GC (Backlog #81) ----
+class AuditOpsRequest(BaseModel):
+    """Offline audit/backup/retention inputs; dates are supplied by the operator.
+
+    `events` are audit rows (ts, actor, action, target, outcome, detail) folded
+    into a hash chain. `records` are backup entries (name/path plus data/payload)
+    rendered into an integrity-checked bundle. `artifacts` describe pcap/corpus/
+    fuzz files (id, engagement_id, kind, bytes, created_at, optional pinned).
+    `restore_bundle` optionally verifies a previously built bundle. `as_of`
+    defaults to the latest supplied artifact date, never the wall clock. The
+    shipped bundle cipher is `none` (integrity only); encryption is an opt-in
+    pluggable codec. When `engagement_id` is set, integrity failures and
+    prunable artifacts are ledgered on `host` only if it is in scope.
+    """
+
+    events: list[Any] = Field(default_factory=list)
+    records: list[Any] = Field(default_factory=list)
+    artifacts: list[Any] = Field(default_factory=list)
+    restore_bundle: dict[str, Any] | None = None
+    as_of: str | None = None
+    retain_days: int = Field(default=30, ge=0, le=3650)
+    kind_quotas: dict[str, int] | None = None
+    per_engagement_cap_bytes: int = Field(default=200_000_000, ge=0)
+    max_artifacts: int = Field(default=5000, ge=1, le=5000)
+    cipher: str = "none"
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class AuditOpsResult(BaseModel):
+    as_of: str = ""
+    audit: dict[str, Any] = Field(default_factory=dict)
+    backup: dict[str, Any] | None = None
+    restore: dict[str, Any] | None = None
+    retention: dict[str, Any] | None = None
+    summary: dict[str, Any] = Field(default_factory=dict)
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = []
