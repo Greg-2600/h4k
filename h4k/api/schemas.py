@@ -1859,3 +1859,45 @@ class AuditOpsResult(BaseModel):
     sandbox: bool = False
     ingested: int = 0
     skipped_out_of_scope: list[str] = []
+
+
+# ---- Evidence locker + custody + offline field kit (Backlog #82) ----
+class EvidenceLockerRequest(BaseModel):
+    """Offline evidence/custody inputs; dates and payloads are operator-supplied.
+
+    `evidence` items carry an id, kind (pcap/loot/log/...), collected_at and
+    either `data` (hashed with SHA-256) or a declared `sha256`. `custody` events
+    reference an evidence id with ts/action/actor and optional from/to
+    custodians. `import_bundle` optionally verifies a previously built air-gap
+    bundle. `kit` lists offline field-kit item ids to check. `as_of` defaults to
+    the latest supplied date, never the wall clock. The shipped signer is a
+    SHA-256 attestation (no keys); custom signers are an opt-in plugin. When
+    `engagement_id` is set, integrity failures and kit gaps are ledgered on
+    `host` only if it is in scope.
+    """
+
+    evidence: list[Any] = Field(default_factory=list)
+    custody: list[Any] = Field(default_factory=list)
+    import_bundle: dict[str, Any] | None = None
+    kit: list[Any] = Field(default_factory=list)
+    as_of: str | None = None
+    signer: str = "hash-attestation"
+    signer_name: str = "operator"
+    include_payloads: bool = True
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class EvidenceLockerResult(BaseModel):
+    as_of: str = ""
+    ledger: dict[str, Any] = Field(default_factory=dict)
+    custody: dict[str, Any] = Field(default_factory=dict)
+    export: dict[str, Any] = Field(default_factory=dict)
+    bundle: dict[str, Any] | None = None
+    imported: dict[str, Any] | None = None
+    field_kit: dict[str, Any] = Field(default_factory=dict)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = []
