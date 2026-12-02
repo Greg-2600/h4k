@@ -1,9 +1,12 @@
 # Tests for the source-ingest service (archive extraction + git clone planning).
 import io
+import subprocess
 import tarfile
+import types
 import zipfile
 
 import pytest
+from services import ingest
 from services.ingest import (
     IngestError,
     clone_git,
@@ -27,6 +30,8 @@ def test_normalize_source_name():
     assert normalize_source_name("proj-1.0.zip") == "proj-1.0"
     assert normalize_source_name("proj.tar.gz") == "proj"
     assert normalize_source_name("proj.tgz") == "proj"
+    assert normalize_source_name("plain") == "plain"
+    assert normalize_source_name("") == "source"
 
 
 def _make_zip_payload() -> bytes:
@@ -53,10 +58,65 @@ def test_extract_zip(tmp_path):
     assert (tmp_path / "src/app.py").exists()
 
 
+def test_extract_zip_directory_entry(tmp_path):
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("pkg/", "")
+        zf.writestr("pkg/mod.py", "x = 1\n")
+    n = extract_archive(buf.getvalue(), "proj.zip", tmp_path)
+    assert n == 1
+    assert (tmp_path / "pkg").is_dir()
+    assert (tmp_path / "pkg/mod.py").exists()
+
+
+def test_extract_zip_too_many_files(tmp_path, monkeypatch):
+    monkeypatch.setattr(ingest, "MAX_FILES", 1)
+    with pytest.raises(IngestError, match="too many files"):
+        extract_archive(_make_zip_payload(), "proj.zip", tmp_path)
+
+
 def test_extract_tar_gz(tmp_path):
     n = extract_archive(_make_targz_payload(), "proj.tar.gz", tmp_path)
     assert n == 1
     assert (tmp_path / "src/app.py").exists()
+
+
+def test_extract_tar_skips_dirs_and_links(tmp_path):
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w") as tf:
+        directory = tarfile.TarInfo("src")
+        directory.type = tarfile.DIRTYPE
+        tf.addfile(directory)
+        link = tarfile.TarInfo("link")
+        link.type = tarfile.SYMTYPE
+        link.linkname = "src"
+        tf.addfile(link)
+        data = b"print('ok')\n"
+        info = tarfile.TarInfo("src/app.py")
+        info.size = len(data)
+        tf.addfile(info, io.BytesIO(data))
+    n = extract_archive(buf.getvalue(), "proj.tar", tmp_path)
+    assert n == 1
+    assert (tmp_path / "src/app.py").read_text() == "print('ok')\n"
+
+
+def test_extract_tar_too_many_files(tmp_path, monkeypatch):
+    monkeypatch.setattr(ingest, "MAX_FILES", 1)
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w") as tf:
+        for name in ("a.py", "b.py"):
+            data = b"x = 1\n"
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            tf.addfile(info, io.BytesIO(data))
+    with pytest.raises(IngestError, match="too many files"):
+        extract_archive(buf.getvalue(), "proj.tar", tmp_path)
+
+
+def test_extract_archive_too_large(tmp_path, monkeypatch):
+    monkeypatch.setattr(ingest, "MAX_ARCHIVE_BYTES", 8)
+    with pytest.raises(IngestError, match="archive too large"):
+        extract_archive(b"x" * 9, "proj.zip", tmp_path)
 
 
 def test_zip_slip_blocked(tmp_path):
@@ -67,9 +127,25 @@ def test_zip_slip_blocked(tmp_path):
         extract_archive(evil.getvalue(), "e.zip", tmp_path)
 
 
+def test_tar_slip_blocked(tmp_path):
+    evil = io.BytesIO()
+    with tarfile.open(fileobj=evil, mode="w") as tf:
+        data = b"boom"
+        info = tarfile.TarInfo("../../evil.txt")
+        info.size = len(data)
+        tf.addfile(info, io.BytesIO(data))
+    with pytest.raises(IngestError):
+        extract_archive(evil.getvalue(), "e.tar", tmp_path)
+
+
 def test_bad_archive(tmp_path):
     with pytest.raises(IngestError):
         extract_archive(b"not a real archive", "bad.zip", tmp_path)
+
+
+def test_bad_tar_archive(tmp_path):
+    with pytest.raises(IngestError, match="invalid tar"):
+        extract_archive(b"not a real archive", "bad.tar", tmp_path)
 
 
 def test_make_workdir_and_root(tmp_path):
@@ -84,6 +160,57 @@ def test_find_source_root_nested(tmp_path):
     assert find_source_root(tmp_path) == inner
 
 
-def test_clone_git_bad_url(tmp_path):
-    with pytest.raises(IngestError):
-        clone_git("https://this-repo-will-not-exist.invalid/x.git", tmp_path)
+def test_find_source_root_ignores_hidden_and_keeps_multiple(tmp_path):
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    (tmp_path / ".hidden").mkdir()
+    assert find_source_root(tmp_path) == tmp_path
+
+
+def test_find_source_root_on_file_returns_dest(tmp_path):
+    path = tmp_path / "file.txt"
+    path.write_text("x")
+    assert find_source_root(path) == path
+
+
+def test_clone_git_success(tmp_path, monkeypatch):
+    calls = []
+
+    def fake_run(argv, **kwargs):
+        calls.append((argv, kwargs))
+        return types.SimpleNamespace(returncode=0, stderr="")
+
+    monkeypatch.setattr(ingest.subprocess, "run", fake_run)
+    assert clone_git("https://example.invalid/x.git", tmp_path) == 0
+    argv, kwargs = calls[0]
+    assert argv[:4] == ["git", "clone", "--depth", "1"]
+    assert argv[-2:] == ["https://example.invalid/x.git", str(tmp_path)]
+    assert kwargs["check"] is False
+
+
+def test_clone_git_failure(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        ingest.subprocess,
+        "run",
+        lambda *a, **k: types.SimpleNamespace(returncode=128, stderr=" boom\n"),
+    )
+    with pytest.raises(IngestError, match="git clone failed: boom"):
+        clone_git("https://example.invalid/x.git", tmp_path)
+
+
+def test_clone_git_missing_binary(tmp_path, monkeypatch):
+    def fake_run(*args, **kwargs):
+        raise FileNotFoundError("git")
+
+    monkeypatch.setattr(ingest.subprocess, "run", fake_run)
+    with pytest.raises(IngestError, match="git not available"):
+        clone_git("https://example.invalid/x.git", tmp_path)
+
+
+def test_clone_git_timeout(tmp_path, monkeypatch):
+    def fake_run(*args, **kwargs):
+        raise subprocess.TimeoutExpired(cmd="git", timeout=120)
+
+    monkeypatch.setattr(ingest.subprocess, "run", fake_run)
+    with pytest.raises(IngestError, match="git clone timed out"):
+        clone_git("https://example.invalid/x.git", tmp_path)
