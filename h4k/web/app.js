@@ -52,6 +52,17 @@ const isDone = (s) => ['done', 'completed', 'failed', 'error', 'aborted'].includ
 
 /* ---------- activity log ---------- */
 
+function announce(msg, level = 'info') {
+  const text = String(msg ?? '').slice(0, 500);
+  const polite = $('a11y-live');
+  const assertive = $('a11y-alert');
+  if (level === 'error' || level === 'warn') {
+    if (assertive) assertive.textContent = text;
+  } else if (polite) {
+    polite.textContent = text;
+  }
+}
+
 function log(msg, level = 'info') {
   const el = $('activity-log');
   if (!el) return;
@@ -68,6 +79,7 @@ function log(msg, level = 'info') {
     while (rail.children.length > 40) rail.removeChild(rail.firstChild);
     rail.scrollTop = rail.scrollHeight;
   }
+  announce(msg, level);
 }
 
 /* ---------- tabs + chain badges ---------- */
@@ -75,8 +87,17 @@ function log(msg, level = 'info') {
 function setTab(tab) {
   if (!TABS.includes(tab)) return;
   state.tab = tab;
-  document.querySelectorAll('.ws-panel').forEach((el) => el.classList.toggle('active', el.dataset.tab === tab));
-  document.querySelectorAll('.ws-btn').forEach((el) => el.classList.toggle('active', el.dataset.tab === tab));
+  document.querySelectorAll('.ws-panel').forEach((el) => {
+    const active = el.dataset.tab === tab;
+    el.classList.toggle('active', active);
+    el.setAttribute('aria-hidden', String(!active));
+  });
+  document.querySelectorAll('.ws-btn').forEach((el) => {
+    const active = el.dataset.tab === tab;
+    el.classList.toggle('active', active);
+    el.setAttribute('aria-selected', String(active));
+    el.tabIndex = active ? 0 : -1;
+  });
   if (tab === 'recon') { loadHosts(); loadVulns(); }
   if (tab === 'exploit') { refreshNextMove(); loadCredTargets(); }
   if (tab === 'pivot') { loadShells(); loadCredLedger(); }
@@ -1666,6 +1687,7 @@ function toast(text) {
   const el = $('flag-toast');
   el.textContent = text;
   el.hidden = false;
+  announce(text, 'success');
   setTimeout(() => { el.hidden = true; }, 4500);
 }
 
@@ -2109,12 +2131,82 @@ async function downloadSessionPdf() {
 
 /* ---------- palette + keyboard ---------- */
 
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+function focusableIn(container) {
+  return Array.from(container.querySelectorAll(FOCUSABLE))
+    .filter((n) => !n.hidden && n.getClientRects().length > 0);
+}
+
+// Keep Tab / Shift+Tab cycling inside an open overlay (dialog focus trap).
+function trapFocus(container, event) {
+  if (event.key !== 'Tab') return false;
+  const items = focusableIn(container);
+  if (!items.length) { event.preventDefault(); container.focus(); return true; }
+  const first = items[0];
+  const last = items[items.length - 1];
+  const active = document.activeElement;
+  if (event.shiftKey && (active === first || !container.contains(active))) {
+    event.preventDefault(); last.focus(); return true;
+  }
+  if (!event.shiftKey && (active === last || !container.contains(active))) {
+    event.preventDefault(); first.focus(); return true;
+  }
+  return false;
+}
+
+function restoreFocus(el) {
+  if (el && typeof el.focus === 'function' && document.contains(el)) el.focus();
+}
+
+function filterCommands(query = '') {
+  const needle = String(query).toLowerCase();
+  document.querySelectorAll('.cmd-item').forEach((item) => {
+    const hay = `${item.textContent} ${item.dataset.cmd || ''}`.toLowerCase();
+    item.style.display = hay.includes(needle) ? '' : 'none';
+  });
+}
+
+let paletteReturnFocus = null;
+
 function togglePalette(show) {
   const el = $('cmd-palette');
   if (show === undefined) show = el.hidden;
+  const wasOpen = !el.hidden;
   el.hidden = !show;
-  if (!show) $('cmd-input').value = '';
-  else setTimeout(() => $('cmd-input').focus(), 50);
+  const btn = $('cmd-palette-btn');
+  if (btn) btn.setAttribute('aria-expanded', String(show));
+  if (show) {
+    paletteReturnFocus = document.activeElement;
+    setTimeout(() => $('cmd-input').focus(), 50);
+  } else {
+    $('cmd-input').value = '';
+    filterCommands('');
+    if (wasOpen) restoreFocus(paletteReturnFocus);
+    paletteReturnFocus = null;
+  }
+}
+
+let drawerReturnFocus = null;
+
+function toggleDrawer(show) {
+  const el = $('activity-drawer');
+  if (show === undefined) show = el.hidden;
+  const wasOpen = !el.hidden;
+  el.hidden = !show;
+  const btn = $('activity-toggle');
+  if (btn) btn.setAttribute('aria-expanded', String(show));
+  if (show) {
+    drawerReturnFocus = document.activeElement;
+    setTimeout(() => $('activity-close').focus(), 30);
+  } else {
+    if (wasOpen) restoreFocus(drawerReturnFocus);
+    drawerReturnFocus = null;
+  }
+}
+
+function showShortcuts() {
+  log('Shortcuts: Ctrl+K palette · ? help · 1-7 workspaces · j/k next/prev · h/l left/right · t theme · Ctrl+Enter scan · Esc close', 'info');
 }
 
 function runCmd(cmd) {
@@ -2130,6 +2222,7 @@ function runCmd(cmd) {
   }
   if (cmd === 'theme') toggleTheme();
   else if (cmd === 'clear') { $('activity-log').innerHTML = ''; }
+  else if (cmd === 'help') showShortcuts();
   else if (cmd === 'persist') setTab('persist');
   else if (cmd === 'sarifx') setTab('score');
   else if (cmd === 'score') setTab('score');
@@ -2840,17 +2933,11 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-session-pdf').addEventListener('click', downloadSessionPdf);
 
   // chrome
-  $('activity-toggle').addEventListener('click', () => { $('activity-drawer').hidden = !$('activity-drawer').hidden; });
-  $('activity-close').addEventListener('click', () => { $('activity-drawer').hidden = true; });
+  $('activity-toggle').addEventListener('click', () => toggleDrawer());
+  $('activity-close').addEventListener('click', () => toggleDrawer(false));
   $('cmd-palette-btn').addEventListener('click', () => togglePalette(true));
   $('cmd-palette').addEventListener('click', (e) => { if (e.target === $('cmd-palette')) togglePalette(false); });
-  $('cmd-input').addEventListener('input', (e) => {
-    const q = e.target.value.toLowerCase();
-    document.querySelectorAll('.cmd-item').forEach((item) => {
-      const hay = `${item.textContent} ${item.dataset.cmd || ''}`.toLowerCase();
-      item.style.display = hay.includes(q) ? '' : 'none';
-    });
-  });
+  $('cmd-input').addEventListener('input', (e) => filterCommands(e.target.value));
   $('cmd-input').addEventListener('keydown', (e) => {
     if (e.key === 'Escape') togglePalette(false);
     if (e.key === 'Enter') {
@@ -2858,12 +2945,34 @@ document.addEventListener('DOMContentLoaded', () => {
       if (first) runCmd(first.dataset.cmd);
     }
   });
-  document.querySelectorAll('.cmd-item').forEach((item) => item.addEventListener('click', () => runCmd(item.dataset.cmd)));
+  document.querySelectorAll('.cmd-item').forEach((item) => {
+    item.setAttribute('role', 'option');
+    item.addEventListener('click', () => runCmd(item.dataset.cmd));
+  });
+
+  // Roving focus on the tablist: arrows move + activate, Home/End jump.
+  const tabButtons = Array.from(document.querySelectorAll('.ws-btn'));
+  tabButtons.forEach((btn, idx) => {
+    btn.addEventListener('keydown', (e) => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+      e.preventDefault();
+      let next = idx;
+      if (e.key === 'ArrowLeft') next = (idx - 1 + tabButtons.length) % tabButtons.length;
+      else if (e.key === 'ArrowRight') next = (idx + 1) % tabButtons.length;
+      else if (e.key === 'Home') next = 0;
+      else next = tabButtons.length - 1;
+      setTab(tabButtons[next].dataset.tab);
+      tabButtons[next].focus();
+    });
+  });
 
   document.addEventListener('keydown', (e) => {
     if (e.ctrlKey && e.key === 'k') { e.preventDefault(); togglePalette(true); return; }
-    if (e.key === 'Escape') { togglePalette(false); $('activity-drawer').hidden = true; return; }
+    if (e.key === 'Escape') { togglePalette(false); toggleDrawer(false); return; }
+    if (!$('cmd-palette').hidden && trapFocus($('cmd-palette'), e)) return;
+    if (!$('activity-drawer').hidden && trapFocus($('activity-drawer'), e)) return;
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+    if (e.key === '?') { e.preventDefault(); showShortcuts(); return; }
     if (e.ctrlKey && e.key === 'Enter' && state.tab === 'discover') { launchScan(); return; }
     if (e.key >= '1' && e.key <= String(TABS.length)) setTab(TABS[parseInt(e.key, 10) - 1]);
     if (e.key === 't') toggleTheme();

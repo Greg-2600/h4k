@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>h4k // kill chain</title>
-  <link rel="stylesheet" href="/static/style.css?v=12" />
+  <link rel="stylesheet" href="/static/style.css?v=13" />
 </head>
 <body>
   <div class="app" id="app">
@@ -20,8 +20,8 @@
       <span class="spacer"></span>
       <span class="counter" id="flag-counter" data-testid="flag-counter">0 flags</span>
       <span class="counter dim" id="host-counter" data-testid="host-counter">0 hosts</span>
-      <button class="icon-btn" id="activity-toggle" data-testid="activity-toggle" title="Activity log">log</button>
-      <button class="icon-btn" id="cmd-palette-btn" data-testid="cmd-palette-btn" title="Command palette (Ctrl+K)">⌘</button>
+      <button class="icon-btn" id="activity-toggle" data-testid="activity-toggle" title="Activity log" aria-controls="activity-drawer" aria-expanded="false">log</button>
+      <button class="icon-btn" id="cmd-palette-btn" data-testid="cmd-palette-btn" title="Command palette (Ctrl+K)" aria-haspopup="dialog" aria-controls="cmd-palette" aria-expanded="false">⌘</button>
       <button class="icon-btn" id="theme-toggle" title="Toggle theme">◐</button>
       <button class="icon-btn" id="btn-session-reset" title="Reset session">⟳</button>
     </header>
@@ -35,20 +35,20 @@
     </div>
 
     <!-- KILL CHAIN: discover → recon → exploit → pivot → persist → score -->
-    <nav class="workspaces">
-      <button class="ws-btn active" data-tab="discover" data-testid="nav-discover">Discover <span class="ws-count" id="ws-count-discover"></span></button>
-      <button class="ws-btn" data-tab="recon" data-testid="nav-recon">Recon <span class="ws-count" id="ws-count-recon"></span></button>
-      <button class="ws-btn" data-tab="exploit" data-testid="nav-exploit">Exploit <span class="ws-count" id="ws-count-exploit"></span></button>
-      <button class="ws-btn" data-tab="pivot" data-testid="nav-pivot">Pivot <span class="ws-count" id="ws-count-pivot"></span></button>
-      <button class="ws-btn" data-tab="persist" data-testid="nav-persist">Persist <span class="ws-count" id="ws-count-persist"></span></button>
-      <button class="ws-btn" data-tab="score" data-testid="nav-score">Score <span class="ws-count" id="ws-count-score"></span></button>
-      <button class="ws-btn" data-tab="ops" data-testid="nav-ops" title="Fuzzing, labs, AD, telemetry, nightly and reports">Operations</button>
+    <nav class="workspaces" role="tablist" aria-label="Workspaces">
+      <button class="ws-btn active" role="tab" id="nav-discover" aria-controls="tab-discover" aria-selected="true" tabindex="0" data-tab="discover" data-testid="nav-discover">Discover <span class="ws-count" id="ws-count-discover"></span></button>
+      <button class="ws-btn" role="tab" id="nav-recon" aria-controls="tab-recon" aria-selected="false" tabindex="-1" data-tab="recon" data-testid="nav-recon">Recon <span class="ws-count" id="ws-count-recon"></span></button>
+      <button class="ws-btn" role="tab" id="nav-exploit" aria-controls="tab-exploit" aria-selected="false" tabindex="-1" data-tab="exploit" data-testid="nav-exploit">Exploit <span class="ws-count" id="ws-count-exploit"></span></button>
+      <button class="ws-btn" role="tab" id="nav-pivot" aria-controls="tab-pivot" aria-selected="false" tabindex="-1" data-tab="pivot" data-testid="nav-pivot">Pivot <span class="ws-count" id="ws-count-pivot"></span></button>
+      <button class="ws-btn" role="tab" id="nav-persist" aria-controls="tab-persist" aria-selected="false" tabindex="-1" data-tab="persist" data-testid="nav-persist">Persist <span class="ws-count" id="ws-count-persist"></span></button>
+      <button class="ws-btn" role="tab" id="nav-score" aria-controls="tab-score" aria-selected="false" tabindex="-1" data-tab="score" data-testid="nav-score">Score <span class="ws-count" id="ws-count-score"></span></button>
+      <button class="ws-btn" role="tab" id="nav-ops" aria-controls="tab-ops" aria-selected="false" tabindex="-1" data-tab="ops" data-testid="nav-ops" title="Fuzzing, labs, AD, telemetry, nightly and reports">Operations</button>
     </nav>
 
     <main class="main">
 
       <!-- ═══ 1. DISCOVER: scope, find targets ═══ -->
-      <section class="ws-panel active" id="tab-discover" data-tab="discover">
+      <section class="ws-panel active" role="tabpanel" id="tab-discover" aria-labelledby="nav-discover" data-tab="discover">
         <div class="card">
           <div class="card-head"><h2>Discover</h2><span class="spacer"></span>
             <div class="row" id="workflow-steps" data-testid="workflow-steps">
@@ -96,7 +96,7 @@
       </section>
 
       <!-- ═══ 2. RECON: fingerprint, vulns ═══ -->
-      <section class="ws-panel" id="tab-recon" data-tab="recon">
+      <section class="ws-panel" role="tabpanel" id="tab-recon" aria-labelledby="nav-recon" data-tab="recon">
         <div class="card">
           <div class="card-head"><h2>Services</h2><span class="spacer"></span><span class="muted" id="hosts-count">0 hosts</span></div>
           <div class="card-body">
@@ -263,7 +263,7 @@
       </section>
 
       <!-- ═══ 3. EXPLOIT: queue, autopilot, creds attacks, fuzz ═══ -->
-      <section class="ws-panel" id="tab-exploit" data-tab="exploit">
+      <section class="ws-panel" role="tabpanel" id="tab-exploit" aria-labelledby="nav-exploit" data-tab="exploit">
         <div class="card">
           <div class="card-head"><h2>Attack queue</h2><span class="spacer"></span><span class="muted" id="attack-queue-count" data-testid="attack-queue-count">0 moves</span></div>
           <div class="card-body">
@@ -465,7 +465,7 @@
       </section>
 
       <!-- ═══ 4. PIVOT: shells, creds, routes, interrogation ═══ -->
-      <section class="ws-panel" id="tab-pivot" data-tab="pivot">
+      <section class="ws-panel" role="tabpanel" id="tab-pivot" aria-labelledby="nav-pivot" data-tab="pivot">
         <div class="card">
           <div class="card-head"><h2>Shells</h2><span class="spacer"></span><span class="muted" id="shells-count">0 shells</span></div>
           <div class="card-body">
@@ -574,7 +574,7 @@
       </section>
 
       <!-- ═══ 5. PERSIST: hold the win ═══ -->
-      <section class="ws-panel" id="tab-persist" data-tab="persist">
+      <section class="ws-panel" role="tabpanel" id="tab-persist" aria-labelledby="nav-persist" data-tab="persist">
         <div class="card">
           <div class="card-head"><h2>Hold the win</h2><span class="spacer"></span><span class="muted">sessions alive, creds banked, flags captured</span></div>
           <div class="card-body">
@@ -590,7 +590,7 @@
       </section>
 
       <!-- ═══ 6. SCORE: flags, objective, report ═══ -->
-      <section class="ws-panel" id="tab-score" data-tab="score">
+      <section class="ws-panel" role="tabpanel" id="tab-score" aria-labelledby="nav-score" data-tab="score">
         <div class="card">
           <div class="card-head"><h2>Flags</h2><span class="spacer"></span><span class="muted" id="flags-count">0 captured</span></div>
           <div class="card-body">
@@ -669,7 +669,7 @@
       </section>
 
       <!-- OPERATIONS: phases that are not part of the kill chain -->
-      <section class="ws-panel" id="tab-ops" data-tab="ops">
+      <section class="ws-panel" role="tabpanel" id="tab-ops" aria-labelledby="nav-ops" data-tab="ops">
         <div class="card">
           <div class="card-head"><h2>Operations</h2><span class="spacer"></span>
             <div class="row" id="ops-phase-nav">
@@ -868,17 +868,17 @@
     </main>
 
     <!-- ACTIVITY -->
-    <aside class="drawer" id="activity-drawer" data-testid="activity-drawer" hidden>
-      <div class="drawer-head"><span>Activity</span><span class="spacer"></span><button class="icon-btn" id="activity-close">✕</button></div>
+    <aside class="drawer" id="activity-drawer" role="dialog" aria-label="Activity log" aria-modal="false" data-testid="activity-drawer" hidden>
+      <div class="drawer-head"><span>Activity</span><span class="spacer"></span><button class="icon-btn" id="activity-close" aria-label="Close activity log">✕</button></div>
       <div class="drawer-body" id="activity-body" data-testid="activity-body">
         <div id="activity-log" data-testid="activity-log"></div>
       </div>
     </aside>
 
     <!-- COMMAND PALETTE -->
-    <div class="palette" id="cmd-palette" data-testid="cmd-palette" hidden>
-      <input type="text" id="cmd-input" class="cmd-input" data-testid="cmd-input" placeholder="Type a command…" autocomplete="off" />
-      <div id="cmd-results">
+    <div class="palette" id="cmd-palette" role="dialog" aria-modal="true" aria-label="Command palette" data-testid="cmd-palette" hidden>
+      <input type="text" id="cmd-input" class="cmd-input" data-testid="cmd-input" placeholder="Type a command…" autocomplete="off" role="combobox" aria-label="Command" aria-autocomplete="list" aria-controls="cmd-results" aria-expanded="true" />
+      <div id="cmd-results" role="listbox" aria-label="Commands">
         <div class="cmd-item" data-cmd="scan" data-tab="discover" data-btn="btn-scan"><span>Discover: launch scan</span></div>
         <div class="cmd-item" data-cmd="neighbors" data-tab="discover" data-btn="btn-neighbors"><span>Discover: find neighbors</span></div>
         <div class="cmd-item" data-cmd="neighbors6" data-tab="discover" data-btn="btn-neighbors6"><span>Discover: IPv6 neighbors</span></div>
@@ -991,12 +991,17 @@
         <div class="cmd-item" data-cmd="score"><span>Go: score (flags)</span></div>
         <div class="cmd-item" data-cmd="theme"><span>Toggle theme</span></div>
         <div class="cmd-item" data-cmd="clear"><span>Clear log</span></div>
+        <div class="cmd-item" data-cmd="help"><span>Help: keyboard shortcuts</span></div>
       </div>
     </div>
 
     <div class="toast" id="flag-toast" data-testid="flag-toast" hidden></div>
 
+    <!-- SCREEN-READER ANNOUNCEMENTS (visually hidden live regions) -->
+    <div class="sr-only" id="a11y-live" role="status" aria-live="polite" aria-atomic="true" data-testid="a11y-live"></div>
+    <div class="sr-only" id="a11y-alert" role="alert" aria-live="assertive" aria-atomic="true" data-testid="a11y-alert"></div>
+
   </div>
-  <script src="/static/app.js?v=14"></script>
+  <script src="/static/app.js?v=15"></script>
 </body>
 </html>
