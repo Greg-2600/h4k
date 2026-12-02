@@ -26,6 +26,8 @@ from schemas import (
     EvidenceLockerResult,
     ExecDashboardRequest,
     ExecDashboardResult,
+    FindingWorkflowRequest,
+    FindingWorkflowResult,
     GrcRequest,
     GrcResult,
     MultilangScanRequest,
@@ -1824,6 +1826,63 @@ def evidence_locker(req: EvidenceLockerRequest) -> EvidenceLockerResult:
                 if entry["host"] not in skipped:
                     skipped.append(entry["host"])
     return EvidenceLockerResult(
+        **{
+            **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
+@router.post("/finding-workflow", response_model=FindingWorkflowResult)
+def finding_workflow(req: FindingWorkflowRequest) -> FindingWorkflowResult:
+    """Compute an offline finding workflow board from supplied state.
+
+    Bulk tag/untag, suppress, assign, status, due-date and comment operations
+    run in the supplied order over the supplied finding ids, saved filters are
+    evaluated against the resulting findings, and the todo/doing/done board and
+    per-finding threads are returned. Overdue active findings are ledgered on
+    the labeled host when `engagement_id` is set (scope-enforced); sandbox
+    returns canned data. Nothing is persisted, fetched or executed, and no
+    model or wall clock is used.
+    """
+    from services import sandbox as sandbox_mode
+    from services.finding_workflow import analyze, sandbox_result, to_ledger
+
+    if not (req.findings or req.operations or req.filters):
+        raise HTTPException(
+            status_code=400,
+            detail="finding, operation or filter required",
+        )
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        try:
+            result = analyze(
+                findings=req.findings,
+                operations=req.operations,
+                filters=req.filters,
+                as_of=req.as_of,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return FindingWorkflowResult(
         **{
             **result,
             "ingested": ingested,
