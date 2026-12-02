@@ -1937,3 +1937,37 @@ class FindingWorkflowResult(BaseModel):
     sandbox: bool = False
     ingested: int = 0
     skipped_out_of_scope: list[str] = []
+
+
+# ---- Sandbox job planner: profiles + caps + fair-share + preempt queue (#86) ----
+class SandboxPlanRequest(BaseModel):
+    """Offline sandbox planning inputs; profiles and arrivals are operator-supplied.
+
+    `jobs` carry an id, a `profile` (recon/web/creds/ad/fuzz/lab/full or a
+    kind alias), a priority, an optional `arrival_s` offset and optional
+    per-job resource requests (`cpu_seconds`, `memory_mb`, `processes`,
+    `file_mb`, `runtime_s`). `policy` may lower the caps with `max_*` fields and
+    sets `worker_slots`. `remote_workers` is a list of labels planned through a
+    receipt-only stub (never contacted). When `engagement_id` is set, isolation
+    risks are ledgered on `host` only if it is in scope.
+    """
+
+    jobs: list[Any] = Field(default_factory=list)
+    policy: dict[str, Any] = Field(default_factory=dict)
+    remote_workers: list[Any] = Field(default_factory=list)
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class SandboxPlanResult(BaseModel):
+    jobs: list[dict[str, Any]] = Field(default_factory=list)
+    policy: dict[str, Any] = Field(default_factory=dict)
+    queue: dict[str, Any] = Field(default_factory=dict)
+    fair_share: dict[str, Any] = Field(default_factory=dict)
+    remote: dict[str, Any] = Field(default_factory=dict)
+    issues: list[dict[str, Any]] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = []
