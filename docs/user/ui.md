@@ -39,7 +39,7 @@ the real action.
 
 ---
 
-## Phases (keys 1–6, j/k/h/l to move)
+## Phases (keys 1–7, j/k/h/l to move)
 
 ### 1. Discover — find targets
 
@@ -115,7 +115,9 @@ container-fuzz (`cfuzz`) · persist · score · theme · clear.
 | `Ctrl+K` | Command palette |
 | `Ctrl+Enter` | Launch scan (Discover) |
 | `T` | Toggle theme |
-| `1`–`6` | Switch phase |
+| `?` | Announce the shortcut list |
+| `1`–`7` | Switch phase |
+| `←` / `→` / `Home` / `End` | Move + activate a workspace tab |
 | `j` / `k` / `h` / `l` | Next / prev phase |
 | `Esc` | Close palette / drawer |
 
@@ -124,6 +126,12 @@ container-fuzz (`cfuzz`) · persist · score · theme · clear.
 ## Accessibility & responsiveness
 
 + Visible labels on every control; focus outlines preserved.
++ Workspace nav is an ARIA tablist (`role=tab` / `tabpanel`) with arrow-key
+  navigation and live `aria-selected` / `aria-hidden` state.
++ The command palette and activity drawer are ARIA dialogs that trap `Tab`,
+  restore focus to their opener on close, and close with `Esc`.
++ The activity log and toasts announce through hidden `aria-live` regions
+  (`polite` for info, `assertive` for warnings/errors).
 + The page never scrolls sideways: cards stack, tables scroll inside their
   card (`.tbl-wrap`), the two-column workspace + rail collapses to one column
   under 900 px, the workspace strip scrolls, and the status bar sheds chrome
