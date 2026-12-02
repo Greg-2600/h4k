@@ -1901,3 +1901,39 @@ class EvidenceLockerResult(BaseModel):
     sandbox: bool = False
     ingested: int = 0
     skipped_out_of_scope: list[str] = []
+
+
+# ---- Finding workflow: bulk ops + tags + threads + kanban (Backlog #84) ----
+class FindingWorkflowRequest(BaseModel):
+    """Offline finding-workflow inputs; all state is supplied by the operator.
+
+    `findings` carry an id/name/severity/host/cwe/tags/status/owner/due_at and
+    optional comments. `operations` apply bulk actions (`tag`, `untag`,
+    `suppress`, `unsuppress`, `assign`, `status`, `due`, `comment`) to a
+    `finding_ids` list (or `all: true`). `filters` name saved criteria
+    (tags/status/severity/owner/host/text/suppressed/overdue). `as_of` defaults
+    to the latest supplied finding/comment date, never the wall clock. When
+    `engagement_id` is set, overdue active findings are ledgered on `host` only
+    if it is in scope.
+    """
+
+    findings: list[Any] = Field(default_factory=list)
+    operations: list[Any] = Field(default_factory=list)
+    filters: list[Any] = Field(default_factory=list)
+    as_of: str | None = None
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class FindingWorkflowResult(BaseModel):
+    as_of: str = ""
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    board: dict[str, Any] = Field(default_factory=dict)
+    bulk: dict[str, Any] = Field(default_factory=dict)
+    filters: list[dict[str, Any]] = Field(default_factory=list)
+    threads: list[dict[str, Any]] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = []
