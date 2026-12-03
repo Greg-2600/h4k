@@ -68,6 +68,8 @@ from schemas import (
     SuppressMatchResult,
     TaintScanRequest,
     TaintScanResult,
+    TelemetryIngestRequest,
+    TelemetryIngestResult,
     TriageRequest,
     TriageResult,
     VerifyFixRequest,
@@ -1883,6 +1885,74 @@ def finding_workflow(req: FindingWorkflowRequest) -> FindingWorkflowResult:
                 if entry["host"] not in skipped:
                     skipped.append(entry["host"])
     return FindingWorkflowResult(
+        **{
+            **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
+@router.post("/telemetry-ingest", response_model=TelemetryIngestResult)
+def telemetry_ingest(req: TelemetryIngestRequest) -> TelemetryIngestResult:
+    """Normalize supplied NetFlow/Zeek/EVE/Sigma records offline (#88).
+
+    Flows and Zeek logs become an asset map; EVE alerts and Sigma hits become
+    ledger-ready leads and findings. With `engagement_id`, assets are upserted
+    on their discovered IPs and leads/findings on `host`, all scope-enforced;
+    out-of-scope hosts are skipped and reported. Sandbox returns canned data.
+    No collector, socket, file, tool, clock or model is used.
+    """
+    from services import sandbox as sandbox_mode
+    from services.telemetry_ingest import (
+        analyze,
+        sandbox_result,
+        to_asset_ledger,
+        to_ledger as to_vuln_ledger,
+    )
+
+    if not (req.netflow or req.zeek or req.eve or req.sigma):
+        raise HTTPException(
+            status_code=400,
+            detail="netflow, zeek, eve or sigma records are required",
+        )
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        try:
+            result = analyze(
+                netflow=req.netflow,
+                zeek=req.zeek,
+                eve=req.eve,
+                sigma=req.sigma,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_asset_ledger(result):
+            try:
+                ingested += store.upsert_asset(
+                    req.engagement_id, entry["host"], technology=entry["technology"]
+                )
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+        for entry in to_vuln_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return TelemetryIngestResult(
         **{
             **result,
             "ingested": ingested,

@@ -2006,3 +2006,39 @@ class LabTrafficKitResult(BaseModel):
     sandbox: bool = False
     ingested: int = 0
     skipped_out_of_scope: list[str] = []
+
+
+# ---- Telemetry ingest: NetFlow + Zeek + EVE + Sigma (#88) ----
+class TelemetryIngestRequest(BaseModel):
+    """Offline telemetry normalization inputs; all records are operator-supplied.
+
+    `netflow` holds decoded flow records (`src`/`src_ip`, `dst`/`dst_ip`,
+    ports, protocol, bytes, packets, start). `zeek` holds connection-log shaped
+    objects with `id.orig_h`/`id.resp_h` and an optional `service`. `eve` holds
+    Suricata alerts with an `alert` object (`signature`, `signature_id`,
+    `severity`, `category`). `sigma` holds hits with a `rule` object (`title`,
+    `id`, `level`, ATT&CK `tags`). When `engagement_id` is set, discovered hosts
+    are upserted as assets on their own IP and EVE/Sigma leads on `host`, with
+    scope enforcement on every write.
+    """
+
+    netflow: list[Any] = Field(default_factory=list)
+    zeek: list[Any] = Field(default_factory=list)
+    eve: list[Any] = Field(default_factory=list)
+    sigma: list[Any] = Field(default_factory=list)
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class TelemetryIngestResult(BaseModel):
+    netflow: list[dict[str, Any]] = Field(default_factory=list)
+    zeek: list[dict[str, Any]] = Field(default_factory=list)
+    suricata: list[dict[str, Any]] = Field(default_factory=list)
+    sigma: list[dict[str, Any]] = Field(default_factory=list)
+    assets: list[dict[str, Any]] = Field(default_factory=list)
+    issues: list[dict[str, Any]] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = []
