@@ -455,10 +455,10 @@ class AttackService:
         s = (svc or "").lower()
         if "ssh" in s:
             return 22
-        if "http" in s:
-            return 80
         if "https" in s:
             return 443
+        if "http" in s:
+            return 80
         if "ftp" in s:
             return 21
         return 0
