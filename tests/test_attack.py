@@ -1,6 +1,7 @@
 # Tests for the opt-in attack service and module mapping.
+import services.attack as attack_mod
 from schemas import AttackRequest
-from services.attack import AttackService
+from services.attack import AttackService, _local_ip
 
 
 def test_module_for_service_mapping():
@@ -339,3 +340,279 @@ def test_check_only_reads_nested_msf_verdict():
     (attack,) = svc.run(_check_req(), [])
     assert attack["result"] == "likely_vulnerable"
     assert "appears to be vulnerable" in attack["detail"]
+
+
+def test_local_ip_returns_none_when_routing_lookup_fails(monkeypatch):
+    def _boom(*args, **kwargs):
+        raise OSError("no route")
+
+    monkeypatch.setattr(attack_mod.socket, "socket", _boom)
+    assert _local_ip() is None
+
+
+def test_run_ignores_unverified_credentials():
+    svc = AttackService(_FakeMsf())
+    req = AttackRequest(target="10.0.0.5", host="10.0.0.5", services=["ssh"])
+    attacks = svc.run(
+        req,
+        [
+            {
+                "host": "10.0.0.5",
+                "service": "ssh",
+                "user": "root",
+                "password": "toor",
+                "verified": False,
+            }
+        ],
+    )
+    assert attacks[0]["result"] == "failed"
+    assert attacks[0]["credential"] is None
+    assert "credential" in attacks[0]["detail"].lower()
+
+
+def test_run_skips_service_without_an_exploit_module():
+    class _NoModuleMsf(_FakeMsf):
+        def find_exploits(self, service=None):
+            return []
+
+    svc = AttackService(_NoModuleMsf())
+    req = AttackRequest(target="10.0.0.5", host="10.0.0.5", services=["weird"])
+    assert svc.run(req, []) == []
+
+
+def test_dynamic_module_lookup_uses_first_msf_exploit():
+    class _LookupMsf:
+        def find_exploits(self, service=None):
+            assert service == "custom"
+            return [{"fullname": "exploit/custom/thing"}]
+
+    svc = AttackService(_LookupMsf())
+    assert svc._dynamic_module_for_service("CUSTOM") == "exploit/custom/thing"
+
+
+def test_resolve_hosts_reads_database_and_handles_failure():
+    class _HostsMsf:
+        def current_workspace(self):
+            return None
+
+        def hosts(self, workspace):
+            assert workspace == "default"
+            return [{"address": "10.0.0.5"}, {"port": 22}]
+
+    req = AttackRequest(target="10.0.0.0/24")
+    assert AttackService(_HostsMsf())._resolve_hosts(req) == ["10.0.0.5"]
+
+    class _BrokenHostsMsf:
+        def current_workspace(self):
+            return "ws"
+
+        def hosts(self, workspace):
+            raise RuntimeError("db down")
+
+    assert AttackService(_BrokenHostsMsf())._resolve_hosts(req) == []
+
+
+def test_resolve_services_reads_database_and_handles_failure():
+    class _ServicesMsf:
+        def current_workspace(self):
+            return "ws"
+
+        def services(self, workspace):
+            return [
+                {"host": "10.0.0.9", "name": "ssh"},
+                {"host": "10.0.0.5", "name": "weird"},
+                {"host": "10.0.0.5", "name": "openssh"},
+            ]
+
+    req = AttackRequest(target="10.0.0.5")
+    svc = AttackService(_ServicesMsf())
+    assert svc._resolve_services(req, "10.0.0.5") == ["openssh"]
+
+    class _BrokenServicesMsf:
+        def current_workspace(self):
+            return "ws"
+
+        def services(self, workspace):
+            raise RuntimeError("db down")
+
+    assert AttackService(_BrokenServicesMsf())._resolve_services(req, "10.0.0.5") == []
+
+
+def test_check_only_reports_module_error():
+    class _CheckErrorMsf:
+        def check(self, mtype, module, opts):
+            raise RuntimeError("rpc down")
+
+        def sessions(self):
+            return {}
+
+    (attack,) = AttackService(_CheckErrorMsf()).run(_check_req(), [])
+    assert attack["result"] == "check_failed"
+    assert "rpc down" in attack["detail"]
+
+
+def test_check_only_formats_code_and_reports_unknown():
+    result = {"result": {"code": "NeedsReview", "message": "inconclusive"}}
+    (attack,) = AttackService(_CheckMsf(result)).run(_check_req(), [])
+    assert attack["result"] == "unknown"
+    assert attack["detail"] == "inconclusive [NeedsReview]"
+
+
+def test_check_only_error_field_marks_failure():
+    (attack,) = AttackService(_CheckMsf({"error": "rpc exploded"})).run(
+        _check_req(), []
+    )
+    assert attack["result"] == "check_failed"
+    assert "rpc exploded" in attack["detail"]
+
+
+class _OptionMsf:
+    def __init__(self, valid):
+        self.valid = set(valid)
+        self.seen: dict = {}
+
+    def module_options(self, mtype, module):
+        return self.valid
+
+    def execute(self, mtype, module, opts):
+        self.seen = dict(opts)
+        return {"session_id": 12}
+
+
+def test_try_exploit_injects_credential_under_every_option_spelling():
+    msf = _OptionMsf(
+        {
+            "RHOSTS",
+            "HttpUsername",
+            "SMBUser",
+            "user",
+            "HttpPassword",
+            "SMBPass",
+            "password",
+        }
+    )
+    res = AttackService(msf)._try_exploit(
+        "exploit/custom/tool",
+        "10.0.0.5",
+        "http",
+        False,
+        cred={"user": "alice", "password": "s3cret"},
+    )
+    assert res["ok"] is True
+    assert res["session_id"] == "12"
+    assert msf.seen["HttpUsername"] == "alice"
+    assert msf.seen["SMBUser"] == "alice"
+    assert msf.seen["user"] == "alice"
+    assert msf.seen["HttpPassword"] == "s3cret"
+    assert msf.seen["SMBPass"] == "s3cret"
+    assert msf.seen["password"] == "s3cret"
+
+
+def test_try_exploit_prefers_execute_module_runner():
+    class _RunnerMsf:
+        def __init__(self):
+            self.called = False
+
+        def module_options(self, mtype, module):
+            return {"RHOSTS"}
+
+        def execute_module(self, mtype, module, opts):
+            self.called = True
+            return {"session_id": "99"}
+
+        def sessions(self):
+            return {}
+
+    msf = _RunnerMsf()
+    res = AttackService(msf)._try_exploit(
+        "exploit/custom/tool", "10.0.0.5", "http", False
+    )
+    assert msf.called is True
+    assert res["ok"] is True
+    assert res["session_id"] == "99"
+
+
+def test_try_exploit_reports_module_error_payload():
+    class _ErrorMsf:
+        def module_options(self, mtype, module):
+            return {"RHOSTS"}
+
+        def execute(self, mtype, module, opts):
+            return {"error": "bad config"}
+
+        def sessions(self):
+            return {}
+
+    res = AttackService(_ErrorMsf())._try_exploit(
+        "exploit/custom/tool", "10.0.0.5", "http", False
+    )
+    assert res["ok"] is False
+    assert res["detail"] == "bad config"
+
+
+def test_await_session_handles_session_lookup_errors(monkeypatch):
+    class _BrokenSessionsMsf:
+        def sessions(self):
+            raise RuntimeError("gone")
+
+    monkeypatch.setattr(attack_mod.time, "sleep", lambda *_: None)
+    svc = AttackService(_BrokenSessionsMsf())
+    assert svc._await_session(set(), timeout=0.001) is None
+
+
+def test_module_type_defaults_to_exploit():
+    assert AttackService._module_type("") == "exploit"
+    assert AttackService._module_type("post/foo") == "post"
+
+
+def test_module_options_uses_raw_rpc_reader():
+    class _ReaderMsf:
+        def module_options(self, mtype, module):
+            return {"RHOSTS", "RPORT"}
+
+    svc = AttackService(_ReaderMsf())
+    assert svc._module_options("exploit/x") == {"RHOSTS", "RPORT"}
+
+
+def test_module_options_reader_error_falls_back_to_client_list():
+    class _Mod:
+        options = ("RHOSTS", "RPORT")
+
+    class _Modules:
+        def use(self, mtype, module):
+            return _Mod()
+
+    class _Msf:
+        def module_options(self, mtype, module):
+            raise RuntimeError("nope")
+
+        @property
+        def client(self):
+            return type("C", (), {"modules": _Modules()})()
+
+    svc = AttackService(_Msf())
+    assert svc._module_options("exploit/x") == {"RHOSTS", "RPORT"}
+
+
+def test_module_options_falls_back_to_client_dict():
+    class _Mod:
+        def __init__(self):
+            self.options = {"RHOSTS": "x", "RPORT": 80}
+
+    class _Modules:
+        def use(self, mtype, module):
+            return _Mod()
+
+    class _Msf:
+        @property
+        def client(self):
+            return type("C", (), {"modules": _Modules()})()
+
+    svc = AttackService(_Msf())
+    assert svc._module_options("exploit/x") == {"RHOSTS", "RPORT"}
+
+
+def test_port_for_service_guesses():
+    assert AttackService._port_for("https") == 443
+    assert AttackService._port_for("ftp") == 21
+    assert AttackService._port_for("") == 0
