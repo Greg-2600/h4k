@@ -1971,3 +1971,38 @@ class SandboxPlanResult(BaseModel):
     sandbox: bool = False
     ingested: int = 0
     skipped_out_of_scope: list[str] = []
+
+
+# ---- Lab traffic kit: WireGuard mesh + shaper + sinkhole + flow scrub (#87) ----
+class LabTrafficKitRequest(BaseModel):
+    """Offline lab traffic plan inputs; every field is operator-supplied.
+
+    `wireguard` carries `listen_port` and a `peers` list (`name`,
+    `public_key`, `endpoint`, `allowed_ips`, `keepalive`). `shapers` holds
+    slow/lossy profiles (`interface`, `delay_ms`, `jitter_ms`, `loss_pct`,
+    `duplicate_pct`, `corrupt_pct`, `rate_mbit`). `sinkhole` maps malicious lab
+    `domains` to an `ip`. `scrubber.flows` are flow records with optional
+    `payload`/`payload_hex`; payload bytes are always stripped. When
+    `engagement_id` is set, lab-escape risks are ledgered on `host` only if it
+    is in scope.
+    """
+
+    wireguard: dict[str, Any] = Field(default_factory=dict)
+    shapers: list[Any] = Field(default_factory=list)
+    sinkhole: dict[str, Any] = Field(default_factory=dict)
+    scrubber: dict[str, Any] = Field(default_factory=dict)
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class LabTrafficKitResult(BaseModel):
+    wireguard: dict[str, Any] = Field(default_factory=dict)
+    shapers: dict[str, Any] = Field(default_factory=dict)
+    sinkhole: dict[str, Any] = Field(default_factory=dict)
+    scrubber: dict[str, Any] = Field(default_factory=dict)
+    issues: list[dict[str, Any]] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = []
