@@ -89,6 +89,7 @@ One line per service: what it does, what it touches, and how to test it.
 | `auto_scan.py` | passive boot-time subnet map |
 | `passive_sniff.py` / `sniffer.py` | packet capture + flow/credential analysis |
 | `sbom.py` / `source_fetcher.py` / `vuln_analyzer.py` | SBOM map / repo fetching / finding normalization |
+| `binary_triage.py` | offline YARA/AV/Ghidra/capa/firmware metadata normalization + receipt-only runner stub |
 
 ## Infrastructure
 

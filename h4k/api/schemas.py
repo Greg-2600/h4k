@@ -2042,3 +2042,37 @@ class TelemetryIngestResult(BaseModel):
     sandbox: bool = False
     ingested: int = 0
     skipped_out_of_scope: list[str] = []
+
+
+# ---- Binary triage: YARA + ClamAV + Ghidra + capa + firmware unpack (#89) ----
+class BinaryTriageRequest(BaseModel):
+    """Offline binary-triage inputs; all tool metadata is operator-supplied.
+
+    Each item in `samples` is an object with `path`/`name`, optional `sha256`
+    and `size`, plus any collected metadata: `yara` matches (`rule`,
+    `namespace`, `tags`, `severity`), `clamav` detections (`signature`,
+    `category`, `severity`), `ghidra` (`format`, `arch`, `functions`,
+    `imports`), `capa` capabilities (`capability`, `namespace`, `attack`,
+    `severity`) and `firmware` (`format`, binwalk-style `entries` with
+    `offset`/`type`/`description`, `sbom` components and `secrets` records).
+    Secret values are ignored. When `engagement_id` is set, suspicious-sample
+    findings are ledgered on `host` only if it is in scope.
+    """
+
+    samples: list[Any] = Field(default_factory=list)
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class BinaryTriageResult(BaseModel):
+    samples: list[dict[str, Any]] = Field(default_factory=list)
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    sbom: list[dict[str, Any]] = Field(default_factory=list)
+    secrets: list[dict[str, Any]] = Field(default_factory=list)
+    runner: dict[str, Any] = Field(default_factory=dict)
+    issues: list[dict[str, Any]] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = []
