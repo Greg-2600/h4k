@@ -12,6 +12,7 @@ import uuid
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
+from schemas import LabTrafficKitRequest, LabTrafficKitResult
 from services import iot_ot, lab_traffic, wire
 
 logger = logging.getLogger("h4k.routers.lab")
@@ -45,6 +46,60 @@ def _scope_check(host: str) -> None:
 @router.get("/traffic/profiles")
 def traffic_profiles() -> dict[str, Any]:
     return {"profiles": lab_traffic.profiles()}
+
+
+@router.post("/traffic-kit", response_model=LabTrafficKitResult)
+def traffic_kit_plan(req: LabTrafficKitRequest) -> LabTrafficKitResult:
+    """Plan a WireGuard testbed, shaper, sinkhole and flow scrub offline.
+
+    The response is a deterministic what-if plan; no interface, tc rule, DNS
+    answer, packet or file is touched. Ledger entries cover lab-escape risks in
+    the supplied plan, scope-enforced when `engagement_id` is set. Sandbox mode
+    returns a canned plan.
+    """
+    from services import sandbox as sandbox_mode
+    from services.lab_traffic_kit import analyze, sandbox_result, to_ledger
+
+    if not (req.wireguard or req.shapers or req.sinkhole or req.scrubber):
+        raise HTTPException(
+            status_code=400,
+            detail="at least one wireguard peer, shaper, sinkhole domain or flow is required",
+        )
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        try:
+            result = analyze(
+                wireguard=req.wireguard,
+                shapers=req.shapers,
+                sinkhole=req.sinkhole,
+                scrubber=req.scrubber,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return LabTrafficKitResult(
+        **{
+            **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
 
 
 @router.get("/traffic/jobs")
