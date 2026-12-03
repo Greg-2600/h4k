@@ -1,5 +1,22 @@
 # h4k — Release Notes
 
+## Backlog #89 — binary triage: YARA + ClamAV + Ghidra + capa + firmware
+
+`POST /api/source/binary-triage` normalizes operator-supplied sample metadata
+into one deterministic triage record per loot/sample: YARA match metadata
+(rule/namespace/tags/severity), ClamAV/AV detections, Ghidra-style
+format/architecture plus function/import lists, capa capabilities with
+optional ATT&CK tags, and binwalk-style firmware entries with supplied SBOM
+components and secret findings. It derives coarse capability tags from a small
+curated import/function/capa table and rolls up deduped SBOM components. Secret
+values are ignored and never echoed or ledgered. Tool execution is behind a
+pluggable `TriageRunner`; the only shipped runner is a receipt-only stub that
+runs nothing, and no sample is read. With `engagement_id`, YARA/AV hits,
+medium+ capabilities, high-severity capa records and firmware secrets are
+ledgered on the labeled host scope-enforced (out-of-scope skipped and
+reported); sandbox returns a canned firmware sample. Tests:
+`tests/test_binary_triage.py` (unit + API, fully offline).
+
 ## Backlog #66 — multi-lang SAST: Go + Rust
 
 `POST /api/source/sast/multilang` runs a 10-rule source→sink pack over
