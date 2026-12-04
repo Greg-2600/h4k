@@ -102,3 +102,93 @@ def test_reachability_router(tmp_path: Any, monkeypatch: Any) -> None:
 
     assert c.post("/api/source/reachability", json={}).status_code == 400
     assert c.post("/api/source/reachability", json={"bundle": "  "}).status_code == 400
+
+
+def test_unknown_extensions_are_skipped() -> None:
+    out = analyze(_files({"main.py": "print(1)\n", "notes.txt": "import dead\n"}))
+    assert out["entries"] == ["main.py"]
+    assert out["unresolved"] == []
+    assert out["unreachable"] == ["notes.txt"]
+
+
+def test_python_syntax_error_and_from_imports() -> None:
+    out = analyze(
+        _files(
+            {
+                "main.py": "from . import pkg\n",
+                "pkg.py": (
+                    "from json import dumps\n"
+                    "from . import util\n"
+                    "from .sibling import thing\n"
+                ),
+                "util.py": "import os\n",
+                "broken.py": "def (\n",
+            }
+        )
+    )
+    assert {"file": "pkg.py", "import": "json"} in out["unresolved"]
+    assert {"file": "pkg.py", "import": "sibling"} in out["unresolved"]
+    assert {"file": "util.py", "import": "os"} in out["unresolved"]
+    assert out["edges"]["pkg.py"] == []
+
+
+def test_js_import_forms_and_full_path_resolution() -> None:
+    out = analyze(
+        _files(
+            {
+                "index.js": (
+                    "import React from 'react';\n"
+                    "import scoped from '@scope/pkg';\n"
+                    "import deep from 'pkg/sub';\n"
+                    "import missing from './missing';\n"
+                    "import full from 'src/util.js';\n"
+                ),
+                "src/util.js": "module.exports = 1;\n",
+            }
+        )
+    )
+    assert out["edges"]["index.js"] == ["src/util.js"]
+    imports = {u["import"] for u in out["unresolved"] if u["file"] == "index.js"}
+    assert imports == {"react", "scope", "pkg/sub", "./missing"}
+
+
+def test_php_use_namespace_is_unresolved() -> None:
+    out = analyze(
+        _files(
+            {
+                "index.php": (
+                    "<?php\nuse Vendor\\Package\\Thing;\nrequire 'lib.php';\n"
+                ),
+                "lib.php": "<?php function hi() { return 1; }\n",
+            }
+        )
+    )
+    assert out["edges"]["index.php"] == ["lib.php"]
+    assert {"file": "index.php", "import": "Vendor"} in out["unresolved"]
+
+
+def test_no_entry_roots_falls_back_to_all_files() -> None:
+    out = analyze(_files({"alpha.py": "print(1)\n", "beta.py": "print(2)\n"}))
+    assert out["entry_guessed"] is True
+    assert out["entries"] == ["alpha.py", "beta.py"]
+    assert out["unreachable"] == []
+
+
+def test_cycle_revisit_is_skipped() -> None:
+    out = analyze(
+        _files(
+            {
+                "app.py": "import b\nimport c\n",
+                "b.py": "print('b')\n",
+                "c.py": "import b\n",
+            }
+        )
+    )
+    assert out["reachable"] == ["app.py", "b.py", "c.py"]
+    assert out["unreachable"] == []
+
+
+def test_resolves_empty_spec_returns_none() -> None:
+    from services.reachability import _resolves
+
+    assert _resolves("", {}, "x.py") is None
