@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import subprocess
 from typing import Any
 from unittest.mock import MagicMock, patch
 
 from services.kerberos import (
+    GETNPUSERS,
     KerberosService,
+    _as_text,
     crack_hashes,
     extract_hashes,
     sandbox_hashes,
@@ -56,6 +59,59 @@ def test_kerberoast_argv() -> None:
     argv = mock_run.call_args[0][0]
     assert "impacket-GetUserSPNs" in argv
     assert "LAB.LOCAL/svc:pw" in argv
+
+
+def test_run_timeout_keeps_partial_bytes_output() -> None:
+    with patch("subprocess.run") as mock_run:
+        mock_run.side_effect = subprocess.TimeoutExpired(
+            [GETNPUSERS],
+            5,
+            output=b"$krb5asrep$23$u@D:aaa$bbb",
+            stderr=b"slow",
+        )
+        out = KerberosService()._run([GETNPUSERS], timeout=5)
+    assert out["timed_out"] is True
+    assert out["rc"] is None
+    assert out["success"] is False
+    assert out["stdout"] == "$krb5asrep$23$u@D:aaa$bbb"
+    assert out["stderr"] == "slow"
+
+
+def test_run_timeout_with_no_output() -> None:
+    with patch("subprocess.run") as mock_run:
+        mock_run.side_effect = subprocess.TimeoutExpired([GETNPUSERS], 5)
+        out = KerberosService()._run([GETNPUSERS], timeout=5)
+    assert out["timed_out"] is True
+    assert out["stdout"] == ""
+    assert out["stderr"] == ""
+
+
+def test_run_missing_binary() -> None:
+    with patch("subprocess.run") as mock_run:
+        mock_run.side_effect = FileNotFoundError(2, "No such file", GETNPUSERS)
+        out = KerberosService()._run([GETNPUSERS])
+    assert out["success"] is False
+    assert out["rc"] == -1
+    assert out["stdout"] == ""
+    assert out["stderr"] == f"{GETNPUSERS} not installed"
+
+
+def test_kerberoast_with_dc_ip() -> None:
+    with patch("subprocess.run") as mock_run:
+        mock_proc = MagicMock()
+        mock_proc.stdout = ""
+        mock_proc.stderr = ""
+        mock_proc.returncode = 0
+        mock_run.return_value = mock_proc
+        KerberosService().kerberoast("LAB.LOCAL", "svc", "pw", dc_ip="10.0.0.2")
+    argv = mock_run.call_args[0][0]
+    assert "-dc-ip" in argv and "10.0.0.2" in argv
+
+
+def test_as_text_handles_none_str_bytes() -> None:
+    assert _as_text(None) == ""
+    assert _as_text("plain") == "plain"
+    assert _as_text(b"bytes") == "bytes"
 
 
 def test_crack_hashes_uses_john_format() -> None:
