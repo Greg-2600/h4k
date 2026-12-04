@@ -1,5 +1,22 @@
 # h4k — Release Notes
 
+## Backlog #90 — IoT/OT pack: creds + Modbus/S7 + BACnet/MQTT + CoAP/SIP
+
+`POST /api/source/iot-ot` normalizes operator-supplied IoT/OT observations
+offline. Device metadata and credential candidates are matched against a small
+curated default-credential table (passwords are only compared in memory and
+never echoed or ledgered); Modbus and S7 requests are validated read-only with
+writes refused; BACnet objects/subscriptions and MQTT subscriptions/messages
+are ingested passively (payloads ignored); CoAP discovery is GET-only and SIP
+enumeration is opt-in OPTIONS-only. Every network-facing step goes through a
+pluggable `ProbeRunner` whose only shipped implementation is a receipt-only
+stub that never opens a socket, reads a file or touches the clock. With
+`engagement_id`, default logins, exposed OT protocols and anonymous
+brokers/services are ledgered on each finding host scope-enforced
+(out-of-scope hosts skipped and reported); sandbox returns a canned result.
+Tests: `tests/test_iot_ot_pack.py` (unit + API, 100% service coverage, fully
+offline).
+
 ## Backlog #89 — binary triage: YARA + ClamAV + Ghidra + capa + firmware
 
 `POST /api/source/binary-triage` normalizes operator-supplied sample metadata

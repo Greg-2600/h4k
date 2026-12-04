@@ -248,6 +248,7 @@ Health/diagnostic:
 | `kerberos.py` | AS-REP + Kerberoast via impacket (explicit roast, optional John crack, sandbox canned hashes) |
 | `nse_suggest.py` | curated service → NSE script map (suggest offline, run explicit) |
 | `binary_triage.py` | offline YARA/AV/Ghidra/capa/firmware metadata normalization into per-sample verdicts + capability tags + SBOM/secret rollup (values ignored); receipt-only `TriageRunner` stub; scope-enforced ledger, sandbox canned |
+| `iot_ot_pack.py` | offline IoT/OT metadata: curated default-cred match, read-only Modbus/S7 plans (writes refused), passive BACnet/MQTT, CoAP/SIP plans behind a receipt-only `ProbeRunner` stub; scope-enforced ledger, sandbox canned |
 | `smb_shares.py` | read-only SMB share inventory (smbclient/smbmap parse, scope-enforced share ledger + graph payload) |
 | `hygiene.py` | read-only credential hygiene: reuse/weak/default summary + score over verified creds |
 | `rescan.py` | per-engagement scheduled recon passes (due-check + digest MD) |

@@ -2076,3 +2076,51 @@ class BinaryTriageResult(BaseModel):
     sandbox: bool = False
     ingested: int = 0
     skipped_out_of_scope: list[str] = []
+
+
+# ---- IoT/OT pack: creds + Modbus/S7 + BACnet/MQTT + CoAP/SIP (#90) ----
+class IotOtPackRequest(BaseModel):
+    """Offline IoT/OT observations; every record is operator-supplied.
+
+    `devices` holds `host`/`ip`, `vendor`, `product`/`model`, `kind`,
+    `protocols` and `ports`. `credentials` holds `host`, `username`,
+    `password`, optional `vendor`/`product` and `success`; passwords are only
+    compared against a curated default table and are never echoed or ledgered.
+    `modbus` holds read requests (`host`, `unit`, `function`, `address`,
+    `count`; writes are refused). `s7` holds read requests (`host`, `area`,
+    `db`, `start`, `length`; `write` is refused). `bacnet`/`mqtt` hold passive
+    object/subscription/message metadata. `coap` holds GET probe plans and
+    `sip` holds opt-in OPTIONS enumeration plans. No packet is sent. When
+    `engagement_id` is set, findings are ledgered on each finding host only if
+    it is in scope.
+    """
+
+    devices: list[Any] = Field(default_factory=list)
+    credentials: list[Any] = Field(default_factory=list)
+    modbus: list[Any] = Field(default_factory=list)
+    s7: list[Any] = Field(default_factory=list)
+    bacnet: dict[str, Any] = Field(default_factory=dict)
+    mqtt: dict[str, Any] = Field(default_factory=dict)
+    coap: list[Any] = Field(default_factory=list)
+    sip: dict[str, Any] = Field(default_factory=dict)
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class IotOtPackResult(BaseModel):
+    devices: list[dict[str, Any]] = Field(default_factory=list)
+    credentials: list[dict[str, Any]] = Field(default_factory=list)
+    modbus: list[dict[str, Any]] = Field(default_factory=list)
+    s7: list[dict[str, Any]] = Field(default_factory=list)
+    bacnet: dict[str, Any] = Field(default_factory=dict)
+    mqtt: dict[str, Any] = Field(default_factory=dict)
+    coap: list[dict[str, Any]] = Field(default_factory=list)
+    sip: dict[str, Any] = Field(default_factory=dict)
+    runner: dict[str, Any] = Field(default_factory=dict)
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    issues: list[dict[str, Any]] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = []
