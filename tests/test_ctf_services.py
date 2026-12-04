@@ -6,6 +6,8 @@ import io
 import socket
 import sqlite3
 import subprocess
+import sys
+import types
 from pathlib import Path
 
 from services import (
@@ -291,6 +293,164 @@ def test_relay_smb_without_impacket(monkeypatch):
     monkeypatch.setattr(builtins, "__import__", fake_import)
     out = lateral.LateralMovement().relay_smb("10.0.0.1", "u", "p")
     assert out["success"] is False
+
+
+def test_get_local_ips_returns_source_address(monkeypatch):
+    calls = {}
+
+    class FakeSock:
+        def connect(self, addr):
+            calls["addr"] = addr
+
+        def getsockname(self):
+            return ("10.0.0.2", 12345)
+
+        def close(self):
+            calls["closed"] = True
+
+    monkeypatch.setattr(socket, "socket", lambda *a, **k: FakeSock())
+    assert lateral.LateralMovement._get_local_ips() == ["10.0.0.2"]
+    assert calls["addr"] == ("8.8.8.8", 80)
+    assert calls["closed"] is True
+
+
+def test_get_local_ips_handles_socket_error(monkeypatch):
+    def boom(*a, **k):
+        raise OSError("no route")
+
+    monkeypatch.setattr(socket, "socket", boom)
+    assert lateral.LateralMovement._get_local_ips() == []
+
+
+def test_create_ssh_tunnel_with_key_path(monkeypatch):
+    seen = {}
+
+    class FakeProc:
+        pid = 7
+
+    def fake_popen(cmd, **kwargs):
+        seen["cmd"] = cmd
+        return FakeProc()
+
+    monkeypatch.setattr(subprocess, "Popen", fake_popen)
+    out = lateral.LateralMovement().create_ssh_tunnel(
+        "10.0.0.1", "root", key_path="/tmp/id_ed25519"
+    )
+    assert out["success"] and out["pid"] == 7
+    assert "-i" in seen["cmd"] and "/tmp/id_ed25519" in seen["cmd"]
+
+
+def test_create_ssh_tunnel_missing_binary(monkeypatch):
+    def boom(*a, **k):
+        raise FileNotFoundError("ssh not installed")
+
+    monkeypatch.setattr(subprocess, "Popen", boom)
+    out = lateral.LateralMovement().create_ssh_tunnel("10.0.0.1", "root")
+    assert out["success"] is False
+    assert "ssh not installed" in out["reason"]
+
+
+def test_create_chisel_tunnel_forward_success(monkeypatch):
+    seen = {}
+
+    class FakeProc:
+        pid = 99
+
+    def fake_popen(cmd, **kwargs):
+        seen["cmd"] = cmd
+        return FakeProc()
+
+    monkeypatch.setattr(subprocess, "Popen", fake_popen)
+    lm = lateral.LateralMovement()
+    out = lm.create_chisel_tunnel("10.0.0.1", reverse=False)
+    assert out["success"] and out["pid"] == 99
+    assert seen["cmd"][:2] == ["chisel", "server"]
+    assert lm.tunnels[0]["type"] == "chisel"
+
+
+def test_relay_smb_success(monkeypatch):
+    calls = {}
+
+    class FakeConn:
+        def __init__(self, server, target):
+            calls["conn"] = (server, target)
+
+        def login(self, username, password, domain):
+            calls["login"] = (username, password, domain)
+
+        def close(self):
+            calls["closed"] = True
+
+    module = types.ModuleType("impacket.smbconnection")
+    module.SMBConnection = FakeConn
+    monkeypatch.setitem(sys.modules, "impacket", types.ModuleType("impacket"))
+    monkeypatch.setitem(sys.modules, "impacket.smbconnection", module)
+
+    out = lateral.LateralMovement().relay_smb("10.0.0.1", "u", "p", "dom")
+    assert out["success"] is True
+    assert calls["conn"] == ("10.0.0.1", "10.0.0.1")
+    assert calls["login"] == ("u", "p", "dom")
+    assert calls["closed"] is True
+
+
+def test_relay_smb_handles_login_error(monkeypatch):
+    class BadConn:
+        def __init__(self, *a, **k):
+            pass
+
+        def login(self, *a, **k):
+            raise RuntimeError("access denied")
+
+        def close(self):
+            pass
+
+    module = types.ModuleType("impacket.smbconnection")
+    module.SMBConnection = BadConn
+    monkeypatch.setitem(sys.modules, "impacket", types.ModuleType("impacket"))
+    monkeypatch.setitem(sys.modules, "impacket.smbconnection", module)
+
+    out = lateral.LateralMovement().relay_smb("10.0.0.1", "u", "p")
+    assert out["success"] is False
+    assert "access denied" in out["reason"]
+
+
+def test_tcp_open_uses_socks_proxy(monkeypatch):
+    calls = {}
+
+    class FakeSock:
+        def set_proxy(self, kind, host, port):
+            calls["proxy"] = (kind, host, port)
+
+        def settimeout(self, timeout):
+            calls["timeout"] = timeout
+
+        def connect_ex(self, addr):
+            calls["addr"] = addr
+            return 0
+
+        def close(self):
+            calls["closed"] = True
+
+    fake_socks = types.ModuleType("socks")
+    fake_socks.SOCKS5 = 3
+    fake_socks.socksocket = FakeSock
+    monkeypatch.setitem(sys.modules, "socks", fake_socks)
+
+    proxy = "socks5://127.0.0.1:9050"
+    assert lateral.LateralMovement._tcp_open(proxy, "10.0.0.1", 80) is True
+    assert calls["proxy"] == (3, "127.0.0.1", 9050)
+    assert calls["addr"] == ("10.0.0.1", 80)
+
+
+def test_close_all_tunnels_skips_kill_errors(monkeypatch):
+    def boom(pid, sig):
+        raise OSError("already gone")
+
+    monkeypatch.setattr(lateral.os, "kill", boom)
+    lm = lateral.LateralMovement()
+    lm.tunnels = [{"pid": 1}, {"pid": 2}]
+    lm.close_all_tunnels()
+    assert lm.tunnels == []
 
 
 # --------------------------------------------------------------------------
