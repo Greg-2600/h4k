@@ -59,55 +59,15 @@ WRITE_FUNCTIONS = {
 }
 OT_PROTOCOLS = ("modbus", "s7", "bacnet", "coap", "mqtt")
 
-DEFAULT_CREDENTIALS: tuple[dict[str, str], ...] = (
-    {
-        "vendor": "generic-printer",
-        "product": "printer",
-        "username": "admin",
-        "password": "admin",
-    },
-    {
-        "vendor": "generic-printer",
-        "product": "printer",
-        "username": "admin",
-        "password": "password",
-    },
-    {
-        "vendor": "generic-camera",
-        "product": "camera",
-        "username": "admin",
-        "password": "admin",
-    },
-    {
-        "vendor": "generic-camera",
-        "product": "camera",
-        "username": "admin",
-        "password": "12345",
-    },
-    {
-        "vendor": "generic-camera",
-        "product": "camera",
-        "username": "root",
-        "password": "root",
-    },
-    {
-        "vendor": "generic-router",
-        "product": "router",
-        "username": "admin",
-        "password": "admin",
-    },
-    {
-        "vendor": "generic-router",
-        "product": "router",
-        "username": "root",
-        "password": "root",
-    },
-    {
-        "vendor": "generic-plc",
-        "product": "plc",
-        "username": "admin",
-        "password": "admin",
-    },
+DEFAULT_CREDENTIALS: tuple[tuple[str, str, str, str], ...] = (
+    ("generic-printer", "printer", "admin", "admin"),
+    ("generic-printer", "printer", "admin", "password"),
+    ("generic-camera", "camera", "admin", "admin"),
+    ("generic-camera", "camera", "admin", "12345"),
+    ("generic-camera", "camera", "root", "root"),
+    ("generic-router", "router", "admin", "admin"),
+    ("generic-router", "router", "root", "root"),
+    ("generic-plc", "plc", "admin", "admin"),
 )
 
 
@@ -235,14 +195,14 @@ def match_credentials(
             "product", ""
         )
         matched = None
-        for row in DEFAULT_CREDENTIALS:
-            if row["username"] != username or row["password"] != password:
+        for cred_vendor, cred_product, cred_user, cred_secret in DEFAULT_CREDENTIALS:
+            if cred_user != username or cred_secret != password:
                 continue
-            if vendor and row["vendor"].lower() not in vendor.lower():
+            if vendor and cred_vendor.lower() not in vendor.lower():
                 continue
-            if product and row["product"].lower() not in product.lower():
+            if product and cred_product.lower() not in product.lower():
                 continue
-            matched = row
+            matched = (cred_vendor, cred_product)
             break
         if matched is None:
             continue
@@ -252,8 +212,8 @@ def match_credentials(
             {
                 "host": host,
                 "username": username,
-                "vendor": vendor or matched["vendor"],
-                "product": product or matched["product"],
+                "vendor": vendor or matched[0],
+                "product": product or matched[1],
                 "default": True,
             }
         )
@@ -756,7 +716,7 @@ def sandbox_result() -> dict[str, Any]:
             {
                 "host": "10.10.10.40",
                 "username": "admin",
-                "password": "admin",
+                "password": "admin",  # nosec B105 - sandbox fixture, no network
                 "success": True,
             }
         ],
