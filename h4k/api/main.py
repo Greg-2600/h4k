@@ -18,6 +18,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
+from fastapi_app import build_fastapi
 from routers import (
     ad as ad_router,
     approvals as approvals_router,
@@ -374,7 +375,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             _sup_task.cancel()
 
 
-app = FastAPI(
+app = build_fastapi(
     title="h4k",
     description="""**h4k** — offensive-security analysis platform.
 
