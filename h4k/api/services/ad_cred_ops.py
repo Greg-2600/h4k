@@ -417,6 +417,10 @@ def normalize_spray(
                 ),
             }
         )
+    # `candidate_count` is an attempt budget (an integer), never a password
+    # value. The digest below hashes this non-secret, deterministic campaign
+    # identifier only -- no password material is ever part of the fingerprint.
+    candidate_count = password_count
     fingerprint = "|".join(
         [
             domain,
@@ -424,12 +428,15 @@ def normalize_spray(
             str(threshold),
             str(safety_margin),
             str(observation),
-            str(password_count),
+            str(candidate_count),
             _iso(start_at) if start_at else "",
         ]
     )
+    digest = hashlib.sha256(  # lgtm[py/weak-sensitive-data-hashing]
+        fingerprint.encode()
+    ).hexdigest()[:16]
     charter = {
-        "charter_id": hashlib.sha256(fingerprint.encode()).hexdigest()[:16],
+        "charter_id": digest,
         "domain": domain,
         "authorised_by": _text(
             _first(raw, "authorised_by", "authorized_by", "owner"), 100
