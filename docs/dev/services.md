@@ -91,6 +91,7 @@ One line per service: what it does, what it touches, and how to test it.
 | `sbom.py` / `source_fetcher.py` / `vuln_analyzer.py` | SBOM map / repo fetching / finding normalization |
 | `binary_triage.py` | offline YARA/AV/Ghidra/capa/firmware metadata normalization + receipt-only runner stub |
 | `iot_ot_pack.py` | offline IoT/OT default-cred match + Modbus/S7 read plans + passive BACnet/MQTT + CoAP/SIP plan stub |
+| `ad_cred_ops.py` | offline AD credential plan: enum permutations, lockout-aware spray charter, hash timeline + propagation suggest, lab-only PtH; receipt-only runner stubs |
 
 ## Infrastructure
 
