@@ -9,6 +9,12 @@ from collections.abc import Callable
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
+from schemas import (
+    BloodHoundCollectorRequest,
+    BloodHoundCollectorResult,
+    BloodHoundOverlayRequest,
+    BloodHoundOverlayResult,
+)
 from services.bloodhound_ce import QUERIES, BloodHoundClient, BloodHoundError
 
 logger = logging.getLogger("h4k.routers.bloodhound")
@@ -150,6 +156,101 @@ def bloodhound_shortest_path(body: dict[str, Any]) -> dict[str, Any]:
     if not source or not target:
         raise HTTPException(status_code=400, detail="from and to are required")
     return _call(client.shortest_path, source, target)
+
+
+@router.post("/collector-plan", response_model=BloodHoundCollectorResult)
+def bloodhound_collector_plan(
+    req: BloodHoundCollectorRequest,
+) -> BloodHoundCollectorResult:
+    """Package a collector run offline (#92): argv + output manifest only.
+
+    No collector process runs, no file is read and no password is accepted.
+    Sandbox returns a canned plan.
+    """
+    from services import sandbox as sandbox_mode
+    from services.bloodhound_overlay import (
+        analyze_collection,
+        sandbox_collection_result,
+    )
+
+    if not (req.domain or "").strip():
+        raise HTTPException(status_code=400, detail="domain is required")
+    if sandbox_mode.enabled():
+        result = sandbox_collection_result()
+    else:
+        try:
+            result = analyze_collection(
+                req.domain,
+                username=req.username,
+                dc_ip=req.dc_ip,
+                methods=req.methods,
+                collector=req.collector,
+                output_dir=req.output_dir,
+                zip_output=req.zip_output,
+                nameserver=req.nameserver,
+                files=req.files,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return BloodHoundCollectorResult(**result)
+
+
+@router.post("/overlay", response_model=BloodHoundOverlayResult)
+def bloodhound_overlay(req: BloodHoundOverlayRequest) -> BloodHoundOverlayResult:
+    """Overlay deterministic shortest paths on a supplied BloodHound graph (#92).
+
+    Paths reaching a high-value node are ledgered on `host` only when the
+    engagement scope allows it; out-of-scope hosts are skipped and reported.
+    Sandbox returns a canned overlay.
+    """
+    from services import sandbox as sandbox_mode
+    from services.bloodhound_overlay import (
+        analyze,
+        sandbox_overlay_result,
+        to_ledger as to_vuln_ledger,
+    )
+
+    if not req.nodes and not req.edges:
+        raise HTTPException(
+            status_code=400, detail="at least one node or edge is required"
+        )
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    if sandbox_mode.enabled():
+        result = sandbox_overlay_result()
+    else:
+        try:
+            result = analyze(
+                nodes=req.nodes,
+                edges=req.edges,
+                sources=req.sources,
+                targets=req.targets,
+                max_hops=req.max_hops,
+                max_paths=req.max_paths,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_vuln_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return BloodHoundOverlayResult(
+        **{
+            **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
 
 
 @router.post("/collect-upload-analyze")

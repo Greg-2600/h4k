@@ -2124,3 +2124,65 @@ class IotOtPackResult(BaseModel):
     sandbox: bool = False
     ingested: int = 0
     skipped_out_of_scope: list[str] = []
+
+
+# ---- BloodHound CE collector packaging + path overlay (#92) ----
+class BloodHoundCollectorRequest(BaseModel):
+    """Package a collector run offline.
+
+    `domain` is required. `username` is echoed in the argv; no password is
+    accepted (the plan uses a fixed placeholder). `files` is an optional
+    operator-supplied `{name, bytes, sha256?}` manifest of collector output.
+    Nothing is executed and no file is read.
+    """
+
+    domain: str = ""
+    username: str = ""
+    dc_ip: str = ""
+    methods: list[str] = Field(default_factory=list)
+    collector: str = "bloodhound-python"
+    output_dir: str = ""
+    zip_output: bool = True
+    nameserver: str = ""
+    files: list[Any] = Field(default_factory=list)
+
+
+class BloodHoundCollectorResult(BaseModel):
+    collector: dict[str, Any] = Field(default_factory=dict)
+    manifest: dict[str, Any] = Field(default_factory=dict)
+    issues: list[dict[str, Any]] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    limitations: str = ""
+    sandbox: bool = False
+
+
+class BloodHoundOverlayRequest(BaseModel):
+    """Shortest-path overlay over an operator-supplied BloodHound graph.
+
+    `nodes` hold `id`/`name`, optional `kind`/`type`, `label` and
+    `highvalue`. `edges` hold `source`, `target`, optional `type` and
+    `traversable`. When `sources`/`targets` are omitted the service infers
+    entry-like sources and high-value targets. When `engagement_id` is set,
+    high-value path findings are ledgered on `host` only if it is in scope.
+    """
+
+    nodes: list[Any] = Field(default_factory=list)
+    edges: list[Any] = Field(default_factory=list)
+    sources: list[str] = Field(default_factory=list)
+    targets: list[str] = Field(default_factory=list)
+    max_hops: int = 6
+    max_paths: int = 50
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class BloodHoundOverlayResult(BaseModel):
+    graph: dict[str, Any] = Field(default_factory=dict)
+    paths: list[dict[str, Any]] = Field(default_factory=list)
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    issues: list[dict[str, Any]] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = []
