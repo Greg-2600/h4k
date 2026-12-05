@@ -177,6 +177,7 @@ Source analysis (source router):
 - `POST /source/sast/delta` (diff-only SAST findings per PR: new/fixed/moved)
 - `POST /source/suppress/match` (NOSAST with expiry + owner: suppressed/active/expired)
 - `POST /source/verify/fix` (verify-fix retest: persists/fixed/new/flaky + dedup)
+- `POST /source/ad-cred-ops` (offline AD enum plan + spray charter + hash timeline + lab-only PtH; receipt-only stubs)
 - `POST /source/ossfuzz`
 
 Updater:
@@ -249,6 +250,7 @@ Health/diagnostic:
 | `nse_suggest.py` | curated service → NSE script map (suggest offline, run explicit) |
 | `binary_triage.py` | offline YARA/AV/Ghidra/capa/firmware metadata normalization into per-sample verdicts + capability tags + SBOM/secret rollup (values ignored); receipt-only `TriageRunner` stub; scope-enforced ledger, sandbox canned |
 | `iot_ot_pack.py` | offline IoT/OT metadata: curated default-cred match, read-only Modbus/S7 plans (writes refused), passive BACnet/MQTT, CoAP/SIP plans behind a receipt-only `ProbeRunner` stub; scope-enforced ledger, sandbox canned |
+| `ad_cred_ops.py` | offline AD credential ops: deterministic username enum plan, lockout-aware spray charter, hash capture/crack timeline + propagation suggest, lab-only opt-in PtH behind receipt-only runner stubs; scope-enforced ledger, sandbox canned |
 | `smb_shares.py` | read-only SMB share inventory (smbclient/smbmap parse, scope-enforced share ledger + graph payload) |
 | `hygiene.py` | read-only credential hygiene: reuse/weak/default summary + score over verified creds |
 | `rescan.py` | per-engagement scheduled recon passes (due-check + digest MD) |

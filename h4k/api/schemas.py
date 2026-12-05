@@ -2078,6 +2078,49 @@ class BinaryTriageResult(BaseModel):
     skipped_out_of_scope: list[str] = []
 
 
+# ---- AD credential ops: enum + spray charter + hash timeline + PtH (#91) ----
+class AdCredOpsRequest(BaseModel):
+    """Offline AD credential-ops inputs; every record is operator-supplied.
+
+    `enumeration` holds `domain`, `names` (strings or `{first,last,username}`)
+    and optional lowercase `styles` for deterministic username permutations.
+    `spray` holds `accounts`, `lockout_threshold`, optional `safety_margin`,
+    `observation_minutes`, `duration_minutes`, `max_accounts`, `max_rounds`,
+    `jitter_max_seconds`, `start_at`, `authorised_by`/`authorisation_ref` and a
+    password count (`password_count`, or the length of `password_candidates`,
+    whose values are discarded). `hashes` holds capture metadata only
+    (`account`, `type`, `captured_at`, optional `cracked_at`/`status`,
+    `privileged`); hash material is never accepted. `pass_the_hash` holds
+    `enabled`, `lab_only` and `targets` (`host`, `username`, `protocol`,
+    opaque `hash_ref`, `local_admin`). Nothing is sent or executed. When
+    `engagement_id` is set, findings are ledgered on each finding host only if
+    it is in scope.
+    """
+
+    enumeration: dict[str, Any] = Field(default_factory=dict)
+    spray: dict[str, Any] = Field(default_factory=dict)
+    hashes: list[Any] = Field(default_factory=list)
+    pass_the_hash: dict[str, Any] = Field(default_factory=dict)
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class AdCredOpsResult(BaseModel):
+    enumeration: dict[str, Any] = Field(default_factory=dict)
+    spray: dict[str, Any] = Field(default_factory=dict)
+    timeline: list[dict[str, Any]] = Field(default_factory=list)
+    cracks: list[dict[str, Any]] = Field(default_factory=list)
+    pass_the_hash: dict[str, Any] = Field(default_factory=dict)
+    runner: dict[str, Any] = Field(default_factory=dict)
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    issues: list[dict[str, Any]] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = []
+
+
 # ---- IoT/OT pack: creds + Modbus/S7 + BACnet/MQTT + CoAP/SIP (#90) ----
 class IotOtPackRequest(BaseModel):
     """Offline IoT/OT observations; every record is operator-supplied.
