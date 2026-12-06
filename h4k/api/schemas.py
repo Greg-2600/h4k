@@ -2234,3 +2234,44 @@ class AdDomainAuditPackResult(BaseModel):
     sandbox: bool = False
     ingested: int = 0
     skipped_out_of_scope: list[str] = Field(default_factory=list)
+
+
+# ---- endpoint telemetry pack: Sysmon + Velociraptor + osquery + Wazuh (#94) ----
+class EndpointTelemetryPackRequest(BaseModel):
+    """Offline endpoint-telemetry deployment metadata; all operator-supplied.
+
+    `sysmon` holds either a pasted `config_xml` (lab-only Sysmon config) and/or
+    an `events` list of `{event_id|name, onmatch, exclusions}` rows.
+    `velociraptor` holds `artifacts` (names checked against a curated list;
+    nothing is run). `osquery` holds agent rows (`hostname`, `version`,
+    `last_seen_days`) and `wazuh` holds agent rows (`name`, `status`,
+    `version`). `stale_after_days` is supplied by the operator (never the wall
+    clock). When `engagement_id` is set, findings are ledgered on `host` only
+    if it is in scope.
+    """
+
+    sysmon: Any = Field(default_factory=dict)
+    velociraptor: Any = Field(default_factory=dict)
+    osquery: list[Any] = Field(default_factory=list)
+    wazuh: list[Any] = Field(default_factory=list)
+    stale_after_days: int = 7
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class EndpointTelemetryPackResult(BaseModel):
+    sysmon: dict[str, Any] = Field(default_factory=dict)
+    velociraptor: dict[str, Any] = Field(default_factory=dict)
+    osquery: dict[str, Any] = Field(default_factory=dict)
+    wazuh: dict[str, Any] = Field(default_factory=dict)
+    coverage: dict[str, Any] = Field(default_factory=dict)
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    issues: list[str] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    risk_score: int = 0
+    risk: str = ""
+    read_only: bool = True
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = Field(default_factory=list)

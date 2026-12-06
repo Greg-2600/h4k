@@ -26,6 +26,8 @@ from schemas import (
     CustomRuleRequest,
     DisclosurePackRequest,
     DisclosurePackResult,
+    EndpointTelemetryPackRequest,
+    EndpointTelemetryPackResult,
     EvidenceLockerRequest,
     EvidenceLockerResult,
     ExecDashboardRequest,
@@ -2150,6 +2152,67 @@ def ad_domain_audit(req: AdDomainAuditPackRequest) -> AdDomainAuditPackResult:
                 if entry["host"] not in skipped:
                     skipped.append(entry["host"])
     return AdDomainAuditPackResult(
+        **{
+            **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
+@router.post("/endpoint-telemetry", response_model=EndpointTelemetryPackResult)
+def endpoint_telemetry(
+    req: EndpointTelemetryPackRequest,
+) -> EndpointTelemetryPackResult:
+    """Audit supplied endpoint-telemetry deployment metadata offline (#94).
+
+    Sysmon config/events, Velociraptor artifacts, osquery inventory and Wazuh
+    agent rows are all operator-supplied; nothing is deployed or contacted.
+    With `engagement_id`, findings are ledgered on `host` scope-enforced;
+    out-of-scope hosts are skipped and reported. Sandbox returns canned data.
+    """
+    from services import sandbox as sandbox_mode
+    from services.endpoint_telemetry import (
+        analyze,
+        sandbox_result,
+        to_ledger as to_vuln_ledger,
+    )
+
+    if not any((req.sysmon, req.velociraptor, req.osquery, req.wazuh)):
+        raise HTTPException(
+            status_code=400,
+            detail="at least one endpoint telemetry section is required",
+        )
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        try:
+            result = analyze(
+                sysmon=req.sysmon,
+                velociraptor=req.velociraptor,
+                osquery=req.osquery,
+                wazuh=req.wazuh,
+                stale_after_days=req.stale_after_days,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_vuln_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return EndpointTelemetryPackResult(
         **{
             **result,
             "ingested": ingested,
