@@ -425,7 +425,7 @@ class VulnerabilityAnalyzer:
         findings: list[Finding],
     ) -> None:
         lines = content.split("\n")
-        for _line_num, line in enumerate(lines, 1):
+        for line_num, line in enumerate(lines, 1):
             for rule_id, rule in patterns.items():
                 pattern = rule.get("pattern", "")
                 if not pattern:
@@ -437,7 +437,7 @@ class VulnerabilityAnalyzer:
                         findings.append(
                             Finding(
                                 file_path=str(file_path),
-                                line_number=match.start() + 1,
+                                line_number=line_num,
                                 column=column,
                                 rule_id=f"{language}.{rule_id}",
                                 rule_name=rule_id.replace("_", " ").title(),
