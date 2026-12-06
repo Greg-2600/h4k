@@ -1,14 +1,18 @@
 # Tests for vuln_analyzer.py
+import runpy
+import sys
 from pathlib import Path
 
 import pytest
 
+from h4k.api.services import vuln_analyzer as vuln_analyzer_module
 from h4k.api.services.vuln_analyzer import (
     Finding,
     VulnerabilityAnalyzer,
     detect_language,
     scan_directory,
     scan_file,
+    scan_repo,
 )
 
 
@@ -353,3 +357,98 @@ class TestConvenienceFunctions:
         (src / "bad.py").write_text("eval(input())")
         results = scan_directory(src)
         assert len(results) >= 1
+
+    def test_scan_repo_reports_fetch_error(self, monkeypatch):
+        import services.source_fetcher as source_fetcher
+
+        monkeypatch.setattr(
+            source_fetcher,
+            "fetch_source",
+            lambda _url: {"success": False, "error": "clone failed"},
+        )
+        assert scan_repo("https://example.invalid/repo.git") == [
+            {"error": "clone failed"}
+        ]
+
+    def test_scan_repo_uses_default_fetch_error(self, monkeypatch):
+        import services.source_fetcher as source_fetcher
+
+        monkeypatch.setattr(
+            source_fetcher, "fetch_source", lambda _url: {"success": False}
+        )
+        assert scan_repo("https://example.invalid/repo.git") == [
+            {"error": "Failed to fetch repository"}
+        ]
+
+    def test_scan_repo_scans_fetched_tree(self, tmp_path, monkeypatch):
+        import services.source_fetcher as source_fetcher
+
+        (tmp_path / "bad.py").write_text("eval(input())\n")
+        monkeypatch.setattr(
+            source_fetcher,
+            "fetch_source",
+            lambda _url: {"success": True, "path": str(tmp_path)},
+        )
+        results = scan_repo("https://example.invalid/repo.git")
+        assert any(r["rule_id"] == "python.eval" for r in results)
+
+    def test_module_cli_file_and_directory(self, tmp_path, monkeypatch, capsys):
+        module_path = Path(vuln_analyzer_module.__file__)
+        target = tmp_path / "bad.py"
+        target.write_text("eval(input())\n")
+
+        monkeypatch.setattr(sys, "argv", ["vuln_analyzer", str(target)])
+        runpy.run_path(str(module_path), run_name="__main__")
+        assert "python.eval" in capsys.readouterr().out
+
+        monkeypatch.setattr(sys, "argv", ["vuln_analyzer", str(tmp_path)])
+        runpy.run_path(str(module_path), run_name="__main__")
+        assert "python.eval" in capsys.readouterr().out
+
+
+def test_unreadable_file_is_skipped(tmp_path, monkeypatch):
+    target = tmp_path / "bad.py"
+    target.write_text("eval(input())\n")
+    real_read_text = Path.read_text
+
+    def _raise_for_target(path, *args, **kwargs):
+        if path == target:
+            raise OSError("permission denied")
+        return real_read_text(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", _raise_for_target)
+    assert VulnerabilityAnalyzer().analyze_file(target) == []
+
+
+def test_scan_content_ignores_rules_without_a_pattern(tmp_path):
+    findings = []
+    VulnerabilityAnalyzer()._scan_content(
+        "eval(input())\n",
+        tmp_path / "bad.py",
+        "python",
+        {"empty": {}},
+        findings,
+    )
+    assert findings == []
+
+
+def test_scan_content_ignores_invalid_regex(tmp_path):
+    findings = []
+    VulnerabilityAnalyzer()._scan_content(
+        "anything\n",
+        tmp_path / "bad.py",
+        "python",
+        {"broken": {"pattern": "(unclosed"}},
+        findings,
+    )
+    assert findings == []
+
+
+def test_finding_line_number_is_the_file_line(tmp_path):
+    target = tmp_path / "bad.py"
+    target.write_text("safe = 1\n    eval(user_input)\n")
+
+    findings = VulnerabilityAnalyzer().analyze_file(target)
+    eval_finding = next(f for f in findings if f.rule_id == "python.eval")
+    assert eval_finding.line_number == 2
+    assert eval_finding.column == 5
