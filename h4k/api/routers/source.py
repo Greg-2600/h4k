@@ -12,6 +12,8 @@ from typing import Any
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from schemas import (
+    AdDomainAuditPackRequest,
+    AdDomainAuditPackResult,
     AiLoopResult,
     AiRequest,
     AiResult,
@@ -2084,6 +2086,70 @@ def iot_ot_pack(req: IotOtPackRequest) -> IotOtPackResult:
                 if entry["host"] not in skipped:
                     skipped.append(entry["host"])
     return IotOtPackResult(
+        **{
+            **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
+@router.post("/ad-domain-audit", response_model=AdDomainAuditPackResult)
+def ad_domain_audit(req: AdDomainAuditPackRequest) -> AdDomainAuditPackResult:
+    """Audit supplied AD domain metadata offline (#93).
+
+    ADCS template/CA flags, ticket-forge signals, replication rights, LAPS
+    records and GPO settings are all operator-supplied; nothing is contacted.
+    Passwords and cpassword values are never echoed. With `engagement_id`,
+    findings are ledgered on `host` scope-enforced; out-of-scope hosts are
+    skipped and reported. Sandbox returns canned data.
+    """
+    from services import sandbox as sandbox_mode
+    from services.ad_domain_pack import (
+        analyze,
+        sandbox_result,
+        to_ledger as to_vuln_ledger,
+    )
+
+    if (
+        not any((req.adcs, req.tickets, req.replication, req.laps, req.gpo))
+        and req.krbtgt_age_days is None
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="at least one AD domain audit section is required",
+        )
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        try:
+            result = analyze(
+                adcs=req.adcs,
+                tickets=req.tickets,
+                krbtgt_age_days=req.krbtgt_age_days,
+                replication=req.replication,
+                laps=req.laps,
+                gpo=req.gpo,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_vuln_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return AdDomainAuditPackResult(
         **{
             **result,
             "ingested": ingested,

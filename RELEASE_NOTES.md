@@ -1,5 +1,26 @@
 # h4k — Release Notes
 
+## Backlog #93 — AD domain audit pack: ADCS + tickets + DCSync + LAPS + GPO
+
+`POST /api/source/ad-domain-audit` is the offline counterpart of the live
+read-only LDAP audit (`services/ad_audit.py`): the operator pastes metadata a
+lab collector already produced and gets deterministic findings without a
+domain-controller connection. It covers ADCS ESC1-ESC8 from supplied template
+and CA flags (enrollee-supplied subject, Any Purpose EKU, enrollment agent,
+writable template/CA objects, EDITF_ATTRIBUTESUBJECTALTNAME2, delegated CA
+management, HTTP+NTLM enrollment); ticket-forge signals (RC4 service tickets,
+SID history, out-of-policy lifetimes, aged krbtgt); DCSync-capable
+non-domain-controller principals holding both replication rights; LAPS
+disabled/stale rotation and over-broad readers; and a GPO lint for autologon
+credentials, `cpassword`, AlwaysInstallElevated, WDigest, LM compatibility,
+lockout/UAC and writable logon scripts. Password and cpassword values are
+never echoed or ledgered. With `engagement_id`, findings are ledgered on the
+labeled host scope-enforced (out-of-scope hosts skipped and reported); sandbox
+returns a canned result. Nothing binds to LDAP/SMB, runs certipy/BloodHound/
+nmap, reads a file, opens a socket, touches the clock, calls a model or
+bundles a dataset. Tests: `tests/test_ad_domain_pack.py` (unit + API, 100%
+service coverage, fully offline).
+
 ## Backlog #90 — IoT/OT pack: creds + Modbus/S7 + BACnet/MQTT + CoAP/SIP
 
 `POST /api/source/iot-ot` normalizes operator-supplied IoT/OT observations
