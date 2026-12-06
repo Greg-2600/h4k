@@ -418,7 +418,7 @@ print(json.dumps(result, default=str))
             runs.append(
                 {
                     "tool": "dnsrecon",
-                    "argv": ["dnsrecon", "-d", req.host, "-t", "std,zone"],
+                    "argv": ["dnsrecon", "-d", host, "-t", "std,zone"],
                 }
             )
 
