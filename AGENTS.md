@@ -250,6 +250,7 @@ Health/diagnostic:
 | `binary_triage.py` | offline YARA/AV/Ghidra/capa/firmware metadata normalization into per-sample verdicts + capability tags + SBOM/secret rollup (values ignored); receipt-only `TriageRunner` stub; scope-enforced ledger, sandbox canned |
 | `iot_ot_pack.py` | offline IoT/OT metadata: curated default-cred match, read-only Modbus/S7 plans (writes refused), passive BACnet/MQTT, CoAP/SIP plans behind a receipt-only `ProbeRunner` stub; scope-enforced ledger, sandbox canned |
 | `ad_domain_pack.py` | offline AD domain audit: ADCS ESC1-ESC8 + ticket-forge signals + DCSync replication rights + LAPS rotation/exposure + GPO lint over operator-supplied metadata (no LDAP/SMB/nmap), scope-enforced ledger, sandbox canned |
+| `endpoint_telemetry.py` | offline endpoint-telemetry audit: Sysmon config lint (missing events, broad exclusions, hashing) + Velociraptor artifact plan (never run) + osquery/Wazuh agent status + coverage gaps, scope-enforced ledger, sandbox canned |
 | `smb_shares.py` | read-only SMB share inventory (smbclient/smbmap parse, scope-enforced share ledger + graph payload) |
 | `hygiene.py` | read-only credential hygiene: reuse/weak/default summary + score over verified creds |
 | `rescan.py` | per-engagement scheduled recon passes (due-check + digest MD) |

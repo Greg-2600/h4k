@@ -1,5 +1,26 @@
 # h4k — Release Notes
 
+## Backlog #94 — endpoint telemetry pack: Sysmon + Velociraptor + osquery + Wazuh
+
+`POST /api/source/endpoint-telemetry` audits operator-supplied endpoint
+telemetry deployment metadata offline. It lints a lab-only Sysmon config
+(pasted XML or a structured event list) for missing high-value event IDs
+(process create, network connect, image load, remote thread, process access,
+file create, registry, DNS), broad exclusions (`*` or a whole
+`C:\Windows\*`/`C:\Program Files\*`/`C:\Users\*` tree) and disabled hashing;
+validates a requested Velociraptor artifact set against a curated list and
+returns a plan that is never executed; normalizes osquery agent rows and flags
+stale agents and out-of-date versions; normalizes Wazuh agent rows and flags
+disconnected, never-connected, pending and out-of-date agents; and
+cross-checks the two inventories for hosts present in one fleet but missing
+from the other. Staleness uses operator-supplied day counts, never the wall
+clock. With `engagement_id`, findings are ledgered on the labeled host
+scope-enforced (out-of-scope hosts skipped and reported); sandbox returns a
+canned result. Nothing deploys Sysmon, runs Velociraptor, queries osquery,
+contacts Wazuh, reads a file, opens a socket, starts a process, calls a model
+or bundles a dataset. Tests: `tests/test_endpoint_telemetry.py` (unit + API,
+100% service coverage, fully offline).
+
 ## Backlog #93 — AD domain audit pack: ADCS + tickets + DCSync + LAPS + GPO
 
 `POST /api/source/ad-domain-audit` is the offline counterpart of the live

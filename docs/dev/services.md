@@ -92,6 +92,7 @@ One line per service: what it does, what it touches, and how to test it.
 | `binary_triage.py` | offline YARA/AV/Ghidra/capa/firmware metadata normalization + receipt-only runner stub |
 | `iot_ot_pack.py` | offline IoT/OT default-cred match + Modbus/S7 read plans + passive BACnet/MQTT + CoAP/SIP plan stub |
 | `ad_domain_pack.py` | offline AD domain audit: ADCS ESC1-8 + ticket-forge signals + DCSync rights + LAPS + GPO lint |
+| `endpoint_telemetry.py` | offline endpoint-telemetry audit: Sysmon config lint + Velociraptor artifact plan + osquery/Wazuh agent status + coverage gaps |
 
 ## Infrastructure
 
