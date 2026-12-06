@@ -301,3 +301,124 @@ def test_container_fuzz_endpoints(client, monkeypatch):
     assert r.json()["status"] == "abort_requested"
     assert client.get("/api/container_fuzz/nope").status_code == 404
     assert client.post("/api/container_fuzz/nope/abort").status_code == 404
+
+
+class _TlsContext:
+    """Minimal stand-in for ssl.SSLContext (no handshake, no network)."""
+
+    def __init__(self):
+        self.check_hostname = True
+        self.verify_mode = True
+
+    def wrap_socket(self, raw, server_hostname=None):
+        return raw
+
+
+def test_tcp_banner_tls_success(monkeypatch):
+    from services import container_fuzz as cf
+
+    calls = {"n": 0}
+
+    def _mixed(*a, **k):
+        calls["n"] += 1
+        if calls["n"] == 1:  # plaintext probe fails, TLS probe answers
+            raise OSError("plaintext closed")
+        return _FakeSock(b"HTTP/1.1 200 tls-ok")
+
+    monkeypatch.setattr(cf.socket, "create_connection", _mixed)
+    monkeypatch.setattr(cf.ssl, "create_default_context", _TlsContext)
+    assert cf._tcp_banner("h", 10250) == "HTTP/1.1 200 tls-ok"
+
+
+def test_probe_tls_transport_errors(monkeypatch):
+    from services import container_fuzz as cf
+
+    fz = cf.ContainerSurfaceFuzzer(transport="tls")
+
+    def _boom(*a, **k):
+        raise OSError("handshake failed")
+
+    monkeypatch.setattr(fz, "_send_tls", _boom)
+    assert fz._probe_http("https://h:8443/") is False
+    # int() on a non-numeric port raises ValueError, also treated as down.
+    assert fz._probe_http("http://h:not-a-port/") is False
+
+
+def test_send_http_dispatch(monkeypatch):
+    from services import container_fuzz as cf
+
+    monkeypatch.setattr(
+        cf.LabFuzzer, "_send_http", lambda self, h, p, v: ("base", 1, 0.0)
+    )
+    assert cf.ContainerSurfaceFuzzer()._send_http("h", 1, b"x")[0] == "base"
+
+    unix = cf.ContainerSurfaceFuzzer(transport="unix", sock_path="/x.sock")
+    monkeypatch.setattr(unix, "_send_unix", lambda path, v: ("unix", 0, 0.0))
+    assert unix._send_http("h", 1, b"x")[0] == "unix"
+
+    tls = cf.ContainerSurfaceFuzzer(transport="tls")
+    monkeypatch.setattr(tls, "_send_tls", lambda h, p, v: ("tls", 0, 0.0))
+    assert tls._send_http("h", 1, b"x")[0] == "tls"
+
+    grpc = cf.ContainerSurfaceFuzzer(transport="grpc", sock_path="/c.sock")
+    monkeypatch.setattr(grpc, "_send_unix", lambda path, v: ("grpc", 0, 0.0))
+    assert grpc._send_http("h", 1, b"x")[0] == "grpc"
+
+    # gRPC over TCP (no unix socket) falls back to the base transport.
+    assert cf.ContainerSurfaceFuzzer(transport="grpc")._send_http("h", 1, b"x")[0] == (
+        "base"
+    )
+
+
+def test_send_unix_outer_errors(monkeypatch):
+    from services import container_fuzz as cf
+
+    fz = cf.ContainerSurfaceFuzzer(transport="unix", sock_path="/x.sock")
+    monkeypatch.setattr(
+        cf.socket, "socket", lambda *a, **k: _FakeSock(connect_exc=TimeoutError())
+    )
+    assert fz._send_unix("/x.sock", b"x")[1] == 2
+    monkeypatch.setattr(
+        cf.socket,
+        "socket",
+        lambda *a, **k: _FakeSock(connect_exc=RuntimeError("boom")),
+    )
+    assert fz._send_unix("/x.sock", b"x")[1] == -1
+
+
+def test_send_tls_error_branches(monkeypatch):
+    from services import container_fuzz as cf
+
+    fz = cf.ContainerSurfaceFuzzer(transport="tls")
+    monkeypatch.setattr(cf.ssl, "create_default_context", _TlsContext)
+
+    # A timeout while reading the reply is a hang, not a refusal.
+    monkeypatch.setattr(
+        cf.socket,
+        "create_connection",
+        lambda *a, **k: _FakeSock(recv_exc=TimeoutError()),
+    )
+    assert fz._send_tls("h", 1, b"x")[1] == 2
+
+    def _raises(exc):
+        def _inner(*a, **k):
+            raise exc
+
+        return _inner
+
+    monkeypatch.setattr(cf.socket, "create_connection", _raises(ConnectionResetError()))
+    assert fz._send_tls("h", 1, b"x")[1] == 3
+    monkeypatch.setattr(cf.socket, "create_connection", _raises(TimeoutError()))
+    assert fz._send_tls("h", 1, b"x")[1] == 2
+    monkeypatch.setattr(cf.socket, "create_connection", _raises(RuntimeError("x")))
+    assert fz._send_tls("h", 1, b"x")[1] == -1
+
+
+def test_probe_tcp_falls_back_to_base(monkeypatch):
+    from services import container_fuzz as cf
+
+    fz = cf.ContainerSurfaceFuzzer()
+    monkeypatch.setattr(
+        cf.LabFuzzer, "_probe_http", lambda self, url: url == "http://h:1/"
+    )
+    assert fz._probe_http("http://h:1/") is True
