@@ -86,6 +86,8 @@ from schemas import (
     VulnIntelResult,
     VulnVexRequest,
     VulnVexResult,
+    WebHeadersAuditRequest,
+    WebHeadersAuditResult,
 )
 from services import (
     ai as ai_service,
@@ -2213,6 +2215,65 @@ def endpoint_telemetry(
                 if entry["host"] not in skipped:
                     skipped.append(entry["host"])
     return EndpointTelemetryPackResult(
+        **{
+            **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
+@router.post("/web-headers-audit", response_model=WebHeadersAuditResult)
+def web_headers_audit(req: WebHeadersAuditRequest) -> WebHeadersAuditResult:
+    """Audit supplied web headers, cookies and CORS offline (#95).
+
+    Headers, `Set-Cookie` lines and CORS observations are operator-supplied;
+    nothing is requested. With `engagement_id`, findings are ledgered on
+    `host` scope-enforced; out-of-scope hosts are skipped and reported.
+    Sandbox returns canned data.
+    """
+    from services import sandbox as sandbox_mode
+    from services.web_headers_audit import (
+        analyze,
+        sandbox_result,
+        to_ledger as to_vuln_ledger,
+    )
+
+    if not any((req.headers, req.cookies, req.cors)):
+        raise HTTPException(
+            status_code=400,
+            detail="at least one headers, cookies or cors section is required",
+        )
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        try:
+            result = analyze(
+                headers=req.headers,
+                cookies=req.cookies,
+                cors=req.cors,
+                url=req.url,
+                https=req.https,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_vuln_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return WebHeadersAuditResult(
         **{
             **result,
             "ingested": ingested,

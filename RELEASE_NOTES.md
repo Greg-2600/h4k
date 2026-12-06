@@ -1,5 +1,26 @@
 # h4k — Release Notes
 
+## Backlog #95 — web headers + cookies + CORS audit
+
+`POST /api/source/web-headers-audit` audits operator-supplied HTTP response
+metadata offline. It performs Lighthouse-style security-header checks (CSP,
+HSTS on HTTPS, `X-Content-Type-Options`, frame protection via
+`X-Frame-Options` or a CSP `frame-ancestors` directive, `Referrer-Policy` and
+`Permissions-Policy`), flags weak values (`unsafe-inline`/`unsafe-eval`, a
+non-`nosniff` content-type option, an invalid frame option, an unsafe referrer
+policy, HSTS `max-age` below 180 days) and banner/version disclosure. It parses
+`Set-Cookie` lines or structured cookie rows and flags missing `Secure`
+(HTTPS), missing `HttpOnly`, missing `SameSite`, `SameSite=None` without
+`Secure` and `__Secure-`/`__Host-` prefix violations; cookie values are never
+echoed. CORS observations are checked for wildcard-plus-credentials, reflection
+of the operator-supplied `Origin` canary, a `null` origin allowance, wildcard
+methods and a missing `Vary: Origin`. With `engagement_id`, findings are
+ledgered on the labeled host scope-enforced (out-of-scope hosts skipped and
+reported); sandbox returns a canned result. Nothing sends a request, opens a
+socket, starts a process, reads a file, touches the clock, calls a model or
+bundles a dataset. Tests: `tests/test_web_headers_audit.py` (unit + API, 100%
+service coverage, fully offline).
+
 ## Backlog #94 — endpoint telemetry pack: Sysmon + Velociraptor + osquery + Wazuh
 
 `POST /api/source/endpoint-telemetry` audits operator-supplied endpoint
