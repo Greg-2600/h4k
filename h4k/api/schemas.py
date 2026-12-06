@@ -2186,3 +2186,51 @@ class BloodHoundOverlayResult(BaseModel):
     sandbox: bool = False
     ingested: int = 0
     skipped_out_of_scope: list[str] = []
+
+
+# ---- AD domain audit pack: ADCS + tickets + DCSync + LAPS + GPO (#93) ----
+class AdDomainAuditPackRequest(BaseModel):
+    """Offline AD domain-audit metadata; every record is operator-supplied.
+
+    `adcs` holds `templates` (`name`, `eku`, `client_auth`,
+    `enrollee_supplies_subject`, `any_purpose`, `enrollment_agent`,
+    `requires_approval`, `low_priv_enroll`, `writable_by_low_priv`) and `cas`
+    (`name`, `object_acl_writable`, `subject_alt_name_flag`,
+    `low_priv_manage`, `http_enrollment`, `ntlm_enabled`). `tickets` holds
+    `user`, `service`, `encryption`, `lifetime_hours`,
+    `policy_lifetime_hours`, `sid_history`; `krbtgt_age_days` is supplied by
+    the operator (never the wall clock). `replication` holds `principal`,
+    `rights` and `is_domain_controller`. `laps` holds `computer`, `enabled`,
+    `password_age_days`, `rotation_days`, `readable_by`,
+    `readable_by_low_priv`. `gpo` holds `name` and `settings` (object or list
+    of `{key, value}`). Password/cpassword values are never echoed. When
+    `engagement_id` is set, findings are ledgered on `host` only if it is in
+    scope.
+    """
+
+    adcs: Any = Field(default_factory=dict)
+    tickets: list[Any] = Field(default_factory=list)
+    krbtgt_age_days: int | None = None
+    replication: list[Any] = Field(default_factory=list)
+    laps: list[Any] = Field(default_factory=list)
+    gpo: list[Any] = Field(default_factory=list)
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class AdDomainAuditPackResult(BaseModel):
+    adcs: dict[str, Any] = Field(default_factory=dict)
+    tickets: dict[str, Any] = Field(default_factory=dict)
+    replication: dict[str, Any] = Field(default_factory=dict)
+    laps: dict[str, Any] = Field(default_factory=dict)
+    gpo: dict[str, Any] = Field(default_factory=dict)
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    issues: list[str] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    risk_score: int = 0
+    risk: str = ""
+    read_only: bool = True
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = Field(default_factory=list)
