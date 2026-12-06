@@ -2275,3 +2275,44 @@ class EndpointTelemetryPackResult(BaseModel):
     sandbox: bool = False
     ingested: int = 0
     skipped_out_of_scope: list[str] = Field(default_factory=list)
+
+
+# ---- web headers + cookies + CORS audit (#95) ----
+class WebHeadersAuditRequest(BaseModel):
+    """Offline HTTP response metadata; all operator-supplied.
+
+    `headers` accepts a `{name: value}` object or a list of `Name: value`
+    lines. `cookies` accepts `Set-Cookie` strings or
+    `{name, secure, httponly, samesite, path, domain}` rows; values are
+    ignored. `cors` accepts `{origin, allow_origin, allow_credentials,
+    allow_methods, vary, headers}` observations, where `origin` is the
+    operator-supplied canary to test reflection. `https` is inferred from
+    `url` when omitted. When `engagement_id` is set, findings are ledgered on
+    `host` only if it is in scope.
+    """
+
+    headers: Any = Field(default_factory=dict)
+    cookies: list[Any] = Field(default_factory=list)
+    cors: list[Any] = Field(default_factory=list)
+    url: str = ""
+    https: bool | None = None
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class WebHeadersAuditResult(BaseModel):
+    url: str = ""
+    scheme: str = "unknown"
+    headers: dict[str, Any] = Field(default_factory=dict)
+    cookies: dict[str, Any] = Field(default_factory=dict)
+    cors: dict[str, Any] = Field(default_factory=dict)
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    issues: list[str] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    risk_score: int = 0
+    risk: str = ""
+    read_only: bool = True
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = Field(default_factory=list)
