@@ -346,6 +346,49 @@ def list_shares(engagement_id: str) -> dict[str, Any]:
     return {"shares": store.shares(engagement_id)}
 
 
+@router.get("/{engagement_id}/timeline")
+def engagement_timeline(
+    engagement_id: str, limit: int = 500, fmt: str = "json"
+) -> dict[str, Any]:
+    """Chronology of what the engagement store already knows (#31).
+
+    Read-only: hosts/services, credential and access records, attempts,
+    findings, shares, coverage and crown jewels are sorted by their stored
+    timestamps, bucketed into phases and rendered as JSON or markdown.
+    Credential passwords are never included. `fmt=md` returns the handoff
+    document; an unknown engagement is 404.
+    """
+    from services.engagement_timeline import (
+        build_timeline,
+        events_from_store,
+        render_markdown,
+    )
+
+    store = get_store()
+    engagement = store.get_engagement(engagement_id)
+    if not engagement:
+        raise HTTPException(status_code=404, detail="engagement not found")
+    try:
+        timeline = build_timeline(
+            events_from_store(store, engagement_id),
+            engagement_id=engagement_id,
+            name=str(engagement.get("name") or ""),
+            limit=limit,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if fmt.lower() in ("md", "markdown"):
+        return {
+            "fmt": "md",
+            "engagement_id": engagement_id,
+            "content": render_markdown(timeline),
+            "event_count": timeline["event_count"],
+            "returned": timeline["returned"],
+            "truncated": timeline["truncated"],
+        }
+    return timeline
+
+
 @router.get("/{engagement_id}/hygiene")
 def credential_hygiene(engagement_id: str) -> dict[str, Any]:
     """Reuse/weak/default summary of verified credentials (read-only)."""

@@ -292,7 +292,8 @@ where network/tooling is involved.
   (done: `services/smb_shares.py` smbclient/smbmap parse + `POST /smb/shares` (null session default) with scope-enforced share ledger (`shares` table, `GET .../shares`, included in graph payload); Recon SMB card + palette; unit + e2e `test_smb*`.)
 29. **LLMNR/NBT-NS poison lab** [risk] — container-only listener + capture. *(was #9; in flight: PR #30)*
 30. **Session post-exploit recon pack** [risk] — sysinfo/getuid/loot timeline. *(was #11; in flight: PR #32)*
-31. **Engagement timeline view** [risk] — scan→creds→sessions→paths chronology. *(was #13; in flight: PR #34)*
+31. **Engagement timeline view** [risk] — scan→creds→sessions→paths chronology. *(was #13)*
+    (done: `services/engagement_timeline.py` projects the store's existing timestamps into one deterministic chronology — engagement created, host/service first seen, credentials recorded/verified, credential→host access, attempt results, findings, shares, coverage passes and crown-jewel declarations — sorted by time with a stable same-second tie-break, bucketed into recon/access/lateral/objective/review phases with milestones and the longest gaps; `GET /api/engagement/{id}/timeline` (404 unknown, `limit` newest N, `fmt=md` handoff) is read-only and never copies a credential password into an event or export; Score-tab timeline card + palette; unit + API `test_engagement_timeline*`. Offline only — no request, socket, process, file, clock, model or dataset bundle.)
 32. **Engagement compare/diff** [risk] — vulns/paths across runs. *(was #15; in flight: PR #36)*
 33. **SNMP community sweep** [risk] — community + MIB walk, opt-in. *(was #17; in flight: PR #38)*
 34. **mDNS/SSDP persistent map** [risk] — sweeps persist as assets. *(was #19; in flight: PR #40)*

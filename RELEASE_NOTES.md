@@ -1,5 +1,34 @@
 # h4k — Release Notes
 
+## Backlog #31 — Engagement timeline (scan → creds → access → objectives)
+
+The engagement store already knew *what* happened but not *when*. This turns
+its existing timestamps into one read-only chronology:
+
+- **One event stream.** Engagement creation, host/service first-seen,
+  credentials recorded/verified, credential→host access, attempt results,
+  findings, shares, coverage passes and crown-jewel declarations become
+  normalized events, sorted by stored time with a stable same-second
+  tie-break (never a guessed ordering).
+- **Phases, milestones, gaps.** Events are bucketed into recon / access /
+  lateral / objective / review, the first event of each story beat is a
+  milestone, and the longest quiet periods are reported so a sparse
+  engagement is obvious rather than implied.
+- **No secrets.** Credential passwords are never copied into an event, a
+  count, a log line or an export — only the user, service, host and verdict.
+- **API + handoff.** `GET /api/engagement/{id}/timeline` returns JSON
+  (`limit` keeps the newest N, with `truncated` stated) or `fmt=md` for a
+  markdown handoff. The Score tab gains a timeline card and the command
+  palette two entries; an unknown engagement is 404.
+
+Everything is offline and read-only: no request, socket, process, file,
+clock, model or dataset bundle.
+
+Tests: `tests/test_engagement_timeline.py` (unit + API, fully offline) covers
+timestamp normalization, deterministic ordering and phases, truncation,
+markdown rendering, store projection, the no-password contract, and the
+HTTP 404/422 contracts.
+
 ## Backlog #39 — offline XSS catch/replay lab
 
 Reflected, stored and DOM XSS are usually demonstrated with an alert box, which

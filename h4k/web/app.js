@@ -845,6 +845,30 @@ async function loadHygiene() {
   } catch (e) { log(`hygiene failed: ${e.message}`, 'error'); }
 }
 
+async function loadTimeline() {
+  const engId = await currentEngagementId();
+  if (!engId) { log('set an active scope first', 'warn'); return; }
+  try {
+    const res = await api(`/api/engagement/${engId}/timeline?limit=200`);
+    const events = res.events || [];
+    const phases = (res.phases || []).map((p) => `${p.phase} ${p.count}`).join(' · ');
+    const rows = events.map((e) => `<div data-testid="timeline-event"><b class="mono">${esc(e.at)}</b> <span class="kind">${esc(e.kind)}</span> ${esc(e.summary)}${e.host ? ` <span class="muted">${esc(e.host)}</span>` : ''}</div>`).join('');
+    $('timeline-body').innerHTML = `<div data-testid="timeline-summary">${res.event_count} event(s) · ${esc(phases)}${res.truncated ? ` · newest ${res.returned}` : ''}</div>${rows || 'no events yet — scan or ingest first'}`;
+    $('timeline-status').textContent = `${res.event_count} event(s)`;
+    log(`timeline: ${res.event_count} event(s)`, 'success');
+  } catch (e) { $('timeline-body').textContent = `timeline failed: ${e.message}`; }
+}
+
+async function downloadTimelineMd() {
+  const engId = await currentEngagementId();
+  if (!engId) { log('set an active scope first', 'warn'); return; }
+  try {
+    const res = await api(`/api/engagement/${engId}/timeline?fmt=md`);
+    downloadText('h4k-timeline.md', res.content || '', 'text/markdown');
+    log('timeline export downloaded', 'success');
+  } catch (e) { log(`timeline export failed: ${e.message}`, 'error'); }
+}
+
 async function executePropagation() {
   const engId = await currentEngagementId();
   if (!engId) return;
@@ -2939,6 +2963,8 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-add-crown').addEventListener('click', addCrownJewel);
   $('btn-attack-paths').addEventListener('click', loadAttackPaths);
   $('btn-flag-paths').addEventListener('click', loadFlagPaths);
+  $('btn-timeline').addEventListener('click', loadTimeline);
+  $('btn-timeline-md').addEventListener('click', downloadTimelineMd);
   $('btn-graph-canvas').addEventListener('click', loadGraphCanvas);
   $('btn-canvas-zoom-in').addEventListener('click', () => canvasZoom(0.8));
   $('btn-canvas-zoom-out').addEventListener('click', () => canvasZoom(1.25));

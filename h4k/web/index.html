@@ -654,6 +654,12 @@
           </div>
         </div>
         <div class="card">
+          <div class="card-head"><h2>Engagement timeline</h2><span class="spacer"></span><span class="muted" id="timeline-status" data-testid="timeline-status">scan → creds → access → objectives</span><button class="btn" id="btn-timeline" data-testid="load-timeline">Load</button> <button class="btn" id="btn-timeline-md" data-testid="timeline-md">Export MD</button></div>
+          <div class="card-body">
+            <div id="timeline-body" data-testid="timeline-body" class="muted">Press Load for a read-only chronology from the engagement store.</div>
+          </div>
+        </div>
+        <div class="card">
           <div class="card-head"><h2>ATT&amp;CK &amp; detection</h2><span class="spacer"></span><button class="btn" id="btn-attck" data-testid="load-attck">Load</button></div>
           <div class="card-body"><div id="attck-body" data-testid="attck-body" class="muted">Press Load to map findings to techniques.</div></div>
         </div>
@@ -969,6 +975,8 @@
         <div class="cmd-item" data-cmd="watch-refresh" data-tab="score" data-btn="btn-watch-refresh"><span>Score: refresh watch</span></div>
         <div class="cmd-item" data-cmd="watch-rescan" data-tab="score" data-btn="btn-watch-rescan"><span>Score: Rescan now (recon only)</span></div>
         <div class="cmd-item" data-cmd="watch-digest" data-tab="score" data-btn="btn-watch-digest"><span>Score: Download alert digest</span></div>
+        <div class="cmd-item" data-cmd="timeline" data-tab="score" data-btn="btn-timeline"><span>Score: Engagement timeline</span></div>
+        <div class="cmd-item" data-cmd="timeline-md" data-tab="score" data-btn="btn-timeline-md"><span>Score: Timeline MD</span></div>
         <div class="cmd-item" data-cmd="attck" data-tab="score" data-btn="btn-attck"><span>Score: Load</span></div>
         <div class="cmd-item" data-cmd="handoff-layer" data-tab="score" data-btn="btn-handoff-layer"><span>Score: Layer</span></div>
         <div class="cmd-item" data-cmd="handoff-sigma" data-tab="score" data-btn="btn-handoff-sigma"><span>Score: Sigma</span></div>
