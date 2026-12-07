@@ -148,6 +148,7 @@ Engagement (persistent memory + cred propagation, engagement router):
 - `GET /api/engagement/{id}/assets|credentials|graph`, `GET .../graph/canvas` (deterministic x/y layout for the interactive SVG canvas + PNG export)
 - `GET /api/engagement/{id}/propagate/plan` (dry run, spray policy: `max_per_user` + `jitter_max`), `POST /api/engagement/{id}/propagate` (opt-in, lockout ledgered as `locked`)
 - `GET /api/engagement/{id}/hygiene` (read-only reuse/weak/default summary + score)
+- `GET /api/engagement/{id}/timeline` (read-only chronology from stored timestamps: hosts/services → credentials/access → attempts → findings → objectives; phases, milestones, gaps; `fmt=md`, credentials never include passwords)
 - `POST /api/engagement/{id}/vulns/suppress` (reason + expiry, audit-trailed) + `DELETE .../vulns/suppress` + `GET .../vulns/suppressions|effective`
 - `POST /api/engagement/{id}/vulns/override` (CVSS v3.1/v4.0 re-score, append-only audit trail) + `GET .../vulns/overrides` (history; `effective` applies the newest)
 - `GET /api/engagement/{id}/vault` (masked loot: creds/flags/shares, `reveal=true` unmasks) + `GET .../vault/export` (md/json handoff)
@@ -263,6 +264,7 @@ Health/diagnostic:
 | `smb_shares.py` | read-only SMB share inventory (smbclient/smbmap parse, scope-enforced share ledger + graph payload) |
 | `cvss.py` | CVSS v3.1 exact base scoring + v4.0 validated/operator-asserted score, severity bands (powers re-score overrides) |
 | `hygiene.py` | read-only credential hygiene: reuse/weak/default summary + score over verified creds |
+| `engagement_timeline.py` | read-only engagement chronology from stored timestamps (phases, milestones, gaps, markdown export; passwords never copied) |
 | `rescan.py` | per-engagement scheduled recon passes (due-check + digest MD) |
 | `demo_seed.py` | one-click 5-minute talk seed: sandbox-only canned engagement + deterministic UI-backed run sheet (counts only, no credential values) |
 | `graph_canvas.py` | deterministic canvas layout for the asset graph (hosts circle, services ring, creds top row; powers the interactive SVG + PNG export) |

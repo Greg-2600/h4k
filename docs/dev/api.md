@@ -85,6 +85,7 @@ Conventions:
 | `POST` | `/api/engagement/parse-scope` | `{text}` → validated CIDR list |
 | `POST` | `/api/engagement/{id}/ingest` | Raw report or `{job_id}` → asset graph |
 | `GET` | `/api/engagement/{id}/assets` | Hosts + services |
+| `GET` | `/api/engagement/{id}/timeline` | Read-only chronology (`fmt=md` for markdown, `limit=` newest N); phases, milestones, gaps, no password values |
 | `GET` | `/api/engagement/{id}/credentials` | Credentials + where each works |
 | `GET` | `/api/engagement/{id}/graph` | Nodes + edges (pivot edges only where verified) |
 | `POST` | `/api/session/scope` | `{engagement_id}` → activate; `null` → clear |
