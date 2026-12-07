@@ -301,7 +301,8 @@ where network/tooling is involved.
   (done: `services/intel_import.py` normalizes Shodan/Censys/generic (+ search envelopes) → scope-checked asset/vuln ledger; `GET /api/intel/formats` + `POST /api/intel/import`; Recon card with JSON textarea + palette; unit + e2e `test_intel*`.)
 36. **CPE auto-correlate** [risk] — banner → CPE → CVE matcher.
   (done: `services/cpe.py` curated identity table + CPE 2.3 builder + `GET /api/cpe/correlate` reusing the scan pipeline's version-aware matcher (patched versions stay clean, unversioned matches are leads); Recon CPE card + palette; unit + e2e `test_cpe*`. Offline only — no request, socket, file, clock, model or dataset.)
-37. **CVSS v4 re-score** [risk] — override with audit trail. *(was #24; in flight: PR #45)*
+37. **CVSS v4 re-score** [risk] — override with audit trail. *(was #24)*
+    (done: `services/cvss.py` exact v3.1 base scoring (published FIRST vectors) + v4.0 vectors validated but score operator-asserted (macro tables not guessed); `vuln_overrides` is an append-only table so every re-score keeps actor/vector/score/rationale/time, `effective_vulns` applies the newest override alongside live suppressions without editing the finding; `POST /api/engagement/{id}/vulns/override` (400 bad/out-of-scope/unknown finding, 404 unknown engagement) + `GET .../vulns/overrides|effective`; unit `test_cvss*` + API tests. Offline only — no network, model, clock or dataset.)
 38. **BloodHound ingest** [wow] — SharpHound JSON → graph overlay. *(was #26; in flight: PR #47)*
 39. **XSS catch lab** [risk] — token/cookie catch + replay, lab-only. *(was #28; in flight: PR #49)*
 40. **SQLmap tamper flow** [risk] — dump → ledger, explicit only. *(was #29; in flight: PR #50)*

@@ -365,3 +365,85 @@ def test_next_move_endpoint(client):
 
 def test_next_move_unknown_engagement_is_404(client):
     assert client.get("/api/engagement/deadbeef/next-move").status_code == 404
+
+
+# ---- CVSS re-score (override + audit trail) -------------------------------
+
+V31_CRITICAL = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
+V40_VECTOR = "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N"
+
+
+def _override_body(**kwargs):
+    body = {
+        "host": "10.0.0.5",
+        "name": "OpenSSH outdated",
+        "vector": V31_CRITICAL,
+        "rationale": "internet-exposed, pre-auth",
+        "actor": "alice",
+    }
+    body.update(kwargs)
+    return body
+
+
+def test_cvss_override_over_http(client):
+    eng = _engagement(client)
+    _ingest(client, eng["id"])
+    r = client.post(
+        f"/api/engagement/{eng['id']}/vulns/override", json=_override_body()
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["new_severity"] == "critical"
+    assert r.json()["old_severity"] == "high"
+    assert r.json()["score"] == 9.8
+
+    listed = client.get(f"/api/engagement/{eng['id']}/vulns/overrides").json()
+    assert len(listed["overrides"]) == 1
+    assert listed["overrides"][0]["actor"] == "alice"
+
+    effective = client.get(f"/api/engagement/{eng['id']}/vulns/effective").json()
+    finding = effective["vulns"][0]
+    assert finding["severity"] == "critical"
+    assert finding["original_severity"] == "high"
+    assert finding["override"]["vector"] == V31_CRITICAL
+
+
+def test_cvss_override_v40_requires_an_asserted_score(client):
+    eng = _engagement(client)
+    _ingest(client, eng["id"])
+    r = client.post(
+        f"/api/engagement/{eng['id']}/vulns/override",
+        json=_override_body(vector=V40_VECTOR),
+    )
+    assert r.status_code == 400
+    assert "asserted" in r.json()["detail"]
+
+    r = client.post(
+        f"/api/engagement/{eng['id']}/vulns/override",
+        json=_override_body(vector=V40_VECTOR, asserted_score=9.3),
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["new_severity"] == "critical"
+
+
+def test_cvss_override_validation_and_errors(client):
+    eng = _engagement(client)
+    _ingest(client, eng["id"])
+    url = f"/api/engagement/{eng['id']}/vulns/override"
+
+    assert client.post(url, json=_override_body(rationale="")).status_code == 400
+    assert (
+        client.post(url, json=_override_body(vector="CVSS:3.1/nope")).status_code == 400
+    )
+    assert (
+        client.post(url, json=_override_body(host="192.168.5.5")).status_code == 400
+    )  # out of scope
+    assert (
+        client.post(url, json=_override_body(name="not-a-finding")).status_code == 400
+    )
+    assert (
+        client.post(
+            "/api/engagement/deadbeef/vulns/override", json=_override_body()
+        ).status_code
+        == 404
+    )
+    assert client.get("/api/engagement/deadbeef/vulns/overrides").status_code == 404

@@ -29,6 +29,7 @@ DB_NAME = "engagements.db"
 
 OBJECTIVE_KINDS = ("host", "service", "data", "account")
 CRITICALITIES = ("critical", "high", "medium", "low")
+SEVERITY_BANDS = ("none", "low", "medium", "high", "critical")
 COVERAGE_OUTCOMES = (
     "reported",
     "no_issue_found",
@@ -103,6 +104,24 @@ CREATE TABLE IF NOT EXISTS vulns (
     first_seen    TEXT NOT NULL,
     PRIMARY KEY (engagement_id, host, name)
 );
+-- CVSS re-scores: append-only so a severity change keeps its audit trail
+-- (who changed what, from which vector/score, and why). The `vulns` row is
+-- never edited; effective_vulns applies the newest override per finding.
+CREATE TABLE IF NOT EXISTS vuln_overrides (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    engagement_id TEXT NOT NULL,
+    host          TEXT NOT NULL,
+    name          TEXT NOT NULL,
+    old_severity  TEXT NOT NULL DEFAULT '',
+    new_severity  TEXT NOT NULL,
+    vector        TEXT NOT NULL,
+    score         REAL NOT NULL,
+    rationale     TEXT NOT NULL,
+    actor         TEXT NOT NULL DEFAULT '',
+    created_at    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_vuln_overrides_eng
+    ON vuln_overrides(engagement_id, host, name);
 -- False-positive suppressions: hide a finding until it expires, with a
 -- reason on record. Expired rows are inert but kept for the audit trail.
 CREATE TABLE IF NOT EXISTS vuln_suppressions (
@@ -663,6 +682,77 @@ class EngagementStore:
         )
         return [dict(r) for r in rows]
 
+    def record_override(
+        self,
+        engagement_id: str,
+        host: str,
+        name: str,
+        new_severity: str,
+        vector: str,
+        score: float,
+        rationale: str,
+        actor: str = "",
+    ) -> dict[str, Any]:
+        """Append one CVSS re-score with its audit trail (scope-enforced).
+
+        The override is a new row, never an edit: the finding's original
+        severity stays intact and every re-score is preserved in order.
+        """
+        self._require_scope(engagement_id, host)
+        name = (name or "").strip()
+        if not name:
+            raise ValueError("name required")
+        if new_severity not in SEVERITY_BANDS:
+            raise ValueError(f"severity must be one of {', '.join(SEVERITY_BANDS)}")
+        if not (vector or "").strip():
+            raise ValueError("vector required")
+        if not (rationale or "").strip():
+            raise ValueError("rationale required")
+        try:
+            score_n = float(score)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("score must be a number 0-10") from exc
+        if not 0.0 <= score_n <= 10.0:
+            raise ValueError("score must be a number 0-10")
+        current = self._scalar(
+            "SELECT severity FROM vulns WHERE engagement_id=? AND host=? AND name=?",
+            (engagement_id, host, name),
+        )
+        if current is None:
+            raise ValueError(f"unknown finding: {host} {name}")
+        self._write(
+            "INSERT INTO vuln_overrides (engagement_id, host, name, old_severity,"
+            " new_severity, vector, score, rationale, actor, created_at)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (
+                engagement_id,
+                host,
+                name,
+                str(current),
+                new_severity,
+                vector.strip(),
+                score_n,
+                rationale.strip(),
+                actor or "operator",
+                _now(),
+            ),
+        )
+        row = self._query(
+            "SELECT * FROM vuln_overrides WHERE engagement_id=? AND host=?"
+            " AND name=? ORDER BY id DESC LIMIT 1",
+            (engagement_id, host, name),
+        )
+        return dict(row[0]) if row else {}
+
+    def list_overrides(self, engagement_id: str) -> list[dict[str, Any]]:
+        """Every re-score for the engagement, newest first (full history)."""
+        rows = self._query(
+            "SELECT * FROM vuln_overrides WHERE engagement_id=?"
+            " ORDER BY created_at DESC, id DESC",
+            (engagement_id,),
+        )
+        return [dict(r) for r in rows]
+
     def record_share(self, engagement_id: str, host: str, share: dict[str, Any]) -> int:
         """Record one enumerated SMB share (scope-enforced, read-only data)."""
         self._require_scope(engagement_id, host)
@@ -715,12 +805,31 @@ class EngagementStore:
         return {(r["host"], r["name"]) for r in rows}
 
     def effective_vulns(self, engagement_id: str) -> list[dict[str, Any]]:
-        """Findings annotated with live suppressions (never deleted)."""
+        """Findings with live suppressions and the newest CVSS re-score applied."""
         hidden = self.suppressed_keys(engagement_id)
+        latest: dict[tuple[str, str], dict[str, Any]] = {}
+        for row in self._query(
+            "SELECT * FROM vuln_overrides WHERE engagement_id=? ORDER BY id",
+            (engagement_id,),
+        ):
+            latest[(row["host"], row["name"])] = dict(row)
         out = []
         for v in self.vulns(engagement_id):
             d = dict(v)
-            d["suppressed"] = (d.get("host"), d.get("name")) in hidden
+            key = (d.get("host"), d.get("name"))
+            d["suppressed"] = key in hidden
+            if key in latest:
+                override = latest[key]
+                d["original_severity"] = d.get("severity")
+                d["severity"] = override["new_severity"]
+                d["override"] = {
+                    "original_severity": override["old_severity"],
+                    "vector": override["vector"],
+                    "score": override["score"],
+                    "rationale": override["rationale"],
+                    "actor": override["actor"],
+                    "created_at": override["created_at"],
+                }
             out.append(d)
         return sorted(out, key=lambda v: (v.get("host") or "", v.get("name") or ""))
 

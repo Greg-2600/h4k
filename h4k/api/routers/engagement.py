@@ -403,11 +403,59 @@ def list_suppressions(engagement_id: str) -> dict[str, Any]:
     return {"suppressions": store.list_suppressions(engagement_id)}
 
 
+@router.post("/{engagement_id}/vulns/override")
+def override_vuln(engagement_id: str, body: dict[str, Any]) -> dict[str, Any]:
+    """Re-score a finding with a CVSS vector + rationale (audit-trailed).
+
+    v3.1 is scored exactly; v4.0 needs an asserted score. Never edits the vuln.
+    """
+    from services.cvss import score_vector, severity_for
+
+    store = get_store()
+    if not store.get_engagement(engagement_id):
+        raise HTTPException(status_code=404, detail="engagement not found")
+    payload = body or {}
+    host = str(payload.get("host") or "").strip()
+    name = str(payload.get("name") or "").strip()
+    vector = str(payload.get("vector") or "").strip()
+    rationale = str(payload.get("rationale") or "").strip()
+    if not host or not name or not vector or not rationale:
+        raise HTTPException(
+            status_code=400, detail="host, name, vector and rationale required"
+        )
+    try:
+        scored = score_vector(vector, payload.get("asserted_score"))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    try:
+        return store.record_override(
+            engagement_id,
+            host,
+            name,
+            new_severity=severity_for(float(scored["score"])),
+            vector=vector,
+            score=float(scored["score"]),
+            rationale=rationale,
+            actor=str(payload.get("actor") or "operator"),
+        )
+    except (ValueError, ScopeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/{engagement_id}/vulns/overrides")
+def list_overrides(engagement_id: str) -> dict[str, Any]:
+    """Every CVSS re-score for the engagement, newest first (audit trail)."""
+    store = get_store()
+    if not store.get_engagement(engagement_id):
+        raise HTTPException(status_code=404, detail="engagement not found")
+    return {"overrides": store.list_overrides(engagement_id)}
+
+
 @router.get("/{engagement_id}/vulns/effective")
 def effective_vulns(
     engagement_id: str, hide_suppressed: bool = False
 ) -> dict[str, Any]:
-    """Findings annotated with live suppressions (never deleted)."""
+    """Findings with live suppressions + newest CVSS re-score applied."""
     store = get_store()
     if not store.get_engagement(engagement_id):
         raise HTTPException(status_code=404, detail="engagement not found")
