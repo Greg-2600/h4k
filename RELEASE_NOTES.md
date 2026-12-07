@@ -1,5 +1,32 @@
 # h4k — Release Notes
 
+## Backlog #99 — fuzz workbench: dictionary + encoder + regex tester
+
+A pure string workbench for authoring fuzz runs, with no request, socket,
+process, file, clock, model or dataset:
+
+- **Dictionary builder** (`POST /api/fuzz-workbench/dictionary`) merges supplied
+  entries and newline text with seven curated preset sets (boundary, command,
+  format, path, SQL, XML, XSS). Output is sorted and deduped, capped at 500
+  entries / 512 bytes each / 64 KiB total, and reports `duplicates`, `blank`,
+  `rejected`, `truncated` and byte counts so a wordlist is reproducible and
+  bounded.
+- **Encoder** (`POST /api/fuzz-workbench/encode`) applies base64, base64url,
+  URL, hex, HTML, unicode and JSON encodings independently or as an ordered
+  chain. `POST /api/fuzz-workbench/jwt` builds a JWT from supplied header and
+  payload JSON, unsigned (`none`) or HMAC signed (HS256/384/512). The signing
+  key is used once for the HMAC and is never returned.
+- **Regex tester** (`POST /api/fuzz-workbench/regex`) compiles an
+  operator-supplied pattern with named flags (i/m/s/x/a) and returns matches,
+  capture groups, named groups and `{start,end}` highlight spans over sample
+  text and/or dictionary entries, with per-entry match counts. Input, match and
+  entry counts are capped; invalid patterns are a 400.
+- `GET /api/fuzz-workbench` lists presets, encodings, JWT algorithms, flags and
+  caps. Everything is offline and unledgered; sandbox mode is identical.
+
+Tests: `tests/test_fuzz_workbench.py` (unit + API, 100% service coverage, fully
+offline).
+
 ## Backlog #97 — web logic pack: IDOR/race/price + takeover + hijack + JS harvester
 
 `POST /api/source/web-logic-audit` audits operator-supplied business-logic and

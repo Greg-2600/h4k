@@ -255,6 +255,7 @@ Health/diagnostic:
 | `cache_host_pack.py` | offline cache-deception (static-suffixed private paths, cacheable authenticated responses) + host-header poisoning (reflection, unknown-host acceptance, cache poison, X-Forwarded-Host trust) audit over operator-supplied observations, scope-enforced ledger, sandbox canned |
 | `web_inject_pack.py` | offline web-injection audit: SSTI markers/timing/engine errors, XXE file/OOB/DOCTYPE, deserialization sink index + magic leads (no payloads), SSRF metadata/internal/redirect/scheme, allowlist confusion tester (userinfo, encoding, numeric IP) |
 | `web_logic_pack.py` | offline web-logic + asset-hygiene audit: IDOR cross-tenant/anon/predictable-id, race duplicates/idempotency/TOCTOU, price negative/client-supplied/coupon/currency, dangling/claimable/parked CNAMEs, expired/parked/SRI-less includes, public sourcemaps + secret kinds (labels only) + endpoint leaks + debug flags |
+| `fuzz_workbench.py` | offline fuzz workbench: bounded/deduped dictionary presets + base64/url/hex/html/unicode/json encoders + unsigned or HMAC JWT builder + regex tester with highlight spans (key never echoed) |
 | `smb_shares.py` | read-only SMB share inventory (smbclient/smbmap parse, scope-enforced share ledger + graph payload) |
 | `hygiene.py` | read-only credential hygiene: reuse/weak/default summary + score over verified creds |
 | `rescan.py` | per-engagement scheduled recon passes (due-check + digest MD) |

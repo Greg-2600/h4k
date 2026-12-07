@@ -97,6 +97,7 @@ One line per service: what it does, what it touches, and how to test it.
 | `cache_host_pack.py` | offline cache-deception (static-suffixed private paths) + host-header poisoning (reflection, unknown host, cache poison, X-Forwarded-Host) audit |
 | `web_inject_pack.py` | offline web-injection audit: SSTI + XXE + deserialization index + SSRF + allowlist confusion tester |
 | `web_logic_pack.py` | offline web-logic audit: IDOR/race/price templates + takeover CNAMEs + broken-link includes + JS secret-kind/sourcemap harvester |
+| `fuzz_workbench.py` | offline fuzz workbench: dictionary merge/presets + b64/url/hex/html/unicode/json encoders + HMAC JWT builder + regex tester with highlight spans |
 
 ## Infrastructure
 
