@@ -21,6 +21,8 @@ from schemas import (
     AuditOpsResult,
     BinaryTriageRequest,
     BinaryTriageResult,
+    CacheHostAuditRequest,
+    CacheHostAuditResult,
     CiGateRequest,
     CiGateResult,
     CustomRuleRequest,
@@ -2274,6 +2276,64 @@ def web_headers_audit(req: WebHeadersAuditRequest) -> WebHeadersAuditResult:
                 if entry["host"] not in skipped:
                     skipped.append(entry["host"])
     return WebHeadersAuditResult(
+        **{
+            **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
+@router.post("/cache-host-audit", response_model=CacheHostAuditResult)
+def cache_host_audit(req: CacheHostAuditRequest) -> CacheHostAuditResult:
+    """Audit cache-deception and host-header observations offline (#98).
+
+    Paths, statuses, headers, cache markers and body flags are operator-
+    supplied; nothing is requested. With `engagement_id`, findings are
+    ledgered on `host` scope-enforced; out-of-scope hosts are skipped and
+    reported. Sandbox returns canned data.
+    """
+    from services import sandbox as sandbox_mode
+    from services.cache_host_pack import (
+        analyze,
+        sandbox_result,
+        to_ledger as to_vuln_ledger,
+    )
+
+    if not any((req.deception, req.host_header)):
+        raise HTTPException(
+            status_code=400,
+            detail="at least one deception or host_header section is required",
+        )
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        try:
+            result = analyze(
+                deception=req.deception,
+                host_header=req.host_header,
+                url=req.url,
+                allowed_hosts=req.allowed_hosts,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_vuln_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return CacheHostAuditResult(
         **{
             **result,
             "ingested": ingested,
