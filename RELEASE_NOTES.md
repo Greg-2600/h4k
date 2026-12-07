@@ -1,5 +1,30 @@
 # h4k — Release Notes
 
+## Backlog #36 — CPE auto-correlate (banner → CPE → CVE)
+
+`GET /api/cpe/correlate` turns the service/product/version/vendor fields nmap
+already fingerprints into a canonical CPE 2.3 name and reuses the scan
+pipeline's banner-aware, version-checked matcher for the CVE list:
+
+- A curated identity table maps common products to their real CPE vendor and
+  product (`OpenSSH` → `openbsd:openssh`, `Apache httpd` → `apache:httpd`,
+  `MySQL` → `oracle:mysql`, …). Unknown products fall back to a slug of the
+  supplied name rather than guessing an unrelated vendor, and the reply says
+  so in `limitations`.
+- Version strings are normalised to a clean token (`v2.4.49 (Ubuntu)` →
+  `2.4.49`) or left as the CPE wildcard `*` when absent.
+- Because correlation goes through `CveDb.match_service`, results match a real
+  scan: a patched vsftpd 3.0.3 is not flagged with the 2.3.4 backdoor, Apache
+  2.4.50 does not match the 2.4.49 path-traversal CVE, and every hit carries
+  the matcher's `version_verified` flag. An unversioned banner stays a lead
+  (`version_verified=false`), never a confirmed finding.
+- The Recon pane gains a **CPE correlate** card (service/product/version) and
+  a command-palette entry. Nothing is requested; the endpoint is read-only and
+  offline.
+
+Tests: `tests/test_cpe.py` (unit + API, fully offline) and
+`tests/e2e/test_cpe_ui.py`.
+
 ## Backlog #100 — one-click 5-minute talk seed (demo-seeder half)
 
 Backlog #100 asked for a nightly autopilot *and* a one-click talk seed. The

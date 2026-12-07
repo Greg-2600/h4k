@@ -36,6 +36,7 @@ Conventions:
 | `GET` | `/api/export/{id}?fmt=json\|md` | Export |
 | `GET` | `/api/neighbors` | ARP neighbours |
 | `POST` | `/api/vulnleads` | EOL/old-version leads |
+| `GET` | `/api/cpe/correlate?service=&product=&version=&vendor=` | CPE 2.3 identity + version-aware CVE matches (offline) |
 | `POST` | `/api/nuclei` | Nuclei templates (opt-in) |
 
 ### Modes and depth

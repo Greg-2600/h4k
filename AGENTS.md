@@ -116,7 +116,7 @@ Host recon/scan:
 - `POST /api/net/ipv6/discover` (NDP table + explicit-CIDR nmap -6, scope-enforced asset ledger)
 - `POST /attack`, `GET /attack/{id}`
 - `POST /deepattack` (hydra/nikto/sqlmap/smb/dns toolkit)
-- `POST /vulnleads`
+- `POST /vulnleads`, `GET /api/cpe/correlate` (banner fields → CPE 2.3 → version-aware CVE matches)
 - `GET /api/kev/check` + `POST /api/kev/enrich` (bundled snapshot) + `POST /api/kev/refresh` (opt-in live)
 - `POST /spider` (opt-in same-origin DAST crawl: depth-bounded link/form map, auth header/cookie, scope-enforced asset ledger)
 - `POST /fuzz`, `GET /fuzz/{id}`, `POST /fuzz/minimize`
@@ -196,6 +196,7 @@ Health/diagnostic:
 | `modes.py` | stealth / tor / overt config |
 | `report.py` | scoring + recommendations + report models |
 | `cve_lookup.py` | offline curated CVE matcher (+ refresh) |
+| `cpe.py` | banner fields → CPE 2.3 identity + version-aware CVE correlation |
 | `creds.py` | default-credential archive matching |
 | `attack.py` | opt-in Metasploit exploit execution (per-module option validation) |
 | `toolkit.py` | opt-in non-Metasploit toolkit (hydra/nikto/sqlmap/...) |
