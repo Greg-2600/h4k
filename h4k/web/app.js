@@ -2463,6 +2463,29 @@ async function opsNightlyCreate() {
   } catch (e) { opsText('nt-status', e.message); }
 }
 
+async function opsDemoSeed() {
+  try {
+    const res = await api('/api/automation/demo-seed', { method: 'POST', body: {} });
+    const eng = res.engagement || {};
+    if (eng.id) {
+      await api('/api/session/scope', { method: 'POST', body: { engagement_id: eng.id } });
+      state.engagementId = eng.id;
+      await loadScopeSelect();
+    }
+    const plan = res.plan || {};
+    const summary = res.summary || {};
+    const lines = [
+      `scoped: ${eng.name || 'talk demo'}${eng.id ? ` (${eng.id})` : ''}`,
+      `${summary.assets || 0} hosts · ${summary.verified_credentials || 0} verified creds · ${summary.objectives || 0} objective(s)`,
+      '',
+      ...(plan.steps || []).map((s) => `${s.clock}  ${s.title} — ${s.action}`),
+    ];
+    opsText('nt-output', lines.join('\n'));
+    opsText('nt-status', `${plan.step_count || 0} steps · ${plan.duration_clock || '5:00'}`);
+    log('talk demo seeded', 'success');
+  } catch (e) { opsText('nt-status', e.message); }
+}
+
 /* -- report -- */
 async function opsLoadReport() {
   const eid = await currentEngagementId();
@@ -2782,6 +2805,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-tel-simulate')?.addEventListener('click', () => opsTelemetry('simulate'));
   $('btn-tel-reset')?.addEventListener('click', () => opsTelemetry('reset'));
   $('btn-nt-create')?.addEventListener('click', opsNightlyCreate);
+  $('btn-nt-demo')?.addEventListener('click', opsDemoSeed);
   $('btn-nt-refresh')?.addEventListener('click', opsLoadNightly);
   document.addEventListener('click', (e) => {
     const run = e.target.closest && e.target.closest('[data-nt-run]');

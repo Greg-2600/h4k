@@ -1,5 +1,28 @@
 # h4k — Release Notes
 
+## Backlog #100 — one-click 5-minute talk seed (demo-seeder half)
+
+Backlog #100 asked for a nightly autopilot *and* a one-click talk seed. The
+cron/run-ledger half already ships in `services/nightly.py` +
+`routers/automation.py`; this change adds the missing demo seeder.
+
+- `POST /api/automation/demo-seed` (sandbox mode only, `H4K_SANDBOX=1`) reuses
+  `services.sandbox.seed_engagement` to create the canned estate — three hosts,
+  two verified credentials that pivot to the domain controller, and one crown
+  jewel — then returns a counts-only summary plus a deterministic eight-step,
+  five-minute run sheet.
+- Every run-sheet step names the workspace, ops phase and real UI control it
+  uses, so it is a walkthrough of the shipped console rather than a separate
+  script. `demo_seed.render_markdown()` renders the same sheet for copy/paste.
+- The route is refused outside sandbox mode: a live deployment can never
+  silently acquire invented hosts or findings. Credential values stay in the
+  engagement store; the run sheet and response carry counts only.
+- The Operations → Nightly pane gains a **Seed 5-min demo** button (with a
+  command-palette entry) that seeds, activates the scope and prints the sheet.
+
+Tests: `tests/test_demo_seed.py` (unit + API, fully offline — no request,
+socket, subprocess, clock, model or dataset).
+
 ## Backlog #99 — fuzz workbench: dictionary + encoder + regex tester
 
 A pure string workbench for authoring fuzz runs, with no request, socket,
