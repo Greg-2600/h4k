@@ -2316,3 +2316,39 @@ class WebHeadersAuditResult(BaseModel):
     sandbox: bool = False
     ingested: int = 0
     skipped_out_of_scope: list[str] = Field(default_factory=list)
+
+
+# ---- cache deception + host-header poisoning (#98) ----
+class CacheHostAuditRequest(BaseModel):
+    """Offline cache/host observations; all operator-supplied.
+
+    `deception` accepts `{path, variant_path, status, headers, authenticated,
+    sensitive, body_markers, content_type, cache_status}` rows. `host_header`
+    accepts `{host, sent_host, forwarded_host, status, headers, location,
+    body_contains_host, cache_status}` rows. `allowed_hosts` extends the
+    expected-host allowlist (the request `url` host is always allowed). When
+    `engagement_id` is set, findings are ledgered on `host` only if it is in
+    scope.
+    """
+
+    deception: list[Any] = Field(default_factory=list)
+    host_header: list[Any] = Field(default_factory=list)
+    url: str = ""
+    allowed_hosts: list[str] = Field(default_factory=list)
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class CacheHostAuditResult(BaseModel):
+    url: str = ""
+    deception: dict[str, Any] = Field(default_factory=dict)
+    host_header: dict[str, Any] = Field(default_factory=dict)
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    risk_score: int = 0
+    risk: str = ""
+    read_only: bool = True
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = Field(default_factory=list)

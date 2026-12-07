@@ -1,5 +1,25 @@
 # h4k — Release Notes
 
+## Backlog #98 — cache deception + host-header poisoning audit
+
+`POST /api/source/cache-host-audit` audits operator-supplied cache and
+host-header observations offline. Cache-deception checks flag a static-suffixed
+variant of an authenticated/sensitive path served from cache (`cache_status`
+`HIT`), dynamic HTML/JSON/text returned under a static extension, cacheable
+authenticated responses missing `no-store`/`private`/`no-cache` or a
+`Cookie`/`Authorization` `Vary` key, and sensitive responses marked `public` or
+`max-age`. Host-header checks flag an attacker-controlled `Host` that is
+reflected in the body/redirect, an unknown host accepted with a non-error
+status, a reflected host in a cacheable/HIT response (cache poisoning) and a
+client-supplied `X-Forwarded-Host` that is trusted or reflected. Every path,
+status, header, cache marker and body flag is supplied by the operator; body
+content is never captured or echoed. With `engagement_id`, findings are
+ledgered on the labeled host scope-enforced (out-of-scope hosts skipped and
+reported); sandbox returns a canned result. Nothing sends a request, opens a
+socket, starts a process, reads a file, touches the clock, calls a model or
+bundles a dataset. Tests: `tests/test_cache_host_pack.py` (unit + API, 100%
+service coverage, fully offline).
+
 ## Backlog #95 — web headers + cookies + CORS audit
 
 `POST /api/source/web-headers-audit` audits operator-supplied HTTP response
