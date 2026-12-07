@@ -2446,3 +2446,93 @@ class WebLogicAuditResult(BaseModel):
     sandbox: bool = False
     ingested: int = 0
     skipped_out_of_scope: list[str] = Field(default_factory=list)
+
+
+# ---- fuzz workbench: dictionary + encoder + regex tester (#99) ----
+class FuzzWorkbenchDictionaryRequest(BaseModel):
+    """Build a bounded, deduped fuzz dictionary from supplied sources."""
+
+    entries: list[str] = Field(default_factory=list)
+    text: str = ""
+    presets: list[str] = Field(default_factory=list)
+    max_entries: int = Field(default=200, ge=1, le=500)
+
+
+class FuzzWorkbenchDictionaryResult(BaseModel):
+    entries: list[str] = Field(default_factory=list)
+    text: str = ""
+    count: int = 0
+    stats: dict[str, Any] = Field(default_factory=dict)
+    read_only: bool = True
+    limitations: str = ""
+
+
+class FuzzWorkbenchEncodeRequest(BaseModel):
+    """Encode a payload independently under each encoding, or as one chain."""
+
+    payload: str = ""
+    encodings: list[str] = Field(default_factory=list)
+    chain: list[str] = Field(default_factory=list)
+
+
+class FuzzWorkbenchEncodeResult(BaseModel):
+    input: str = ""
+    encoded: str | dict[str, str] = ""
+    chain: list[str] = Field(default_factory=list)
+    steps: list[dict[str, Any]] = Field(default_factory=list)
+    count: int = 0
+    read_only: bool = True
+    limitations: str = ""
+
+
+class FuzzWorkbenchJwtRequest(BaseModel):
+    """Build a JWT; `key` signs it and is never echoed in the result."""
+
+    header: dict[str, Any] = Field(default_factory=dict)
+    payload: dict[str, Any] = Field(default_factory=dict)
+    key: str = ""
+    algorithm: str = "HS256"
+
+
+class FuzzWorkbenchJwtResult(BaseModel):
+    token: str = ""
+    header: dict[str, Any] = Field(default_factory=dict)
+    payload: dict[str, Any] = Field(default_factory=dict)
+    algorithm: str = "HS256"
+    signed: bool = False
+    segments: dict[str, str] = Field(default_factory=dict)
+    read_only: bool = True
+    limitations: str = ""
+
+
+class FuzzWorkbenchRegexRequest(BaseModel):
+    """Test a regex over sample text and/or dictionary entries."""
+
+    pattern: str = ""
+    text: str | None = None
+    entries: list[str] = Field(default_factory=list)
+    flags: list[str] = Field(default_factory=list)
+    max_matches: int = Field(default=100, ge=1, le=200)
+
+
+class FuzzWorkbenchRegexResult(BaseModel):
+    pattern: str = ""
+    flags: list[str] = Field(default_factory=list)
+    match_count: int = 0
+    matches: list[dict[str, Any]] = Field(default_factory=list)
+    highlights: list[dict[str, int]] = Field(default_factory=list)
+    entries: list[dict[str, Any]] = Field(default_factory=list)
+    entry_matches: int = 0
+    truncated: bool = False
+    read_only: bool = True
+    limitations: str = ""
+
+
+class FuzzWorkbenchCatalogResult(BaseModel):
+    presets: list[dict[str, Any]] = Field(default_factory=list)
+    encodings: list[dict[str, str]] = Field(default_factory=list)
+    jwt_algorithms: list[str] = Field(default_factory=list)
+    regex_flags: list[str] = Field(default_factory=list)
+    limits: dict[str, int] = Field(default_factory=dict)
+    read_only: bool = True
+    limitations: str = ""
