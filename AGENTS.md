@@ -253,6 +253,7 @@ Health/diagnostic:
 | `endpoint_telemetry.py` | offline endpoint-telemetry audit: Sysmon config lint (missing events, broad exclusions, hashing) + Velociraptor artifact plan (never run) + osquery/Wazuh agent status + coverage gaps, scope-enforced ledger, sandbox canned |
 | `web_headers_audit.py` | offline web response-config audit: missing/weak security headers, cookie Secure/HttpOnly/SameSite + prefix checks, CORS wildcard/reflection/null-origin checks (values never echoed), scope-enforced ledger, sandbox canned |
 | `cache_host_pack.py` | offline cache-deception (static-suffixed private paths, cacheable authenticated responses) + host-header poisoning (reflection, unknown-host acceptance, cache poison, X-Forwarded-Host trust) audit over operator-supplied observations, scope-enforced ledger, sandbox canned |
+| `web_inject_pack.py` | offline web-injection audit: SSTI markers/timing/engine errors, XXE file/OOB/DOCTYPE, deserialization sink index + magic leads (no payloads), SSRF metadata/internal/redirect/scheme, allowlist confusion tester (userinfo, encoding, numeric IP) |
 | `smb_shares.py` | read-only SMB share inventory (smbclient/smbmap parse, scope-enforced share ledger + graph payload) |
 | `hygiene.py` | read-only credential hygiene: reuse/weak/default summary + score over verified creds |
 | `rescan.py` | per-engagement scheduled recon passes (due-check + digest MD) |

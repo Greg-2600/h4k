@@ -95,6 +95,7 @@ One line per service: what it does, what it touches, and how to test it.
 | `endpoint_telemetry.py` | offline endpoint-telemetry audit: Sysmon config lint + Velociraptor artifact plan + osquery/Wazuh agent status + coverage gaps |
 | `web_headers_audit.py` | offline web response-config audit: security headers + cookie flags + CORS origin reflection |
 | `cache_host_pack.py` | offline cache-deception (static-suffixed private paths) + host-header poisoning (reflection, unknown host, cache poison, X-Forwarded-Host) audit |
+| `web_inject_pack.py` | offline web-injection audit: SSTI + XXE + deserialization index + SSRF + allowlist confusion tester |
 
 ## Infrastructure
 
