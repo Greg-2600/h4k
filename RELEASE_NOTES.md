@@ -1,5 +1,30 @@
 # h4k — Release Notes
 
+## Backlog #97 — web logic pack: IDOR/race/price + takeover + hijack + JS harvester
+
+`POST /api/source/web-logic-audit` audits operator-supplied business-logic and
+asset-hygiene evidence offline. IDOR checks flag a cross-tenant object read, an
+anonymous read and an accepted predictable (sequential/numeric) identifier.
+Race checks flag concurrent duplicate successes (success counts or 2xx status
+lists), a concurrent write without an idempotency key and an observed
+check-then-act window. Price checks flag a negative/zero amount or quantity, a
+trusted client-supplied total that disagrees with the authoritative one, coupon
+stacking and a currency mismatch. Subdomain-takeover checks flag a dangling
+CNAME (unresolved or NXDOMAIN), a claimable target matched against a curated
+SaaS suffix table (GitHub Pages, Heroku, S3, Azure, Netlify, Vercel, Fastly,
+Shopify, …) and a parked/for-sale target. Broken-link hijack checks flag an
+active include (script/iframe/form/object/embed) on an expired/unregistered
+domain, a parked target, an external script without SRI and a dead link. The JS
+harvester flags a public source map, shipped secret *kinds* (canonical labels
+only — values are never accepted or echoed), leaked internal endpoint counts
+and debug flags. Every result ships the static IDOR/race/price test-template
+checklist. With `engagement_id`, findings are ledgered on the labeled host
+scope-enforced (out-of-scope hosts skipped and reported); sandbox returns a
+canned result. Nothing sends a request, resolves DNS, opens a socket, starts a
+process, reads a file, touches the clock, calls a model or bundles a dataset.
+Tests: `tests/test_web_logic_pack.py` (unit + API, 100% service coverage, fully
+offline).
+
 ## Backlog #96 — web injection pack: SSTI + XXE + deser index + SSRF + allowlist
 
 `POST /api/source/web-inject-audit` audits operator-supplied web-injection
