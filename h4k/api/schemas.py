@@ -2397,3 +2397,52 @@ class WebInjectAuditResult(BaseModel):
     sandbox: bool = False
     ingested: int = 0
     skipped_out_of_scope: list[str] = Field(default_factory=list)
+
+
+# ---- web logic pack: IDOR/race/price + takeover + hijack + JS (#97) ----
+class WebLogicAuditRequest(BaseModel):
+    """Offline web-logic and asset-hygiene observations; all operator-supplied.
+
+    `idor` accepts `{endpoint, object_id, status, accepted, cross_tenant,
+    unauthenticated, sequential}` rows. `race` accepts `{endpoint, concurrent,
+    successes, expected_successes, statuses, idempotency_key,
+    duplicate_effect, check_then_act, window_ms}` rows. `price` accepts
+    `{endpoint, sku, status, accepted, amount, quantity, client_supplied,
+    total_matches, stacked, coupons, currency, expected_currency}` rows.
+    `takeover` accepts `{host, cname, provider, resolves, dns_status, claimable,
+    parked, body_markers}` rows. `hijack` accepts `{page, url, kind,
+    domain_status, expired, reachable, integrity, parked, body_markers}` rows.
+    `js` accepts `{url, sourcemap_public, secret_kinds, internal_endpoints,
+    debug}` rows — secret *kinds* only, never values. When `engagement_id` is
+    set, findings are ledgered on `host` only if it is in scope.
+    """
+
+    idor: list[Any] = Field(default_factory=list)
+    race: list[Any] = Field(default_factory=list)
+    price: list[Any] = Field(default_factory=list)
+    takeover: list[Any] = Field(default_factory=list)
+    hijack: list[Any] = Field(default_factory=list)
+    js: list[Any] = Field(default_factory=list)
+    url: str = ""
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class WebLogicAuditResult(BaseModel):
+    url: str = ""
+    idor: dict[str, Any] = Field(default_factory=dict)
+    race: dict[str, Any] = Field(default_factory=dict)
+    price: dict[str, Any] = Field(default_factory=dict)
+    takeover: dict[str, Any] = Field(default_factory=dict)
+    hijack: dict[str, Any] = Field(default_factory=dict)
+    js: dict[str, Any] = Field(default_factory=dict)
+    checklist: list[dict[str, Any]] = Field(default_factory=list)
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    risk_score: int = 0
+    risk: str = ""
+    read_only: bool = True
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = Field(default_factory=list)

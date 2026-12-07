@@ -96,6 +96,7 @@ One line per service: what it does, what it touches, and how to test it.
 | `web_headers_audit.py` | offline web response-config audit: security headers + cookie flags + CORS origin reflection |
 | `cache_host_pack.py` | offline cache-deception (static-suffixed private paths) + host-header poisoning (reflection, unknown host, cache poison, X-Forwarded-Host) audit |
 | `web_inject_pack.py` | offline web-injection audit: SSTI + XXE + deserialization index + SSRF + allowlist confusion tester |
+| `web_logic_pack.py` | offline web-logic audit: IDOR/race/price templates + takeover CNAMEs + broken-link includes + JS secret-kind/sourcemap harvester |
 
 ## Infrastructure
 

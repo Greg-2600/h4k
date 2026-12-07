@@ -92,6 +92,8 @@ from schemas import (
     WebHeadersAuditResult,
     WebInjectAuditRequest,
     WebInjectAuditResult,
+    WebLogicAuditRequest,
+    WebLogicAuditResult,
 )
 from services import (
     ai as ai_service,
@@ -2400,6 +2402,70 @@ def web_inject_audit(req: WebInjectAuditRequest) -> WebInjectAuditResult:
                 if entry["host"] not in skipped:
                     skipped.append(entry["host"])
     return WebInjectAuditResult(
+        **{
+            **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
+@router.post("/web-logic-audit", response_model=WebLogicAuditResult)
+def web_logic_audit(req: WebLogicAuditRequest) -> WebLogicAuditResult:
+    """Audit supplied web-logic and asset-hygiene observations offline (#97).
+
+    IDOR/race/price evidence, CNAME rows, broken-link includes and JS bundle
+    facts are operator-supplied; nothing is requested or resolved. With
+    `engagement_id`, findings are ledgered on `host` scope-enforced;
+    out-of-scope hosts are skipped and reported. Sandbox returns canned data.
+    """
+    from services import sandbox as sandbox_mode
+    from services.web_logic_pack import (
+        analyze,
+        sandbox_result,
+        to_ledger as to_vuln_ledger,
+    )
+
+    if not any((req.idor, req.race, req.price, req.takeover, req.hijack, req.js)):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "at least one idor, race, price, takeover, hijack or js section "
+                "is required"
+            ),
+        )
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        try:
+            result = analyze(
+                idor=req.idor,
+                race=req.race,
+                price=req.price,
+                takeover=req.takeover,
+                hijack=req.hijack,
+                js=req.js,
+                url=req.url,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_vuln_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return WebLogicAuditResult(
         **{
             **result,
             "ingested": ingested,
