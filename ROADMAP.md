@@ -299,7 +299,8 @@ where network/tooling is involved.
   (done: `services/zeroconf_map.py` normalize + scope-enforced asset ledger; `POST /api/firetv/mdns|ssdp` take `engagement_id` + sandbox canned; Fire TV card sweep buttons; unit + e2e `test_zeroconf*`.)
 35. **Shodan/Censys BYO import** [risk] — JSON → leads, no key in repo. *(was #21; in flight: PR #42)*
   (done: `services/intel_import.py` normalizes Shodan/Censys/generic (+ search envelopes) → scope-checked asset/vuln ledger; `GET /api/intel/formats` + `POST /api/intel/import`; Recon card with JSON textarea + palette; unit + e2e `test_intel*`.)
-36. **CPE auto-correlate** [risk] — banner → CPE → CVE matcher. *(was #22; in flight: PR #43)*
+36. **CPE auto-correlate** [risk] — banner → CPE → CVE matcher.
+  (done: `services/cpe.py` curated identity table + CPE 2.3 builder + `GET /api/cpe/correlate` reusing the scan pipeline's version-aware matcher (patched versions stay clean, unversioned matches are leads); Recon CPE card + palette; unit + e2e `test_cpe*`. Offline only — no request, socket, file, clock, model or dataset.)
 37. **CVSS v4 re-score** [risk] — override with audit trail. *(was #24; in flight: PR #45)*
 38. **BloodHound ingest** [wow] — SharpHound JSON → graph overlay. *(was #26; in flight: PR #47)*
 39. **XSS catch lab** [risk] — token/cookie catch + replay, lab-only. *(was #28; in flight: PR #49)*

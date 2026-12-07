@@ -3272,6 +3272,31 @@ def tls_inventory_api(req: TlsInventoryRequest) -> TlsInventoryResult:
     )
 
 
+@router.get("/cpe/correlate")
+def cpe_correlate(
+    service: str = "",
+    product: str = "",
+    version: str = "",
+    vendor: str = "",
+) -> dict[str, Any]:
+    """Banner fields → CPE 2.3 → banner-aware CVE matches (offline).
+
+    Reuses the scan pipeline's version-checked matcher, so the CVE list is
+    identical for the same fingerprint and a patched version is not flagged
+    with an old backdoor CVE.
+    """
+    from services.cpe import correlate
+
+    if not (service.strip() or product.strip()):
+        raise HTTPException(status_code=400, detail="service or product required")
+    return correlate(
+        service=service or None,
+        product=product or None,
+        version=version or None,
+        vendor=vendor or None,
+    )
+
+
 @router.get("/nse/suggest")
 def nse_suggest(service: str = "", product: str = "") -> dict[str, Any]:
     """Suggest NSE scripts for a fingerprinted service (offline, read-only)."""

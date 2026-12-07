@@ -137,6 +137,18 @@
           </div>
         </div>
         <div class="card">
+          <div class="card-head"><h2>CPE correlate</h2><span class="spacer"></span><span class="muted">banner → CPE → CVE · offline</span></div>
+          <div class="card-body">
+            <div class="row">
+              <input type="text" id="cpe-service" data-testid="cpe-service" placeholder="service: ssh" />
+              <input type="text" id="cpe-product" data-testid="cpe-product" class="grow" placeholder="product: OpenSSH" />
+              <input type="text" id="cpe-version" data-testid="cpe-version" placeholder="version: 7.4" />
+              <button class="btn" id="btn-cpe" data-testid="btn-cpe">Correlate</button>
+            </div>
+            <div id="cpe-body" data-testid="cpe-body" class="muted">Canonical vendor/product/version plus version-aware CVE matches.</div>
+          </div>
+        </div>
+        <div class="card">
           <div class="card-head"><h2>TLS fingerprint</h2><span class="spacer"></span><span class="muted">handshake inventory + C2 leads · opt-in</span></div>
           <div class="card-body">
             <div class="row">
@@ -918,6 +930,7 @@
         <div class="cmd-item" data-cmd="cve-refresh" data-tab="recon" data-btn="btn-cve-refresh"><span>Recon: Update CVEs</span></div>
         <div class="cmd-item" data-cmd="nse-suggest" data-tab="recon" data-btn="btn-nse-suggest"><span>Recon: Suggest</span></div>
         <div class="cmd-item" data-cmd="nse-run" data-tab="recon" data-btn="btn-nse-run"><span>Recon: Run</span></div>
+        <div class="cmd-item" data-cmd="cpe" data-tab="recon" data-btn="btn-cpe"><span>Recon: CPE correlate banner → CVE</span></div>
         <div class="cmd-item" data-cmd="tls-inv" data-tab="recon" data-btn="btn-tls-inv"><span>Recon: Cert inventory</span></div>
         <div class="cmd-item" data-cmd="kev-refresh" data-tab="recon" data-btn="btn-kev-refresh"><span>Recon: Refresh</span></div>
         <div class="cmd-item" data-cmd="sup-list" data-tab="recon" data-btn="btn-sup-list"><span>Recon: List</span></div>

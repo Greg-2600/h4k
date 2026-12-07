@@ -1000,6 +1000,19 @@ async function runNseSuggest() {
   } catch (e) { $('nse-body').textContent = `nse suggest failed: ${e.message}`; }
 }
 
+async function runCpeCorrelate() {
+  const service = $('cpe-service').value.trim();
+  const product = $('cpe-product').value.trim();
+  if (!service && !product) { log('cpe needs a service or product', 'warn'); return; }
+  try {
+    const q = `service=${encodeURIComponent(service)}&product=${encodeURIComponent(product)}&version=${encodeURIComponent($('cpe-version').value.trim())}`;
+    const res = await api(`/api/cpe/correlate?${q}`);
+    const names = (res.matches || []).map((m) => `${m.id}${m.version_verified ? '' : ' (lead)'}`).slice(0, 8).join(', ');
+    $('cpe-body').innerHTML = `<div data-testid="cpe-result"><span class="mono">${esc(res.cpe || '')}</span><br />${esc(`${res.match_count || 0} match(es)${names ? `: ${names}` : ''}`)}</div>`;
+    log(`cpe: ${res.cpe}`, 'info');
+  } catch (e) { $('cpe-body').textContent = `cpe failed: ${e.message}`; }
+}
+
 async function runNse() {
   const target = $('nse-target').value.trim() || $('target').value.trim();
   if (!target) { log('nse needs a target', 'warn'); return; }
@@ -2849,6 +2862,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-krb-roast').addEventListener('click', () => krbRoast('kerberoast'));
   $('btn-nse-suggest').addEventListener('click', runNseSuggest);
   $('btn-nse-run').addEventListener('click', runNse);
+  $('btn-cpe').addEventListener('click', runCpeCorrelate);
   $('btn-smb-enum').addEventListener('click', runSmbEnum);
   $('btn-gobuster').addEventListener('click', runGobuster);
   $('btn-nuclei').addEventListener('click', runNuclei);
