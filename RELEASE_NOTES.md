@@ -1,5 +1,29 @@
 # h4k — Release Notes
 
+## Backlog #96 — web injection pack: SSTI + XXE + deser index + SSRF + allowlist
+
+`POST /api/source/web-inject-audit` audits operator-supplied web-injection
+evidence offline. SSTI checks accept a rendered arithmetic marker, an
+out-of-band callback, a timing delta (3x and >=2s over baseline) and a
+template-engine error signature (Jinja2, Django, Twig, Freemarker, Velocity,
+Smarty, Mako, Thymeleaf, ERB, Handlebars) without echoing the error. XXE checks
+cover an in-band file marker, an out-of-band callback, a parser error that
+mentions DTD/entity handling and an accepted `DOCTYPE`. A curated
+deserialization index maps a stated stack (Java, Python, PHP, .NET, Ruby, Node,
+YAML) to sink classes and remediation hints — hints only, no gadget or payload —
+while supplied rows flag native formats accepted by a sink and magic-prefix
+leads (`aced0005`, `8004`, `0408`). SSRF checks flag metadata markers, internal
+reachability, followed redirects and dangerous URL schemes; the allowlist tester
+canonicalises candidate hosts without DNS and flags userinfo, subdomain/prefix,
+percent-encoding, unicode-dot, backslash and decimal/octal/hex IPv4 confusions
+that a naive `contains` check would accept. With `engagement_id`, findings are
+ledgered on the labeled host scope-enforced (out-of-scope hosts skipped and
+reported); sandbox returns a canned result. Nothing sends a request, opens a
+socket, starts a process, reads a file, touches the clock, calls a model or
+bundles a dataset; body content is never captured or echoed. Tests:
+`tests/test_web_inject_pack.py` (unit + API, 100% service coverage, fully
+offline).
+
 ## Backlog #98 — cache deception + host-header poisoning audit
 
 `POST /api/source/cache-host-audit` audits operator-supplied cache and

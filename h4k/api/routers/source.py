@@ -90,6 +90,8 @@ from schemas import (
     VulnVexResult,
     WebHeadersAuditRequest,
     WebHeadersAuditResult,
+    WebInjectAuditRequest,
+    WebInjectAuditResult,
 )
 from services import (
     ai as ai_service,
@@ -2334,6 +2336,70 @@ def cache_host_audit(req: CacheHostAuditRequest) -> CacheHostAuditResult:
                 if entry["host"] not in skipped:
                     skipped.append(entry["host"])
     return CacheHostAuditResult(
+        **{
+            **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
+@router.post("/web-inject-audit", response_model=WebInjectAuditResult)
+def web_inject_audit(req: WebInjectAuditRequest) -> WebInjectAuditResult:
+    """Audit supplied web-injection observations offline (#96).
+
+    SSTI/XXE/deserialization/SSRF evidence and allowlist candidates are
+    operator-supplied; nothing is requested. With `engagement_id`, findings are
+    ledgered on `host` scope-enforced; out-of-scope hosts are skipped and
+    reported. Sandbox returns canned data.
+    """
+    from services import sandbox as sandbox_mode
+    from services.web_inject_pack import (
+        analyze,
+        sandbox_result,
+        to_ledger as to_vuln_ledger,
+    )
+
+    if not any((req.ssti, req.xxe, req.deserialization, req.ssrf, req.allowlist)):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "at least one ssti, xxe, deserialization, ssrf or allowlist "
+                "section is required"
+            ),
+        )
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        try:
+            result = analyze(
+                ssti=req.ssti,
+                xxe=req.xxe,
+                deserialization=req.deserialization,
+                ssrf=req.ssrf,
+                allowlist=req.allowlist,
+                stack=req.stack,
+                url=req.url,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_vuln_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return WebInjectAuditResult(
         **{
             **result,
             "ingested": ingested,

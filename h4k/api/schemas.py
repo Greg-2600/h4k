@@ -2352,3 +2352,48 @@ class CacheHostAuditResult(BaseModel):
     sandbox: bool = False
     ingested: int = 0
     skipped_out_of_scope: list[str] = Field(default_factory=list)
+
+
+# ---- web injection pack: SSTI + XXE + deser + SSRF + allowlist (#96) ----
+class WebInjectAuditRequest(BaseModel):
+    """Offline web-injection observations; all operator-supplied.
+
+    `ssti` accepts `{parameter, payload, evaluated, callback_received,
+    error_excerpt, engine, baseline_ms, elapsed_ms}` rows. `xxe` accepts
+    `{endpoint, file_marker, callback_received, error_excerpt,
+    doctype_accepted}` rows. `deserialization` accepts `{endpoint, format,
+    sample_prefix, accepted}` rows and `stack` lists the technologies in use.
+    `ssrf` accepts `{url, scheme, blocked, redirect_to, metadata_reachable,
+    internal_reachable, body_markers}` rows. `allowlist` accepts
+    `{allowed_hosts, candidates}` where candidates are `{url}` rows. When
+    `engagement_id` is set, findings are ledgered on `host` only if it is in
+    scope.
+    """
+
+    ssti: list[Any] = Field(default_factory=list)
+    xxe: list[Any] = Field(default_factory=list)
+    deserialization: list[Any] = Field(default_factory=list)
+    ssrf: list[Any] = Field(default_factory=list)
+    allowlist: Any = Field(default_factory=dict)
+    stack: list[str] = Field(default_factory=list)
+    url: str = ""
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class WebInjectAuditResult(BaseModel):
+    url: str = ""
+    ssti: dict[str, Any] = Field(default_factory=dict)
+    xxe: dict[str, Any] = Field(default_factory=dict)
+    deserialization: dict[str, Any] = Field(default_factory=dict)
+    ssrf: dict[str, Any] = Field(default_factory=dict)
+    allowlist: dict[str, Any] = Field(default_factory=dict)
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    risk_score: int = 0
+    risk: str = ""
+    read_only: bool = True
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = Field(default_factory=list)
