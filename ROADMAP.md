@@ -304,7 +304,8 @@ where network/tooling is involved.
 37. **CVSS v4 re-score** [risk] — override with audit trail. *(was #24)*
     (done: `services/cvss.py` exact v3.1 base scoring (published FIRST vectors) + v4.0 vectors validated but score operator-asserted (macro tables not guessed); `vuln_overrides` is an append-only table so every re-score keeps actor/vector/score/rationale/time, `effective_vulns` applies the newest override alongside live suppressions without editing the finding; `POST /api/engagement/{id}/vulns/override` (400 bad/out-of-scope/unknown finding, 404 unknown engagement) + `GET .../vulns/overrides|effective`; unit `test_cvss*` + API tests. Offline only — no network, model, clock or dataset.)
 38. **BloodHound ingest** [wow] — SharpHound JSON → graph overlay. *(was #26; in flight: PR #47)*
-39. **XSS catch lab** [risk] — token/cookie catch + replay, lab-only. *(was #28; in flight: PR #49)*
+39. **XSS catch lab** [risk] — token/cookie catch + replay, lab-only. *(was #28)*
+    (done: `services/xss_lab.py` lab-only catcher plan (public callbacks refused, stable marker, no payload shipped) + reflected/stored/DOM capture triage with marker-mismatch rejection and cookie *names*/token *kinds* only (values never accepted or echoed) + receipt-only replay plan with confirmed/rejected/inconclusive outcome classification; `POST /api/source/xss-lab` (400 empty/bad callback, 404 unknown engagement) ledgers findings on the labeled host scope-enforced, sandbox canned; unit + API `test_xss_lab*`. Offline only — no request, socket, process, file, clock, model or dataset bundle.)
 40. **SQLmap tamper flow** [risk] — dump → ledger, explicit only. *(was #29; in flight: PR #50)*
 41. **Hydra tune + resume** [risk] — parallel profile, checkpoint resume. *(was #30; in flight: PR #51)*
 42. **ffuf/wpscan pack** [risk] — dir + plugin enum, explicit. *(was #31; in flight: PR #52)*

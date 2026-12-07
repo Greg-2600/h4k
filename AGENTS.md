@@ -178,6 +178,7 @@ Source analysis (source router):
 - `POST /source/sast/delta` (diff-only SAST findings per PR: new/fixed/moved)
 - `POST /source/suppress/match` (NOSAST with expiry + owner: suppressed/active/expired)
 - `POST /source/verify/fix` (verify-fix retest: persists/fixed/new/flaky + dedup)
+- `POST /source/xss-lab` (offline XSS catch/replay triage: lab-only catcher plan + capture classification + replay outcome, scope-enforced ledger)
 - `POST /source/ossfuzz`
 
 Updater:
@@ -257,6 +258,7 @@ Health/diagnostic:
 | `cache_host_pack.py` | offline cache-deception (static-suffixed private paths, cacheable authenticated responses) + host-header poisoning (reflection, unknown-host acceptance, cache poison, X-Forwarded-Host trust) audit over operator-supplied observations, scope-enforced ledger, sandbox canned |
 | `web_inject_pack.py` | offline web-injection audit: SSTI markers/timing/engine errors, XXE file/OOB/DOCTYPE, deserialization sink index + magic leads (no payloads), SSRF metadata/internal/redirect/scheme, allowlist confusion tester (userinfo, encoding, numeric IP) |
 | `web_logic_pack.py` | offline web-logic + asset-hygiene audit: IDOR cross-tenant/anon/predictable-id, race duplicates/idempotency/TOCTOU, price negative/client-supplied/coupon/currency, dangling/claimable/parked CNAMEs, expired/parked/SRI-less includes, public sourcemaps + secret kinds (labels only) + endpoint leaks + debug flags |
+| `xss_lab.py` | offline XSS catch/replay lab: lab-only catcher plan (public callbacks refused, marker, no payload), reflected/stored/DOM capture triage (cookie names + token kinds only, values never echoed), receipt-only replay plan with confirmed/rejected/inconclusive outcome, scope-enforced ledger, sandbox canned |
 | `fuzz_workbench.py` | offline fuzz workbench: bounded/deduped dictionary presets + base64/url/hex/html/unicode/json encoders + unsigned or HMAC JWT builder + regex tester with highlight spans (key never echoed) |
 | `smb_shares.py` | read-only SMB share inventory (smbclient/smbmap parse, scope-enforced share ledger + graph payload) |
 | `cvss.py` | CVSS v3.1 exact base scoring + v4.0 validated/operator-asserted score, severity bands (powers re-score overrides) |
