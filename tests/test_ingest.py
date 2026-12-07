@@ -15,6 +15,7 @@ from services.ingest import (
     is_archive,
     make_workdir,
     normalize_source_name,
+    validate_git_url,
 )
 
 
@@ -214,3 +215,56 @@ def test_clone_git_timeout(tmp_path, monkeypatch):
     monkeypatch.setattr(ingest.subprocess, "run", fake_run)
     with pytest.raises(IngestError, match="git clone timed out"):
         clone_git("https://example.invalid/x.git", tmp_path)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://example.invalid/x.git",
+        "http://lab.local:8080/org/repo",
+        "git://example.invalid/x.git",
+        "ssh://git@example.invalid/org/repo.git",
+        "git@example.invalid:org/repo.git",
+    ],
+)
+def test_validate_git_url_allows_network_transports(url):
+    assert validate_git_url(url) == url
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "ext::sh -c 'touch /tmp/pwned'",
+        "file:///etc/passwd",
+        "fd::3",
+        "/srv/git/local.git",
+        "../relative/repo.git",
+        "C:\\repos\\local.git",
+    ],
+)
+def test_validate_git_url_rejects_unsafe_transports(url):
+    with pytest.raises(IngestError):
+        validate_git_url(url)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "--upload-pack=sh -c 'touch /tmp/pwned'",
+        "-u./payload",
+        "https://example.invalid/x.git\n--upload-pack=id",
+        "",
+        "   ",
+    ],
+)
+def test_validate_git_url_rejects_options_and_blank(url):
+    with pytest.raises(IngestError):
+        validate_git_url(url)
+
+
+def test_clone_git_rejects_unsafe_url_before_subprocess(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(ingest.subprocess, "run", lambda *a, **k: calls.append(a))
+    with pytest.raises(IngestError, match="unsupported git url scheme"):
+        clone_git("ext::id", tmp_path)
+    assert calls == []
