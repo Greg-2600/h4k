@@ -158,6 +158,7 @@ Conventions:
 | `POST` | `/api/rules/save` · `/api/rules` · `/api/rules/run` | Custom rule library |
 | `POST` | `/api/source/ossfuzz` | OSS-Fuzz-style build+asan+fuzz |
 | `POST` | `/api/source/report/merge` · `GET /api/source/report/md` | Consolidated report |
+| `POST` | `/api/source/xss-lab` | Offline XSS catch/replay triage: lab-only catcher plan, reflected/stored/DOM captures (cookie names/token kinds only), replay outcome; optional scope-enforced ledger |
 
 ---
 

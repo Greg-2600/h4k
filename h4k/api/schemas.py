@@ -2448,6 +2448,46 @@ class WebLogicAuditResult(BaseModel):
     skipped_out_of_scope: list[str] = Field(default_factory=list)
 
 
+# ---- XSS catch/replay lab: catcher plan + captures + replay (#39) ----
+class XssLabRequest(BaseModel):
+    """Offline XSS capture/replay evidence; all operator-supplied.
+
+    `catcher` accepts `{callback_url, marker}`; the callback must point at a
+    lab-only host (loopback, private range or .localhost/.test/.local/.internal)
+    and no payload is shipped by h4k. `captures` accepts `{marker, context,
+    callback, executed, reflected, csp_blocked, cookie_names, token_kinds,
+    origin}` rows where `context` is reflected/stored/dom; cookie and token
+    *values* are never accepted or echoed. `replay` accepts `{status,
+    authenticated, role, cookie_names, token_kinds}` from an operator-run
+    replay of the captured session. When `engagement_id` is set, findings are
+    ledgered on `host` only if it is in scope.
+    """
+
+    catcher: Any = Field(default_factory=dict)
+    captures: list[Any] = Field(default_factory=list)
+    replay: Any = Field(default_factory=dict)
+    target: str = ""
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class XssLabResult(BaseModel):
+    target: str = ""
+    catcher: dict[str, Any] = Field(default_factory=dict)
+    captures: dict[str, Any] = Field(default_factory=dict)
+    replay: dict[str, Any] = Field(default_factory=dict)
+    checklist: list[dict[str, Any]] = Field(default_factory=list)
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    risk_score: int = 0
+    risk: str = ""
+    read_only: bool = True
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = Field(default_factory=list)
+
+
 # ---- fuzz workbench: dictionary + encoder + regex tester (#99) ----
 class FuzzWorkbenchDictionaryRequest(BaseModel):
     """Build a bounded, deduped fuzz dictionary from supplied sources."""

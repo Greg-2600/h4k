@@ -1,5 +1,31 @@
 # h4k — Release Notes
 
+## Backlog #39 — offline XSS catch/replay lab
+
+Reflected, stored and DOM XSS are usually demonstrated with an alert box, which
+says nothing about impact. This adds a lab-only catch/replay triage path over
+evidence the operator already collected:
+
+- **Catcher plan.** `services/xss_lab.py` validates that the callback is a
+  lab-only host (loopback, private range or `.localhost`/`.test`/`.local`/
+  `.internal`), refuses public callbacks and credentials embedded in the URL,
+  and derives a stable per-run marker. h4k ships no XSS payload.
+- **Capture triage.** Supplied captures are classified as reflected, stored or
+  DOM; rows whose marker does not match the plan are rejected instead of
+  inflating the result. Cookie *names* and token *kinds* become findings for
+  script-readable session cookies, other application cookies and token
+  material. Values are never accepted, stored or echoed.
+- **Replay.** An operator-run replay is classified as confirmed/rejected/
+  inconclusive from status, authenticated flag and role, with a receipt-only
+  five-step replay plan; nothing is sent by h4k.
+- **Ledger.** `POST /api/source/xss-lab` records findings on the labeled host
+  only when the engagement scope allows it; out-of-scope hosts are skipped and
+  reported. Sandbox mode returns a deterministic canned result.
+
+Tests: `tests/test_xss_lab.py` (unit + API, fully offline) covers the
+lab-host/URL guards, marker mismatch rejection, cookie/token masking, replay
+outcomes, ledger dedupe, sandbox canned data and scope enforcement.
+
 ## Backlog #37 — CVSS re-score with an audit trail
 
 Severity in the engagement store is a snapshot, but a real finding often needs
