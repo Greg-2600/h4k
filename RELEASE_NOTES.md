@@ -1,5 +1,30 @@
 # h4k — Release Notes
 
+## Backlog #37 — CVSS re-score with an audit trail
+
+Severity in the engagement store is a snapshot, but a real finding often needs
+an operator's judgement. This adds an auditable re-score path rather than a
+silent edit:
+
+- **Exact v3.1 scoring.** `services/cvss.py` implements the FIRST base-score
+  formula (round-up included) and is exercised against published vectors
+  (Log4Shell 10.0, scope-changed 9.8, …).
+- **Honest v4.0 handling.** CVSS:4.0 base vectors are parsed and validated,
+  but their score must be operator-asserted: the v4 macro-vector tables are
+  not reproduced from memory, and a guessed score would be worse than none.
+- **Append-only overrides.** `POST /api/engagement/{id}/vulns/override` writes
+  a new `vuln_overrides` row (host, finding, old → new severity, vector, score,
+  rationale, actor, timestamp) and never touches the `vulns` row.
+  `GET .../vulns/overrides` returns the full history newest-first, and
+  `GET .../vulns/effective` applies the newest override while keeping the
+  original severity plus the existing suppression annotation.
+- Out-of-scope hosts, unknown findings, missing rationale/vector and invalid
+  vectors are refused with 400; an unknown engagement is 404.
+
+Tests: `tests/test_cvss.py` (scoring + store audit trail) and API coverage in
+`tests/test_engagement_api.py`, all offline with no network, model, clock or
+dataset.
+
 ## Backlog #36 — CPE auto-correlate (banner → CPE → CVE)
 
 `GET /api/cpe/correlate` turns the service/product/version/vendor fields nmap
