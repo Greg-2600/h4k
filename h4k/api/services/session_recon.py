@@ -81,7 +81,7 @@ PERSISTENCE_MARKERS = (
     "wmi",
 )
 CWE_BY_SIGNAL = {
-    "secret_env": "CWE-526",
+    "secret_env": "CWE-526",  # nosec B105 - CWE id label
     "persistence_observed": "CWE-284",
     "edr_not_observed": "CWE-693",
 }
@@ -492,7 +492,7 @@ def _build_findings(
         "credential": "Credential material observed in a session",
         "hash": "Credential hash observed in a session",
         "key": "Key material observed in a session",
-        "token": "Access token observed in a session",
+        "token": "Access token observed in a session",  # nosec B105 - text label
     }
     for kind in ("credential", "hash", "key", "token"):
         if not counts.get(kind):
@@ -512,7 +512,9 @@ def _build_findings(
         if code not in CWE_BY_SIGNAL:
             continue
         names = {
-            "secret_env": "Secrets exposed through environment variables",
+            "secret_env": (
+                "Secrets exposed through environment variables"  # nosec B105 - label
+            ),
             "persistence_observed": "Persistence locations observed on the host",
             "edr_not_observed": "No known endpoint agent observed in the process list",
         }
@@ -713,14 +715,14 @@ def sandbox_result() -> dict[str, Any]:
                 "kind": "credential",
                 "user": "svc-backup",
                 "host": "10.10.10.25",
-                "secret_kind": "password",
+                "secret_kind": "password",  # nosec B105 - kind label
                 "at": "2024-01-01T10:00:00Z",
             },
             {
                 "kind": "hash",
                 "user": "svc-backup",
                 "host": "10.10.10.25",
-                "secret_kind": "ntlm",
+                "secret_kind": "ntlm",  # nosec B105 - kind label
                 "at": "2024-01-01T10:01:00Z",
             },
         ],
