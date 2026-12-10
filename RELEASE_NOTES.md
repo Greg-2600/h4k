@@ -1,5 +1,34 @@
 # h4k — Release Notes
 
+## Backlog #50 — IAM access-key hygiene
+
+Long-lived cloud keys are a quiet, high-impact finding: they rarely appear in a
+network scan, but one leaked key is the whole account. This adds a read-only
+hygiene audit over access-key metadata the operator already has:
+
+- **Rotation, measured.** Every age is relative to an explicit `as_of`
+  timestamp, so the result is deterministic and reproducible in a report. Active
+  keys older than the rotation window (90 days by default) are HIGH findings.
+- **Idle keys, not assumptions.** Never-used keys and keys last used longer
+  than `unused_days` ago are MEDIUM findings; inactive keys still present are a
+  LOW cleanup finding.
+- **Root keys stand out.** An access key on the root account is CRITICAL
+  regardless of age, with the delete-and-use-roles recommendation attached.
+- **Safe by construction.** Only key metadata is read. Key ids are masked to
+  `first4••••last4` in verdicts, findings, ledger rows and exports; supplied
+  `secret`/`token`/`password` fields are ignored, and no IAM/STS/CloudTrail
+  endpoint, file, socket or wall clock is touched.
+- **Ledger + score.** `POST /api/source/iam-key-hygiene` returns per-key
+  verdicts, findings sorted by severity, a 0-100 score and recommendations.
+  With `engagement_id`, findings are recorded on the labeled host only when it
+  is in scope; out-of-scope hosts are skipped and reported. Sandbox returns
+  canned data.
+
+Tests: `tests/test_iam_key_hygiene.py` (unit + API, fully offline) covers
+masking, input validation, stale/never-used/idle/inactive/root findings,
+threshold edges, severity ordering, score floor, deduped ledger mapping,
+sandbox determinism, unknown-engagement 404 and scope enforcement.
+
 ## Backlog #32 — Engagement compare/diff across runs
 
 Two engagements are two points in time; the operator needs the story between

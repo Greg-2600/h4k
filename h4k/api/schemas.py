@@ -2617,3 +2617,45 @@ class SessionReconResult(BaseModel):
     sandbox: bool = False
     ingested: int = 0
     skipped_out_of_scope: list[str] = Field(default_factory=list)
+
+
+# ---- IAM access-key hygiene (#50) ----
+class IamKeyHygieneRequest(BaseModel):
+    """Offline IAM access-key hygiene audit over operator-supplied metadata.
+
+    `keys` accepts records from `aws iam list-access-keys` merged with
+    `get-access-key-last-used`: user_name, access_key_id, status, create_date,
+    last_used_date and optional last_used_service/root. `as_of` pins the clock
+    used for age/idle calculations. Secret values are never read.
+    """
+
+    keys: Any = Field(default_factory=list)
+    as_of: str = ""
+    max_age_days: int = Field(default=90, ge=1, le=3650)
+    unused_days: int = Field(default=90, ge=1, le=3650)
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class IamKeyHygieneResult(BaseModel):
+    keys: list[dict[str, Any]] = Field(default_factory=list)
+    key_count: int = 0
+    user_count: int = 0
+    users: list[str] = Field(default_factory=list)
+    active_count: int = 0
+    inactive_count: int = 0
+    root_count: int = 0
+    stale_count: int = 0
+    unused_count: int = 0
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    findings_count: int = 0
+    by_severity: dict[str, int] = Field(default_factory=dict)
+    score: int = 100
+    oldest_key_age_days: int = 0
+    policy: dict[str, Any] = Field(default_factory=dict)
+    recommendations: list[str] = Field(default_factory=list)
+    read_only: bool = True
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = Field(default_factory=list)

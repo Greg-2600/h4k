@@ -181,6 +181,7 @@ Source analysis (source router):
 - `POST /source/suppress/match` (NOSAST with expiry + owner: suppressed/active/expired)
 - `POST /source/verify/fix` (verify-fix retest: persists/fixed/new/flaky + dedup)
 - `POST /source/xss-lab` (offline XSS catch/replay triage: lab-only catcher plan + capture classification + replay outcome, scope-enforced ledger)
+- `POST /source/iam-key-hygiene` (offline IAM access-key age/idle/root audit over supplied metadata; ids masked, scope-enforced ledger)
 - `POST /source/ossfuzz`
 
 Updater:
@@ -266,6 +267,7 @@ Health/diagnostic:
 | `smb_shares.py` | read-only SMB share inventory (smbclient/smbmap parse, scope-enforced share ledger + graph payload) |
 | `cvss.py` | CVSS v3.1 exact base scoring + v4.0 validated/operator-asserted score, severity bands (powers re-score overrides) |
 | `hygiene.py` | read-only credential hygiene: reuse/weak/default summary + score over verified creds |
+| `iam_key_hygiene.py` | offline IAM access-key hygiene: age/rotation + idle/never-used + inactive residue + root-account keys, masked ids, supplied-time clock, scope-enforced ledger |
 | `engagement_timeline.py` | read-only engagement chronology from stored timestamps (phases, milestones, gaps, markdown export; passwords never copied) |
 | `rescan.py` | per-engagement scheduled recon passes (due-check + digest MD) |
 | `demo_seed.py` | one-click 5-minute talk seed: sandbox-only canned engagement + deterministic UI-backed run sheet (counts only, no credential values) |
