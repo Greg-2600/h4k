@@ -335,7 +335,16 @@ where network/tooling is involved.
 47. **Docker socket guard** [risk] — detect + policy suggestion. *(was #38; in flight: PR #59)*
 48. **Helm chart SAST** [risk] — templating + secret checks. *(was #40; in flight: PR #61)*
 49. **Terraform/IaC scan** [risk] — Checkov-style offline misconfigs. *(was #41; in flight: PR #62)*
-50. **IAM key hygiene** [risk] — age/rotation, read-only. *(was #43; in flight: PR #64)*
+50. **IAM key hygiene** [risk] — age/rotation, read-only. *(was #43)*
+    (done: `services/iam_key_hygiene.py` audits operator-supplied access-key
+    metadata (`list-access-keys` + `get-access-key-last-used`) against an
+    explicit `as_of`: active keys past the rotation window, never-used/idle
+    keys, inactive residue and root-account keys, with a 0-100 score; key ids
+    are masked and secret values are never read. `POST
+    /api/source/iam-key-hygiene` ledgers findings on the labeled host
+    scope-enforced, sandbox canned; unit + API `test_iam_key_hygiene*`.
+    Offline only — no IAM/STS/CloudTrail call, file, socket, clock, model or
+    dataset bundle.)
 51. **S3 policy linter** [risk] — public/ACL offline eval. *(was #44; in flight: PR #65)*
 52. **WebSocket fuzz** [risk] — frame mutation + replay. *(was #45; in flight: PR #66)*
 53. **gRPC enumerator + fuzz** [risk] — reflection + payload shapes. *(was #46; in flight: PR #67)*
