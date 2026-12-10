@@ -100,6 +100,7 @@ One line per service: what it does, what it touches, and how to test it.
 | `web_logic_pack.py` | offline web-logic audit: IDOR/race/price templates + takeover CNAMEs + broken-link includes + JS secret-kind/sourcemap harvester |
 | `xss_lab.py` | offline XSS catch/replay lab: lab-only catcher plan + reflected/stored/DOM capture triage (cookie names/token kinds only) + receipt-only replay plan with confirmed/rejected/inconclusive outcome |
 | `fuzz_workbench.py` | offline fuzz workbench: dictionary merge/presets + b64/url/hex/html/unicode/json encoders + HMAC JWT builder + regex tester with highlight spans |
+| `pcap_seeds.py` | offline classic-pcap reader → sequence-reassembled, SHA-256 deduped per-flow fuzz seeds + opt-in verbatim TCP replay; no upload, sandbox canned |
 | `demo_seed.py` | sandbox-only 5-minute talk seed: canned engagement + deterministic UI-backed run sheet (counts only, no credential values) |
 | `engagement_timeline.py` | read-only engagement chronology: stored timestamps → sorted events, phases, milestones and gaps; markdown export; passwords never copied |
 | `session_recon.py` | offline session post-exploit recon: sysinfo/getuid/env/network/process normalization + masked loot labels + supplied-time timeline; secret values never accepted |

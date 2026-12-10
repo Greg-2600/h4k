@@ -1438,6 +1438,54 @@ class CorpusImportRequest(BaseModel):
     source: str = ""
 
 
+# ---- PCAP → deterministic seeds + opt-in replay (#60) ----
+class PcapSeedRequest(BaseModel):
+    """Paste a classic pcap as base64; replay is explicit and lab-only."""
+
+    pcap_b64: str = ""
+    replay: bool = False
+    replay_host: str = ""
+    replay_port: int | None = Field(default=None, ge=1, le=65535)
+    seed_sha: str = ""
+    timeout: float = Field(default=8.0, ge=0.5, le=30.0)
+
+
+class PcapSeedFlow(BaseModel):
+    key: str = ""
+    proto: str = "tcp"
+    src: str = ""
+    sport: int = 0
+    dst: str = ""
+    dport: int = 0
+    packets: int = 0
+    segments: int = 0
+    bytes: int = 0
+    sha256: str = ""
+    truncated: bool = False
+
+
+class PcapSeed(BaseModel):
+    flow: str = ""
+    sha256: str = ""
+    size: int = 0
+    seed_b64: str = ""
+
+
+class PcapSeedResult(BaseModel):
+    packets: int = 0
+    skipped: int = 0
+    truncated_packets: int = 0
+    truncated: bool = False
+    flows: list[PcapSeedFlow] = []
+    flow_count: int = 0
+    seeds: list[PcapSeed] = []
+    seed_count: int = 0
+    duplicates: int = 0
+    replay: dict[str, Any] | None = None
+    sandbox: bool = False
+    limitations: str = ""
+
+
 # ---- OS package audit + base-image freshness ----
 class OsPackageAuditRequest(BaseModel):
     """OS package + base-image audit from pasted, offline inventory.

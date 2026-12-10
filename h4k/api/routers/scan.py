@@ -65,6 +65,8 @@ from schemas import (
     NucleiRequest,
     NucleiResult,
     PaginatedJobs,
+    PcapSeedRequest,
+    PcapSeedResult,
     RateFuzzRequest,
     RateFuzzResult,
     RbacAuditRequest,
@@ -4123,6 +4125,61 @@ def corpus_delete(sha: str) -> dict[str, Any]:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"deleted": sha}
+
+
+@router.post("/pcap/seeds", response_model=PcapSeedResult)
+def pcap_seeds(req: PcapSeedRequest) -> PcapSeedResult:
+    """Turn a pasted pcap into deterministic fuzz seeds (Backlog #60).
+
+    Parses classic pcap offline (Ethernet/802.1Q, Linux SLL or raw IPv4/TCP),
+    reassembles each directed flow in sequence order and returns one deduped
+    seed per unique payload. `replay: true` sends one chosen seed verbatim over
+    TCP to `replay_host:replay_port` and records a bounded response excerpt;
+    it is explicit, lab-only and disabled in sandbox mode.
+    """
+    import base64 as b64lib
+
+    from services import sandbox as sandbox_mode
+    from services.pcap_seeds import (
+        load_source,
+        parse_pcap,
+        replay_flow,
+        sandbox_result,
+    )
+
+    try:
+        parsed = parse_pcap(load_source(req.pcap_b64))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    result: dict[str, Any] = sandbox_result() if sandbox_mode.enabled() else parsed
+    if not req.replay:
+        result["replay"] = None
+        return PcapSeedResult(**result)
+    if not req.replay_host.strip():
+        raise HTTPException(status_code=400, detail="replay_host required")
+    if req.replay_port is None:
+        raise HTTPException(status_code=400, detail="replay_port required")
+    seeds = result.get("seeds") or []
+    chosen: dict[str, Any] | None = None
+    if req.seed_sha:
+        chosen = next(
+            (seed for seed in seeds if seed.get("sha256") == req.seed_sha), None
+        )
+        if chosen is None:
+            raise HTTPException(status_code=404, detail="seed not found")
+    elif seeds:
+        chosen = seeds[0]
+    if chosen is None:
+        raise HTTPException(status_code=400, detail="no TCP payload seeds to replay")
+    if not result.get("sandbox"):
+        try:
+            payload = b64lib.b64decode(chosen["seed_b64"], validate=True)
+            result["replay"] = replay_flow(
+                req.replay_host, req.replay_port, payload, req.timeout
+            )
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return PcapSeedResult(**result)
 
 
 @router.get("/nuclei/templates")
