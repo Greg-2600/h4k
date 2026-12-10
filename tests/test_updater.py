@@ -3,6 +3,7 @@ import io
 import json
 import os
 from unittest.mock import MagicMock, patch
+from urllib.parse import urlparse
 
 from h4k.api.services import updater
 from h4k.api.services.updater import (
@@ -192,7 +193,7 @@ class TestRefreshToolsOSV:
             return fd, str(partial)
 
         def fake_urlopen(url, timeout):
-            if "api.github.com" in url:
+            if urlparse(url).hostname == "api.github.com":
                 return _FakeUrlResponse(b'{"tag_name": "v9.9.9"}')
             raise OSError("network down")
 
