@@ -37,6 +37,15 @@ from schemas import (
     FuzzProfile,
     FuzzProfileSave,
     FuzzRequest,
+    FuzzWorkbenchCatalogResult,
+    FuzzWorkbenchDictionaryRequest,
+    FuzzWorkbenchDictionaryResult,
+    FuzzWorkbenchEncodeRequest,
+    FuzzWorkbenchEncodeResult,
+    FuzzWorkbenchJwtRequest,
+    FuzzWorkbenchJwtResult,
+    FuzzWorkbenchRegexRequest,
+    FuzzWorkbenchRegexResult,
     GobusterRequest,
     GobusterResult,
     Job,
@@ -2786,6 +2795,89 @@ def deep_attack_status(job_id: str) -> dict[str, Any]:
 _fuzz_jobs: dict[str, dict[str, Any]] = {}
 
 
+@router.get("/fuzz-workbench", response_model=FuzzWorkbenchCatalogResult)
+def fuzz_workbench_catalog() -> FuzzWorkbenchCatalogResult:
+    """List workbench presets, encoders, JWT algorithms and regex flags (#99).
+
+    Fully offline and read-only: nothing is requested, resolved or executed.
+    """
+    from services.fuzz_workbench import catalog
+
+    return FuzzWorkbenchCatalogResult(**catalog())
+
+
+@router.post("/fuzz-workbench/dictionary", response_model=FuzzWorkbenchDictionaryResult)
+def fuzz_workbench_dictionary(
+    req: FuzzWorkbenchDictionaryRequest,
+) -> FuzzWorkbenchDictionaryResult:
+    """Merge entries/text/presets into one bounded, deduped dictionary (#99)."""
+    from services.fuzz_workbench import build_dictionary
+
+    try:
+        result = build_dictionary(
+            entries=req.entries,
+            text=req.text,
+            presets=req.presets,
+            max_entries=req.max_entries,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return FuzzWorkbenchDictionaryResult(**result)
+
+
+@router.post("/fuzz-workbench/encode", response_model=FuzzWorkbenchEncodeResult)
+def fuzz_workbench_encode(req: FuzzWorkbenchEncodeRequest) -> FuzzWorkbenchEncodeResult:
+    """Encode a payload independently under each encoding, or as one chain (#99)."""
+    from services.fuzz_workbench import encode
+
+    try:
+        result = encode(req.payload, encodings=req.encodings, chain=req.chain)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return FuzzWorkbenchEncodeResult(**result)
+
+
+@router.post("/fuzz-workbench/jwt", response_model=FuzzWorkbenchJwtResult)
+def fuzz_workbench_jwt(req: FuzzWorkbenchJwtRequest) -> FuzzWorkbenchJwtResult:
+    """Build an unsigned or HMAC-signed JWT from supplied JSON (#99).
+
+    The signing key is used once for the HMAC and never returned.
+    """
+    from services.fuzz_workbench import build_jwt
+
+    try:
+        result = build_jwt(
+            header=req.header,
+            payload=req.payload,
+            key=req.key,
+            algorithm=req.algorithm,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return FuzzWorkbenchJwtResult(**result)
+
+
+@router.post("/fuzz-workbench/regex", response_model=FuzzWorkbenchRegexResult)
+def fuzz_workbench_regex(req: FuzzWorkbenchRegexRequest) -> FuzzWorkbenchRegexResult:
+    """Test a regex over sample text and/or dictionary entries (#99).
+
+    Returns match offsets for UI highlighting and a per-entry match count.
+    """
+    from services.fuzz_workbench import regex_check
+
+    try:
+        result = regex_check(
+            pattern=req.pattern,
+            text=req.text,
+            entries=req.entries,
+            flags=req.flags,
+            max_matches=req.max_matches,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return FuzzWorkbenchRegexResult(**result)
+
+
 @router.post("/fuzz")
 def run_fuzz(req: FuzzRequest, background: BackgroundTasks) -> dict[str, Any]:
     """LAB-ONLY: fuzz a service you own to surface NEW bug candidates.
@@ -3177,6 +3269,31 @@ def tls_inventory_api(req: TlsInventoryRequest) -> TlsInventoryResult:
                         skipped.append(entry["host"])
     return TlsInventoryResult(
         **{**result, "ingested": ingested, "skipped_out_of_scope": skipped}
+    )
+
+
+@router.get("/cpe/correlate")
+def cpe_correlate(
+    service: str = "",
+    product: str = "",
+    version: str = "",
+    vendor: str = "",
+) -> dict[str, Any]:
+    """Banner fields → CPE 2.3 → banner-aware CVE matches (offline).
+
+    Reuses the scan pipeline's version-checked matcher, so the CVE list is
+    identical for the same fingerprint and a patched version is not flagged
+    with an old backdoor CVE.
+    """
+    from services.cpe import correlate
+
+    if not (service.strip() or product.strip()):
+        raise HTTPException(status_code=400, detail="service or product required")
+    return correlate(
+        service=service or None,
+        product=product or None,
+        version=version or None,
+        vendor=vendor or None,
     )
 
 

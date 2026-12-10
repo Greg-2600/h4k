@@ -18,6 +18,293 @@ scope-enforced (out-of-scope hosts skipped and reported); sandbox returns a
 canned result. Tests: `tests/test_ad_cred_ops.py` (unit + API, 100% service
 coverage, fully offline).
 
+## Backlog #31 — Engagement timeline (scan → creds → access → objectives)
+
+The engagement store already knew *what* happened but not *when*. This turns
+its existing timestamps into one read-only chronology:
+
+- **One event stream.** Engagement creation, host/service first-seen,
+  credentials recorded/verified, credential→host access, attempt results,
+  findings, shares, coverage passes and crown-jewel declarations become
+  normalized events, sorted by stored time with a stable same-second
+  tie-break (never a guessed ordering).
+- **Phases, milestones, gaps.** Events are bucketed into recon / access /
+  lateral / objective / review, the first event of each story beat is a
+  milestone, and the longest quiet periods are reported so a sparse
+  engagement is obvious rather than implied.
+- **No secrets.** Credential passwords are never copied into an event, a
+  count, a log line or an export — only the user, service, host and verdict.
+- **API + handoff.** `GET /api/engagement/{id}/timeline` returns JSON
+  (`limit` keeps the newest N, with `truncated` stated) or `fmt=md` for a
+  markdown handoff. The Score tab gains a timeline card and the command
+  palette two entries; an unknown engagement is 404.
+
+Everything is offline and read-only: no request, socket, process, file,
+clock, model or dataset bundle.
+
+Tests: `tests/test_engagement_timeline.py` (unit + API, fully offline) covers
+timestamp normalization, deterministic ordering and phases, truncation,
+markdown rendering, store projection, the no-password contract, and the
+HTTP 404/422 contracts.
+
+## Backlog #39 — offline XSS catch/replay lab
+
+Reflected, stored and DOM XSS are usually demonstrated with an alert box, which
+says nothing about impact. This adds a lab-only catch/replay triage path over
+evidence the operator already collected:
+
+- **Catcher plan.** `services/xss_lab.py` validates that the callback is a
+  lab-only host (loopback, private range or `.localhost`/`.test`/`.local`/
+  `.internal`), refuses public callbacks and credentials embedded in the URL,
+  and derives a stable per-run marker. h4k ships no XSS payload.
+- **Capture triage.** Supplied captures are classified as reflected, stored or
+  DOM; rows whose marker does not match the plan are rejected instead of
+  inflating the result. Cookie *names* and token *kinds* become findings for
+  script-readable session cookies, other application cookies and token
+  material. Values are never accepted, stored or echoed.
+- **Replay.** An operator-run replay is classified as confirmed/rejected/
+  inconclusive from status, authenticated flag and role, with a receipt-only
+  five-step replay plan; nothing is sent by h4k.
+- **Ledger.** `POST /api/source/xss-lab` records findings on the labeled host
+  only when the engagement scope allows it; out-of-scope hosts are skipped and
+  reported. Sandbox mode returns a deterministic canned result.
+
+Tests: `tests/test_xss_lab.py` (unit + API, fully offline) covers the
+lab-host/URL guards, marker mismatch rejection, cookie/token masking, replay
+outcomes, ledger dedupe, sandbox canned data and scope enforcement.
+
+## Backlog #37 — CVSS re-score with an audit trail
+
+Severity in the engagement store is a snapshot, but a real finding often needs
+an operator's judgement. This adds an auditable re-score path rather than a
+silent edit:
+
+- **Exact v3.1 scoring.** `services/cvss.py` implements the FIRST base-score
+  formula (round-up included) and is exercised against published vectors
+  (Log4Shell 10.0, scope-changed 9.8, …).
+- **Honest v4.0 handling.** CVSS:4.0 base vectors are parsed and validated,
+  but their score must be operator-asserted: the v4 macro-vector tables are
+  not reproduced from memory, and a guessed score would be worse than none.
+- **Append-only overrides.** `POST /api/engagement/{id}/vulns/override` writes
+  a new `vuln_overrides` row (host, finding, old → new severity, vector, score,
+  rationale, actor, timestamp) and never touches the `vulns` row.
+  `GET .../vulns/overrides` returns the full history newest-first, and
+  `GET .../vulns/effective` applies the newest override while keeping the
+  original severity plus the existing suppression annotation.
+- Out-of-scope hosts, unknown findings, missing rationale/vector and invalid
+  vectors are refused with 400; an unknown engagement is 404.
+
+Tests: `tests/test_cvss.py` (scoring + store audit trail) and API coverage in
+`tests/test_engagement_api.py`, all offline with no network, model, clock or
+dataset.
+
+## Backlog #36 — CPE auto-correlate (banner → CPE → CVE)
+
+`GET /api/cpe/correlate` turns the service/product/version/vendor fields nmap
+already fingerprints into a canonical CPE 2.3 name and reuses the scan
+pipeline's banner-aware, version-checked matcher for the CVE list:
+
+- A curated identity table maps common products to their real CPE vendor and
+  product (`OpenSSH` → `openbsd:openssh`, `Apache httpd` → `apache:httpd`,
+  `MySQL` → `oracle:mysql`, …). Unknown products fall back to a slug of the
+  supplied name rather than guessing an unrelated vendor, and the reply says
+  so in `limitations`.
+- Version strings are normalised to a clean token (`v2.4.49 (Ubuntu)` →
+  `2.4.49`) or left as the CPE wildcard `*` when absent.
+- Because correlation goes through `CveDb.match_service`, results match a real
+  scan: a patched vsftpd 3.0.3 is not flagged with the 2.3.4 backdoor, Apache
+  2.4.50 does not match the 2.4.49 path-traversal CVE, and every hit carries
+  the matcher's `version_verified` flag. An unversioned banner stays a lead
+  (`version_verified=false`), never a confirmed finding.
+- The Recon pane gains a **CPE correlate** card (service/product/version) and
+  a command-palette entry. Nothing is requested; the endpoint is read-only and
+  offline.
+
+Tests: `tests/test_cpe.py` (unit + API, fully offline) and
+`tests/e2e/test_cpe_ui.py`.
+
+## Backlog #100 — one-click 5-minute talk seed (demo-seeder half)
+
+Backlog #100 asked for a nightly autopilot *and* a one-click talk seed. The
+cron/run-ledger half already ships in `services/nightly.py` +
+`routers/automation.py`; this change adds the missing demo seeder.
+
+- `POST /api/automation/demo-seed` (sandbox mode only, `H4K_SANDBOX=1`) reuses
+  `services.sandbox.seed_engagement` to create the canned estate — three hosts,
+  two verified credentials that pivot to the domain controller, and one crown
+  jewel — then returns a counts-only summary plus a deterministic eight-step,
+  five-minute run sheet.
+- Every run-sheet step names the workspace, ops phase and real UI control it
+  uses, so it is a walkthrough of the shipped console rather than a separate
+  script. `demo_seed.render_markdown()` renders the same sheet for copy/paste.
+- The route is refused outside sandbox mode: a live deployment can never
+  silently acquire invented hosts or findings. Credential values stay in the
+  engagement store; the run sheet and response carry counts only.
+- The Operations → Nightly pane gains a **Seed 5-min demo** button (with a
+  command-palette entry) that seeds, activates the scope and prints the sheet.
+
+Tests: `tests/test_demo_seed.py` (unit + API, fully offline — no request,
+socket, subprocess, clock, model or dataset).
+
+## Backlog #99 — fuzz workbench: dictionary + encoder + regex tester
+
+A pure string workbench for authoring fuzz runs, with no request, socket,
+process, file, clock, model or dataset:
+
+- **Dictionary builder** (`POST /api/fuzz-workbench/dictionary`) merges supplied
+  entries and newline text with seven curated preset sets (boundary, command,
+  format, path, SQL, XML, XSS). Output is sorted and deduped, capped at 500
+  entries / 512 bytes each / 64 KiB total, and reports `duplicates`, `blank`,
+  `rejected`, `truncated` and byte counts so a wordlist is reproducible and
+  bounded.
+- **Encoder** (`POST /api/fuzz-workbench/encode`) applies base64, base64url,
+  URL, hex, HTML, unicode and JSON encodings independently or as an ordered
+  chain. `POST /api/fuzz-workbench/jwt` builds a JWT from supplied header and
+  payload JSON, unsigned (`none`) or HMAC signed (HS256/384/512). The signing
+  key is used once for the HMAC and is never returned.
+- **Regex tester** (`POST /api/fuzz-workbench/regex`) compiles an
+  operator-supplied pattern with named flags (i/m/s/x/a) and returns matches,
+  capture groups, named groups and `{start,end}` highlight spans over sample
+  text and/or dictionary entries, with per-entry match counts. Input, match and
+  entry counts are capped; invalid patterns are a 400.
+- `GET /api/fuzz-workbench` lists presets, encodings, JWT algorithms, flags and
+  caps. Everything is offline and unledgered; sandbox mode is identical.
+
+Tests: `tests/test_fuzz_workbench.py` (unit + API, 100% service coverage, fully
+offline).
+
+## Backlog #97 — web logic pack: IDOR/race/price + takeover + hijack + JS harvester
+
+`POST /api/source/web-logic-audit` audits operator-supplied business-logic and
+asset-hygiene evidence offline. IDOR checks flag a cross-tenant object read, an
+anonymous read and an accepted predictable (sequential/numeric) identifier.
+Race checks flag concurrent duplicate successes (success counts or 2xx status
+lists), a concurrent write without an idempotency key and an observed
+check-then-act window. Price checks flag a negative/zero amount or quantity, a
+trusted client-supplied total that disagrees with the authoritative one, coupon
+stacking and a currency mismatch. Subdomain-takeover checks flag a dangling
+CNAME (unresolved or NXDOMAIN), a claimable target matched against a curated
+SaaS suffix table (GitHub Pages, Heroku, S3, Azure, Netlify, Vercel, Fastly,
+Shopify, …) and a parked/for-sale target. Broken-link hijack checks flag an
+active include (script/iframe/form/object/embed) on an expired/unregistered
+domain, a parked target, an external script without SRI and a dead link. The JS
+harvester flags a public source map, shipped secret *kinds* (canonical labels
+only — values are never accepted or echoed), leaked internal endpoint counts
+and debug flags. Every result ships the static IDOR/race/price test-template
+checklist. With `engagement_id`, findings are ledgered on the labeled host
+scope-enforced (out-of-scope hosts skipped and reported); sandbox returns a
+canned result. Nothing sends a request, resolves DNS, opens a socket, starts a
+process, reads a file, touches the clock, calls a model or bundles a dataset.
+Tests: `tests/test_web_logic_pack.py` (unit + API, 100% service coverage, fully
+offline).
+
+## Backlog #96 — web injection pack: SSTI + XXE + deser index + SSRF + allowlist
+
+`POST /api/source/web-inject-audit` audits operator-supplied web-injection
+evidence offline. SSTI checks accept a rendered arithmetic marker, an
+out-of-band callback, a timing delta (3x and >=2s over baseline) and a
+template-engine error signature (Jinja2, Django, Twig, Freemarker, Velocity,
+Smarty, Mako, Thymeleaf, ERB, Handlebars) without echoing the error. XXE checks
+cover an in-band file marker, an out-of-band callback, a parser error that
+mentions DTD/entity handling and an accepted `DOCTYPE`. A curated
+deserialization index maps a stated stack (Java, Python, PHP, .NET, Ruby, Node,
+YAML) to sink classes and remediation hints — hints only, no gadget or payload —
+while supplied rows flag native formats accepted by a sink and magic-prefix
+leads (`aced0005`, `8004`, `0408`). SSRF checks flag metadata markers, internal
+reachability, followed redirects and dangerous URL schemes; the allowlist tester
+canonicalises candidate hosts without DNS and flags userinfo, subdomain/prefix,
+percent-encoding, unicode-dot, backslash and decimal/octal/hex IPv4 confusions
+that a naive `contains` check would accept. With `engagement_id`, findings are
+ledgered on the labeled host scope-enforced (out-of-scope hosts skipped and
+reported); sandbox returns a canned result. Nothing sends a request, opens a
+socket, starts a process, reads a file, touches the clock, calls a model or
+bundles a dataset; body content is never captured or echoed. Tests:
+`tests/test_web_inject_pack.py` (unit + API, 100% service coverage, fully
+offline).
+
+## Backlog #98 — cache deception + host-header poisoning audit
+
+`POST /api/source/cache-host-audit` audits operator-supplied cache and
+host-header observations offline. Cache-deception checks flag a static-suffixed
+variant of an authenticated/sensitive path served from cache (`cache_status`
+`HIT`), dynamic HTML/JSON/text returned under a static extension, cacheable
+authenticated responses missing `no-store`/`private`/`no-cache` or a
+`Cookie`/`Authorization` `Vary` key, and sensitive responses marked `public` or
+`max-age`. Host-header checks flag an attacker-controlled `Host` that is
+reflected in the body/redirect, an unknown host accepted with a non-error
+status, a reflected host in a cacheable/HIT response (cache poisoning) and a
+client-supplied `X-Forwarded-Host` that is trusted or reflected. Every path,
+status, header, cache marker and body flag is supplied by the operator; body
+content is never captured or echoed. With `engagement_id`, findings are
+ledgered on the labeled host scope-enforced (out-of-scope hosts skipped and
+reported); sandbox returns a canned result. Nothing sends a request, opens a
+socket, starts a process, reads a file, touches the clock, calls a model or
+bundles a dataset. Tests: `tests/test_cache_host_pack.py` (unit + API, 100%
+service coverage, fully offline).
+
+## Backlog #95 — web headers + cookies + CORS audit
+
+`POST /api/source/web-headers-audit` audits operator-supplied HTTP response
+metadata offline. It performs Lighthouse-style security-header checks (CSP,
+HSTS on HTTPS, `X-Content-Type-Options`, frame protection via
+`X-Frame-Options` or a CSP `frame-ancestors` directive, `Referrer-Policy` and
+`Permissions-Policy`), flags weak values (`unsafe-inline`/`unsafe-eval`, a
+non-`nosniff` content-type option, an invalid frame option, an unsafe referrer
+policy, HSTS `max-age` below 180 days) and banner/version disclosure. It parses
+`Set-Cookie` lines or structured cookie rows and flags missing `Secure`
+(HTTPS), missing `HttpOnly`, missing `SameSite`, `SameSite=None` without
+`Secure` and `__Secure-`/`__Host-` prefix violations; cookie values are never
+echoed. CORS observations are checked for wildcard-plus-credentials, reflection
+of the operator-supplied `Origin` canary, a `null` origin allowance, wildcard
+methods and a missing `Vary: Origin`. With `engagement_id`, findings are
+ledgered on the labeled host scope-enforced (out-of-scope hosts skipped and
+reported); sandbox returns a canned result. Nothing sends a request, opens a
+socket, starts a process, reads a file, touches the clock, calls a model or
+bundles a dataset. Tests: `tests/test_web_headers_audit.py` (unit + API, 100%
+service coverage, fully offline).
+
+## Backlog #94 — endpoint telemetry pack: Sysmon + Velociraptor + osquery + Wazuh
+
+`POST /api/source/endpoint-telemetry` audits operator-supplied endpoint
+telemetry deployment metadata offline. It lints a lab-only Sysmon config
+(pasted XML or a structured event list) for missing high-value event IDs
+(process create, network connect, image load, remote thread, process access,
+file create, registry, DNS), broad exclusions (`*` or a whole
+`C:\Windows\*`/`C:\Program Files\*`/`C:\Users\*` tree) and disabled hashing;
+validates a requested Velociraptor artifact set against a curated list and
+returns a plan that is never executed; normalizes osquery agent rows and flags
+stale agents and out-of-date versions; normalizes Wazuh agent rows and flags
+disconnected, never-connected, pending and out-of-date agents; and
+cross-checks the two inventories for hosts present in one fleet but missing
+from the other. Staleness uses operator-supplied day counts, never the wall
+clock. With `engagement_id`, findings are ledgered on the labeled host
+scope-enforced (out-of-scope hosts skipped and reported); sandbox returns a
+canned result. Nothing deploys Sysmon, runs Velociraptor, queries osquery,
+contacts Wazuh, reads a file, opens a socket, starts a process, calls a model
+or bundles a dataset. Tests: `tests/test_endpoint_telemetry.py` (unit + API,
+100% service coverage, fully offline).
+
+## Backlog #93 — AD domain audit pack: ADCS + tickets + DCSync + LAPS + GPO
+
+`POST /api/source/ad-domain-audit` is the offline counterpart of the live
+read-only LDAP audit (`services/ad_audit.py`): the operator pastes metadata a
+lab collector already produced and gets deterministic findings without a
+domain-controller connection. It covers ADCS ESC1-ESC8 from supplied template
+and CA flags (enrollee-supplied subject, Any Purpose EKU, enrollment agent,
+writable template/CA objects, EDITF_ATTRIBUTESUBJECTALTNAME2, delegated CA
+management, HTTP+NTLM enrollment); ticket-forge signals (RC4 service tickets,
+SID history, out-of-policy lifetimes, aged krbtgt); DCSync-capable
+non-domain-controller principals holding both replication rights; LAPS
+disabled/stale rotation and over-broad readers; and a GPO lint for autologon
+credentials, `cpassword`, AlwaysInstallElevated, WDigest, LM compatibility,
+lockout/UAC and writable logon scripts. Password and cpassword values are
+never echoed or ledgered. With `engagement_id`, findings are ledgered on the
+labeled host scope-enforced (out-of-scope hosts skipped and reported); sandbox
+returns a canned result. Nothing binds to LDAP/SMB, runs certipy/BloodHound/
+nmap, reads a file, opens a socket, touches the clock, calls a model or
+bundles a dataset. Tests: `tests/test_ad_domain_pack.py` (unit + API, 100%
+service coverage, fully offline).
+
 ## Backlog #90 — IoT/OT pack: creds + Modbus/S7 + BACnet/MQTT + CoAP/SIP
 
 `POST /api/source/iot-ot` normalizes operator-supplied IoT/OT observations

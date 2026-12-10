@@ -36,6 +36,7 @@ Conventions:
 | `GET` | `/api/export/{id}?fmt=json\|md` | Export |
 | `GET` | `/api/neighbors` | ARP neighbours |
 | `POST` | `/api/vulnleads` | EOL/old-version leads |
+| `GET` | `/api/cpe/correlate?service=&product=&version=&vendor=` | CPE 2.3 identity + version-aware CVE matches (offline) |
 | `POST` | `/api/nuclei` | Nuclei templates (opt-in) |
 
 ### Modes and depth
@@ -84,6 +85,7 @@ Conventions:
 | `POST` | `/api/engagement/parse-scope` | `{text}` → validated CIDR list |
 | `POST` | `/api/engagement/{id}/ingest` | Raw report or `{job_id}` → asset graph |
 | `GET` | `/api/engagement/{id}/assets` | Hosts + services |
+| `GET` | `/api/engagement/{id}/timeline` | Read-only chronology (`fmt=md` for markdown, `limit=` newest N); phases, milestones, gaps, no password values |
 | `GET` | `/api/engagement/{id}/credentials` | Credentials + where each works |
 | `GET` | `/api/engagement/{id}/graph` | Nodes + edges (pivot edges only where verified) |
 | `POST` | `/api/session/scope` | `{engagement_id}` → activate; `null` → clear |
@@ -157,6 +159,7 @@ Conventions:
 | `POST` | `/api/rules/save` · `/api/rules` · `/api/rules/run` | Custom rule library |
 | `POST` | `/api/source/ossfuzz` | OSS-Fuzz-style build+asan+fuzz |
 | `POST` | `/api/source/report/merge` · `GET /api/source/report/md` | Consolidated report |
+| `POST` | `/api/source/xss-lab` | Offline XSS catch/replay triage: lab-only catcher plan, reflected/stored/DOM captures (cookie names/token kinds only), replay outcome; optional scope-enforced ledger |
 
 ---
 

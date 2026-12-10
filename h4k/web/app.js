@@ -845,6 +845,30 @@ async function loadHygiene() {
   } catch (e) { log(`hygiene failed: ${e.message}`, 'error'); }
 }
 
+async function loadTimeline() {
+  const engId = await currentEngagementId();
+  if (!engId) { log('set an active scope first', 'warn'); return; }
+  try {
+    const res = await api(`/api/engagement/${engId}/timeline?limit=200`);
+    const events = res.events || [];
+    const phases = (res.phases || []).map((p) => `${p.phase} ${p.count}`).join(' · ');
+    const rows = events.map((e) => `<div data-testid="timeline-event"><b class="mono">${esc(e.at)}</b> <span class="kind">${esc(e.kind)}</span> ${esc(e.summary)}${e.host ? ` <span class="muted">${esc(e.host)}</span>` : ''}</div>`).join('');
+    $('timeline-body').innerHTML = `<div data-testid="timeline-summary">${res.event_count} event(s) · ${esc(phases)}${res.truncated ? ` · newest ${res.returned}` : ''}</div>${rows || 'no events yet — scan or ingest first'}`;
+    $('timeline-status').textContent = `${res.event_count} event(s)`;
+    log(`timeline: ${res.event_count} event(s)`, 'success');
+  } catch (e) { $('timeline-body').textContent = `timeline failed: ${e.message}`; }
+}
+
+async function downloadTimelineMd() {
+  const engId = await currentEngagementId();
+  if (!engId) { log('set an active scope first', 'warn'); return; }
+  try {
+    const res = await api(`/api/engagement/${engId}/timeline?fmt=md`);
+    downloadText('h4k-timeline.md', res.content || '', 'text/markdown');
+    log('timeline export downloaded', 'success');
+  } catch (e) { log(`timeline export failed: ${e.message}`, 'error'); }
+}
+
 async function executePropagation() {
   const engId = await currentEngagementId();
   if (!engId) return;
@@ -998,6 +1022,19 @@ async function runNseSuggest() {
     $('btn-nse-run').hidden = !(res.scripts || []).length;
     log(`nse: ${res.count || 0} suggestion(s) for ${res.service}`, 'info');
   } catch (e) { $('nse-body').textContent = `nse suggest failed: ${e.message}`; }
+}
+
+async function runCpeCorrelate() {
+  const service = $('cpe-service').value.trim();
+  const product = $('cpe-product').value.trim();
+  if (!service && !product) { log('cpe needs a service or product', 'warn'); return; }
+  try {
+    const q = `service=${encodeURIComponent(service)}&product=${encodeURIComponent(product)}&version=${encodeURIComponent($('cpe-version').value.trim())}`;
+    const res = await api(`/api/cpe/correlate?${q}`);
+    const names = (res.matches || []).map((m) => `${m.id}${m.version_verified ? '' : ' (lead)'}`).slice(0, 8).join(', ');
+    $('cpe-body').innerHTML = `<div data-testid="cpe-result"><span class="mono">${esc(res.cpe || '')}</span><br />${esc(`${res.match_count || 0} match(es)${names ? `: ${names}` : ''}`)}</div>`;
+    log(`cpe: ${res.cpe}`, 'info');
+  } catch (e) { $('cpe-body').textContent = `cpe failed: ${e.message}`; }
 }
 
 async function runNse() {
@@ -2463,6 +2500,29 @@ async function opsNightlyCreate() {
   } catch (e) { opsText('nt-status', e.message); }
 }
 
+async function opsDemoSeed() {
+  try {
+    const res = await api('/api/automation/demo-seed', { method: 'POST', body: {} });
+    const eng = res.engagement || {};
+    if (eng.id) {
+      await api('/api/session/scope', { method: 'POST', body: { engagement_id: eng.id } });
+      state.engagementId = eng.id;
+      await loadScopeSelect();
+    }
+    const plan = res.plan || {};
+    const summary = res.summary || {};
+    const lines = [
+      `scoped: ${eng.name || 'talk demo'}${eng.id ? ` (${eng.id})` : ''}`,
+      `${summary.assets || 0} hosts · ${summary.verified_credentials || 0} verified creds · ${summary.objectives || 0} objective(s)`,
+      '',
+      ...(plan.steps || []).map((s) => `${s.clock}  ${s.title} — ${s.action}`),
+    ];
+    opsText('nt-output', lines.join('\n'));
+    opsText('nt-status', `${plan.step_count || 0} steps · ${plan.duration_clock || '5:00'}`);
+    log('talk demo seeded', 'success');
+  } catch (e) { opsText('nt-status', e.message); }
+}
+
 /* -- report -- */
 async function opsLoadReport() {
   const eid = await currentEngagementId();
@@ -2782,6 +2842,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-tel-simulate')?.addEventListener('click', () => opsTelemetry('simulate'));
   $('btn-tel-reset')?.addEventListener('click', () => opsTelemetry('reset'));
   $('btn-nt-create')?.addEventListener('click', opsNightlyCreate);
+  $('btn-nt-demo')?.addEventListener('click', opsDemoSeed);
   $('btn-nt-refresh')?.addEventListener('click', opsLoadNightly);
   document.addEventListener('click', (e) => {
     const run = e.target.closest && e.target.closest('[data-nt-run]');
@@ -2825,6 +2886,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-krb-roast').addEventListener('click', () => krbRoast('kerberoast'));
   $('btn-nse-suggest').addEventListener('click', runNseSuggest);
   $('btn-nse-run').addEventListener('click', runNse);
+  $('btn-cpe').addEventListener('click', runCpeCorrelate);
   $('btn-smb-enum').addEventListener('click', runSmbEnum);
   $('btn-gobuster').addEventListener('click', runGobuster);
   $('btn-nuclei').addEventListener('click', runNuclei);
@@ -2901,6 +2963,8 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-add-crown').addEventListener('click', addCrownJewel);
   $('btn-attack-paths').addEventListener('click', loadAttackPaths);
   $('btn-flag-paths').addEventListener('click', loadFlagPaths);
+  $('btn-timeline').addEventListener('click', loadTimeline);
+  $('btn-timeline-md').addEventListener('click', downloadTimelineMd);
   $('btn-graph-canvas').addEventListener('click', loadGraphCanvas);
   $('btn-canvas-zoom-in').addEventListener('click', () => canvasZoom(0.8));
   $('btn-canvas-zoom-out').addEventListener('click', () => canvasZoom(1.25));

@@ -346,6 +346,49 @@ def list_shares(engagement_id: str) -> dict[str, Any]:
     return {"shares": store.shares(engagement_id)}
 
 
+@router.get("/{engagement_id}/timeline")
+def engagement_timeline(
+    engagement_id: str, limit: int = 500, fmt: str = "json"
+) -> dict[str, Any]:
+    """Chronology of what the engagement store already knows (#31).
+
+    Read-only: hosts/services, credential and access records, attempts,
+    findings, shares, coverage and crown jewels are sorted by their stored
+    timestamps, bucketed into phases and rendered as JSON or markdown.
+    Credential passwords are never included. `fmt=md` returns the handoff
+    document; an unknown engagement is 404.
+    """
+    from services.engagement_timeline import (
+        build_timeline,
+        events_from_store,
+        render_markdown,
+    )
+
+    store = get_store()
+    engagement = store.get_engagement(engagement_id)
+    if not engagement:
+        raise HTTPException(status_code=404, detail="engagement not found")
+    try:
+        timeline = build_timeline(
+            events_from_store(store, engagement_id),
+            engagement_id=engagement_id,
+            name=str(engagement.get("name") or ""),
+            limit=limit,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if fmt.lower() in ("md", "markdown"):
+        return {
+            "fmt": "md",
+            "engagement_id": engagement_id,
+            "content": render_markdown(timeline),
+            "event_count": timeline["event_count"],
+            "returned": timeline["returned"],
+            "truncated": timeline["truncated"],
+        }
+    return timeline
+
+
 @router.get("/{engagement_id}/hygiene")
 def credential_hygiene(engagement_id: str) -> dict[str, Any]:
     """Reuse/weak/default summary of verified credentials (read-only)."""
@@ -403,11 +446,59 @@ def list_suppressions(engagement_id: str) -> dict[str, Any]:
     return {"suppressions": store.list_suppressions(engagement_id)}
 
 
+@router.post("/{engagement_id}/vulns/override")
+def override_vuln(engagement_id: str, body: dict[str, Any]) -> dict[str, Any]:
+    """Re-score a finding with a CVSS vector + rationale (audit-trailed).
+
+    v3.1 is scored exactly; v4.0 needs an asserted score. Never edits the vuln.
+    """
+    from services.cvss import score_vector, severity_for
+
+    store = get_store()
+    if not store.get_engagement(engagement_id):
+        raise HTTPException(status_code=404, detail="engagement not found")
+    payload = body or {}
+    host = str(payload.get("host") or "").strip()
+    name = str(payload.get("name") or "").strip()
+    vector = str(payload.get("vector") or "").strip()
+    rationale = str(payload.get("rationale") or "").strip()
+    if not host or not name or not vector or not rationale:
+        raise HTTPException(
+            status_code=400, detail="host, name, vector and rationale required"
+        )
+    try:
+        scored = score_vector(vector, payload.get("asserted_score"))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    try:
+        return store.record_override(
+            engagement_id,
+            host,
+            name,
+            new_severity=severity_for(float(scored["score"])),
+            vector=vector,
+            score=float(scored["score"]),
+            rationale=rationale,
+            actor=str(payload.get("actor") or "operator"),
+        )
+    except (ValueError, ScopeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/{engagement_id}/vulns/overrides")
+def list_overrides(engagement_id: str) -> dict[str, Any]:
+    """Every CVSS re-score for the engagement, newest first (audit trail)."""
+    store = get_store()
+    if not store.get_engagement(engagement_id):
+        raise HTTPException(status_code=404, detail="engagement not found")
+    return {"overrides": store.list_overrides(engagement_id)}
+
+
 @router.get("/{engagement_id}/vulns/effective")
 def effective_vulns(
     engagement_id: str, hide_suppressed: bool = False
 ) -> dict[str, Any]:
-    """Findings annotated with live suppressions (never deleted)."""
+    """Findings with live suppressions + newest CVSS re-score applied."""
     store = get_store()
     if not store.get_engagement(engagement_id):
         raise HTTPException(status_code=404, detail="engagement not found")

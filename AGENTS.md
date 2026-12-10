@@ -116,7 +116,7 @@ Host recon/scan:
 - `POST /api/net/ipv6/discover` (NDP table + explicit-CIDR nmap -6, scope-enforced asset ledger)
 - `POST /attack`, `GET /attack/{id}`
 - `POST /deepattack` (hydra/nikto/sqlmap/smb/dns toolkit)
-- `POST /vulnleads`
+- `POST /vulnleads`, `GET /api/cpe/correlate` (banner fields → CPE 2.3 → version-aware CVE matches)
 - `GET /api/kev/check` + `POST /api/kev/enrich` (bundled snapshot) + `POST /api/kev/refresh` (opt-in live)
 - `POST /spider` (opt-in same-origin DAST crawl: depth-bounded link/form map, auth header/cookie, scope-enforced asset ledger)
 - `POST /fuzz`, `GET /fuzz/{id}`, `POST /fuzz/minimize`
@@ -148,7 +148,9 @@ Engagement (persistent memory + cred propagation, engagement router):
 - `GET /api/engagement/{id}/assets|credentials|graph`, `GET .../graph/canvas` (deterministic x/y layout for the interactive SVG canvas + PNG export)
 - `GET /api/engagement/{id}/propagate/plan` (dry run, spray policy: `max_per_user` + `jitter_max`), `POST /api/engagement/{id}/propagate` (opt-in, lockout ledgered as `locked`)
 - `GET /api/engagement/{id}/hygiene` (read-only reuse/weak/default summary + score)
+- `GET /api/engagement/{id}/timeline` (read-only chronology from stored timestamps: hosts/services → credentials/access → attempts → findings → objectives; phases, milestones, gaps; `fmt=md`, credentials never include passwords)
 - `POST /api/engagement/{id}/vulns/suppress` (reason + expiry, audit-trailed) + `DELETE .../vulns/suppress` + `GET .../vulns/suppressions|effective`
+- `POST /api/engagement/{id}/vulns/override` (CVSS v3.1/v4.0 re-score, append-only audit trail) + `GET .../vulns/overrides` (history; `effective` applies the newest)
 - `GET /api/engagement/{id}/vault` (masked loot: creds/flags/shares, `reveal=true` unmasks) + `GET .../vault/export` (md/json handoff)
 - `GET /api/engagement/{id}/propagate/plan` (dry run), `POST /api/engagement/{id}/propagate` (opt-in)
 - `POST /api/engagement/{id}/rescan` (recon-only scheduled-style pass now), `GET .../watch/digest` (markdown alert digest, `fmt=json` for data), watch `interval` cadence in config
@@ -178,6 +180,7 @@ Source analysis (source router):
 - `POST /source/suppress/match` (NOSAST with expiry + owner: suppressed/active/expired)
 - `POST /source/verify/fix` (verify-fix retest: persists/fixed/new/flaky + dedup)
 - `POST /source/ad-cred-ops` (offline AD enum plan + spray charter + hash timeline + lab-only PtH; receipt-only stubs)
+- `POST /source/xss-lab` (offline XSS catch/replay triage: lab-only catcher plan + capture classification + replay outcome, scope-enforced ledger)
 - `POST /source/ossfuzz`
 
 Updater:
@@ -197,6 +200,7 @@ Health/diagnostic:
 | `modes.py` | stealth / tor / overt config |
 | `report.py` | scoring + recommendations + report models |
 | `cve_lookup.py` | offline curated CVE matcher (+ refresh) |
+| `cpe.py` | banner fields → CPE 2.3 identity + version-aware CVE correlation |
 | `creds.py` | default-credential archive matching |
 | `attack.py` | opt-in Metasploit exploit execution (per-module option validation) |
 | `toolkit.py` | opt-in non-Metasploit toolkit (hydra/nikto/sqlmap/...) |
@@ -251,9 +255,20 @@ Health/diagnostic:
 | `binary_triage.py` | offline YARA/AV/Ghidra/capa/firmware metadata normalization into per-sample verdicts + capability tags + SBOM/secret rollup (values ignored); receipt-only `TriageRunner` stub; scope-enforced ledger, sandbox canned |
 | `iot_ot_pack.py` | offline IoT/OT metadata: curated default-cred match, read-only Modbus/S7 plans (writes refused), passive BACnet/MQTT, CoAP/SIP plans behind a receipt-only `ProbeRunner` stub; scope-enforced ledger, sandbox canned |
 | `ad_cred_ops.py` | offline AD credential ops: deterministic username enum plan, lockout-aware spray charter, hash capture/crack timeline + propagation suggest, lab-only opt-in PtH behind receipt-only runner stubs; scope-enforced ledger, sandbox canned |
+| `ad_domain_pack.py` | offline AD domain audit: ADCS ESC1-ESC8 + ticket-forge signals + DCSync replication rights + LAPS rotation/exposure + GPO lint over operator-supplied metadata (no LDAP/SMB/nmap), scope-enforced ledger, sandbox canned |
+| `endpoint_telemetry.py` | offline endpoint-telemetry audit: Sysmon config lint (missing events, broad exclusions, hashing) + Velociraptor artifact plan (never run) + osquery/Wazuh agent status + coverage gaps, scope-enforced ledger, sandbox canned |
+| `web_headers_audit.py` | offline web response-config audit: missing/weak security headers, cookie Secure/HttpOnly/SameSite + prefix checks, CORS wildcard/reflection/null-origin checks (values never echoed), scope-enforced ledger, sandbox canned |
+| `cache_host_pack.py` | offline cache-deception (static-suffixed private paths, cacheable authenticated responses) + host-header poisoning (reflection, unknown-host acceptance, cache poison, X-Forwarded-Host trust) audit over operator-supplied observations, scope-enforced ledger, sandbox canned |
+| `web_inject_pack.py` | offline web-injection audit: SSTI markers/timing/engine errors, XXE file/OOB/DOCTYPE, deserialization sink index + magic leads (no payloads), SSRF metadata/internal/redirect/scheme, allowlist confusion tester (userinfo, encoding, numeric IP) |
+| `web_logic_pack.py` | offline web-logic + asset-hygiene audit: IDOR cross-tenant/anon/predictable-id, race duplicates/idempotency/TOCTOU, price negative/client-supplied/coupon/currency, dangling/claimable/parked CNAMEs, expired/parked/SRI-less includes, public sourcemaps + secret kinds (labels only) + endpoint leaks + debug flags |
+| `xss_lab.py` | offline XSS catch/replay lab: lab-only catcher plan (public callbacks refused, marker, no payload), reflected/stored/DOM capture triage (cookie names + token kinds only, values never echoed), receipt-only replay plan with confirmed/rejected/inconclusive outcome, scope-enforced ledger, sandbox canned |
+| `fuzz_workbench.py` | offline fuzz workbench: bounded/deduped dictionary presets + base64/url/hex/html/unicode/json encoders + unsigned or HMAC JWT builder + regex tester with highlight spans (key never echoed) |
 | `smb_shares.py` | read-only SMB share inventory (smbclient/smbmap parse, scope-enforced share ledger + graph payload) |
+| `cvss.py` | CVSS v3.1 exact base scoring + v4.0 validated/operator-asserted score, severity bands (powers re-score overrides) |
 | `hygiene.py` | read-only credential hygiene: reuse/weak/default summary + score over verified creds |
+| `engagement_timeline.py` | read-only engagement chronology from stored timestamps (phases, milestones, gaps, markdown export; passwords never copied) |
 | `rescan.py` | per-engagement scheduled recon passes (due-check + digest MD) |
+| `demo_seed.py` | one-click 5-minute talk seed: sandbox-only canned engagement + deterministic UI-backed run sheet (counts only, no credential values) |
 | `graph_canvas.py` | deterministic canvas layout for the asset graph (hosts circle, services ring, creds top row; powers the interactive SVG + PNG export) |
 | `dast_spider.py` | opt-in lightweight DAST crawl: depth-bounded same-origin BFS, auth header/cookie, form map, scope-enforced asset ledger, sandbox stand-in |
 | `propagate.py` | credential propagation: replay verified creds across in-scope services |

@@ -16,6 +16,7 @@ One line per service: what it does, what it touches, and how to test it.
 | `discovery.py` | ARP / IPv6 / SNMP neighbours | shells out (`arp-scan`, `ping6`, `snmpwalk`) | `NeighborFinder.discover`; sandbox mode returns a fixed estate |
 | fingerprint (`routers/scan.py` + `toolkit.py` nmap) | service/version/OS detection (`-sS -sV -O`) | shells out (`nmap`) | stub `ToolkitRunner.run_tool`; results merged into `neighbors.db` |
 | `cve_lookup.py` | banner-aware CVE matching | refreshes `cves.json` (network) | set `H4K_REFRESH_CVE=0`; `CveDb.refresh()` is monkeypatched in tests |
+| `cpe.py` | banner fields → CPE 2.3 identity + version-aware CVE correlation | none (reuses the bundled CVE snapshot) | pure; inject `CveDb` via `correlate(..., db=...)` |
 | `creds.py` | default-credential matching | none | pure |
 | `vulnleads.py` | EOL / old-version heuristics | none | pure |
 | `security.py` | traceroute + exposure posture | shells out (`traceroute`) | stub the subprocess |
@@ -92,6 +93,16 @@ One line per service: what it does, what it touches, and how to test it.
 | `binary_triage.py` | offline YARA/AV/Ghidra/capa/firmware metadata normalization + receipt-only runner stub |
 | `iot_ot_pack.py` | offline IoT/OT default-cred match + Modbus/S7 read plans + passive BACnet/MQTT + CoAP/SIP plan stub |
 | `ad_cred_ops.py` | offline AD credential plan: enum permutations, lockout-aware spray charter, hash timeline + propagation suggest, lab-only PtH; receipt-only runner stubs |
+| `ad_domain_pack.py` | offline AD domain audit: ADCS ESC1-8 + ticket-forge signals + DCSync rights + LAPS + GPO lint |
+| `endpoint_telemetry.py` | offline endpoint-telemetry audit: Sysmon config lint + Velociraptor artifact plan + osquery/Wazuh agent status + coverage gaps |
+| `web_headers_audit.py` | offline web response-config audit: security headers + cookie flags + CORS origin reflection |
+| `cache_host_pack.py` | offline cache-deception (static-suffixed private paths) + host-header poisoning (reflection, unknown host, cache poison, X-Forwarded-Host) audit |
+| `web_inject_pack.py` | offline web-injection audit: SSTI + XXE + deserialization index + SSRF + allowlist confusion tester |
+| `web_logic_pack.py` | offline web-logic audit: IDOR/race/price templates + takeover CNAMEs + broken-link includes + JS secret-kind/sourcemap harvester |
+| `xss_lab.py` | offline XSS catch/replay lab: lab-only catcher plan + reflected/stored/DOM capture triage (cookie names/token kinds only) + receipt-only replay plan with confirmed/rejected/inconclusive outcome |
+| `fuzz_workbench.py` | offline fuzz workbench: dictionary merge/presets + b64/url/hex/html/unicode/json encoders + HMAC JWT builder + regex tester with highlight spans |
+| `demo_seed.py` | sandbox-only 5-minute talk seed: canned engagement + deterministic UI-backed run sheet (counts only, no credential values) |
+| `engagement_timeline.py` | read-only engagement chronology: stored timestamps → sorted events, phases, milestones and gaps; markdown export; passwords never copied |
 
 ## Infrastructure
 

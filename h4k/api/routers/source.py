@@ -14,6 +14,8 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 from schemas import (
     AdCredOpsRequest,
     AdCredOpsResult,
+    AdDomainAuditPackRequest,
+    AdDomainAuditPackResult,
     AiLoopResult,
     AiRequest,
     AiResult,
@@ -21,11 +23,15 @@ from schemas import (
     AuditOpsResult,
     BinaryTriageRequest,
     BinaryTriageResult,
+    CacheHostAuditRequest,
+    CacheHostAuditResult,
     CiGateRequest,
     CiGateResult,
     CustomRuleRequest,
     DisclosurePackRequest,
     DisclosurePackResult,
+    EndpointTelemetryPackRequest,
+    EndpointTelemetryPackResult,
     EvidenceLockerRequest,
     EvidenceLockerResult,
     ExecDashboardRequest,
@@ -84,6 +90,14 @@ from schemas import (
     VulnIntelResult,
     VulnVexRequest,
     VulnVexResult,
+    WebHeadersAuditRequest,
+    WebHeadersAuditResult,
+    WebInjectAuditRequest,
+    WebInjectAuditResult,
+    WebLogicAuditRequest,
+    WebLogicAuditResult,
+    XssLabRequest,
+    XssLabResult,
 )
 from services import (
     ai as ai_service,
@@ -2147,6 +2161,431 @@ def iot_ot_pack(req: IotOtPackRequest) -> IotOtPackResult:
                 if entry["host"] not in skipped:
                     skipped.append(entry["host"])
     return IotOtPackResult(
+        **{
+            **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
+@router.post("/ad-domain-audit", response_model=AdDomainAuditPackResult)
+def ad_domain_audit(req: AdDomainAuditPackRequest) -> AdDomainAuditPackResult:
+    """Audit supplied AD domain metadata offline (#93).
+
+    ADCS template/CA flags, ticket-forge signals, replication rights, LAPS
+    records and GPO settings are all operator-supplied; nothing is contacted.
+    Passwords and cpassword values are never echoed. With `engagement_id`,
+    findings are ledgered on `host` scope-enforced; out-of-scope hosts are
+    skipped and reported. Sandbox returns canned data.
+    """
+    from services import sandbox as sandbox_mode
+    from services.ad_domain_pack import (
+        analyze,
+        sandbox_result,
+        to_ledger as to_vuln_ledger,
+    )
+
+    if (
+        not any((req.adcs, req.tickets, req.replication, req.laps, req.gpo))
+        and req.krbtgt_age_days is None
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="at least one AD domain audit section is required",
+        )
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        try:
+            result = analyze(
+                adcs=req.adcs,
+                tickets=req.tickets,
+                krbtgt_age_days=req.krbtgt_age_days,
+                replication=req.replication,
+                laps=req.laps,
+                gpo=req.gpo,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_vuln_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return AdDomainAuditPackResult(
+        **{
+            **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
+@router.post("/endpoint-telemetry", response_model=EndpointTelemetryPackResult)
+def endpoint_telemetry(
+    req: EndpointTelemetryPackRequest,
+) -> EndpointTelemetryPackResult:
+    """Audit supplied endpoint-telemetry deployment metadata offline (#94).
+
+    Sysmon config/events, Velociraptor artifacts, osquery inventory and Wazuh
+    agent rows are all operator-supplied; nothing is deployed or contacted.
+    With `engagement_id`, findings are ledgered on `host` scope-enforced;
+    out-of-scope hosts are skipped and reported. Sandbox returns canned data.
+    """
+    from services import sandbox as sandbox_mode
+    from services.endpoint_telemetry import (
+        analyze,
+        sandbox_result,
+        to_ledger as to_vuln_ledger,
+    )
+
+    if not any((req.sysmon, req.velociraptor, req.osquery, req.wazuh)):
+        raise HTTPException(
+            status_code=400,
+            detail="at least one endpoint telemetry section is required",
+        )
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        try:
+            result = analyze(
+                sysmon=req.sysmon,
+                velociraptor=req.velociraptor,
+                osquery=req.osquery,
+                wazuh=req.wazuh,
+                stale_after_days=req.stale_after_days,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_vuln_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return EndpointTelemetryPackResult(
+        **{
+            **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
+@router.post("/web-headers-audit", response_model=WebHeadersAuditResult)
+def web_headers_audit(req: WebHeadersAuditRequest) -> WebHeadersAuditResult:
+    """Audit supplied web headers, cookies and CORS offline (#95).
+
+    Headers, `Set-Cookie` lines and CORS observations are operator-supplied;
+    nothing is requested. With `engagement_id`, findings are ledgered on
+    `host` scope-enforced; out-of-scope hosts are skipped and reported.
+    Sandbox returns canned data.
+    """
+    from services import sandbox as sandbox_mode
+    from services.web_headers_audit import (
+        analyze,
+        sandbox_result,
+        to_ledger as to_vuln_ledger,
+    )
+
+    if not any((req.headers, req.cookies, req.cors)):
+        raise HTTPException(
+            status_code=400,
+            detail="at least one headers, cookies or cors section is required",
+        )
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        try:
+            result = analyze(
+                headers=req.headers,
+                cookies=req.cookies,
+                cors=req.cors,
+                url=req.url,
+                https=req.https,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_vuln_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return WebHeadersAuditResult(
+        **{
+            **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
+@router.post("/cache-host-audit", response_model=CacheHostAuditResult)
+def cache_host_audit(req: CacheHostAuditRequest) -> CacheHostAuditResult:
+    """Audit cache-deception and host-header observations offline (#98).
+
+    Paths, statuses, headers, cache markers and body flags are operator-
+    supplied; nothing is requested. With `engagement_id`, findings are
+    ledgered on `host` scope-enforced; out-of-scope hosts are skipped and
+    reported. Sandbox returns canned data.
+    """
+    from services import sandbox as sandbox_mode
+    from services.cache_host_pack import (
+        analyze,
+        sandbox_result,
+        to_ledger as to_vuln_ledger,
+    )
+
+    if not any((req.deception, req.host_header)):
+        raise HTTPException(
+            status_code=400,
+            detail="at least one deception or host_header section is required",
+        )
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        try:
+            result = analyze(
+                deception=req.deception,
+                host_header=req.host_header,
+                url=req.url,
+                allowed_hosts=req.allowed_hosts,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_vuln_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return CacheHostAuditResult(
+        **{
+            **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
+@router.post("/web-inject-audit", response_model=WebInjectAuditResult)
+def web_inject_audit(req: WebInjectAuditRequest) -> WebInjectAuditResult:
+    """Audit supplied web-injection observations offline (#96).
+
+    SSTI/XXE/deserialization/SSRF evidence and allowlist candidates are
+    operator-supplied; nothing is requested. With `engagement_id`, findings are
+    ledgered on `host` scope-enforced; out-of-scope hosts are skipped and
+    reported. Sandbox returns canned data.
+    """
+    from services import sandbox as sandbox_mode
+    from services.web_inject_pack import (
+        analyze,
+        sandbox_result,
+        to_ledger as to_vuln_ledger,
+    )
+
+    if not any((req.ssti, req.xxe, req.deserialization, req.ssrf, req.allowlist)):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "at least one ssti, xxe, deserialization, ssrf or allowlist "
+                "section is required"
+            ),
+        )
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        try:
+            result = analyze(
+                ssti=req.ssti,
+                xxe=req.xxe,
+                deserialization=req.deserialization,
+                ssrf=req.ssrf,
+                allowlist=req.allowlist,
+                stack=req.stack,
+                url=req.url,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_vuln_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return WebInjectAuditResult(
+        **{
+            **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
+@router.post("/web-logic-audit", response_model=WebLogicAuditResult)
+def web_logic_audit(req: WebLogicAuditRequest) -> WebLogicAuditResult:
+    """Audit supplied web-logic and asset-hygiene observations offline (#97).
+
+    IDOR/race/price evidence, CNAME rows, broken-link includes and JS bundle
+    facts are operator-supplied; nothing is requested or resolved. With
+    `engagement_id`, findings are ledgered on `host` scope-enforced;
+    out-of-scope hosts are skipped and reported. Sandbox returns canned data.
+    """
+    from services import sandbox as sandbox_mode
+    from services.web_logic_pack import (
+        analyze,
+        sandbox_result,
+        to_ledger as to_vuln_ledger,
+    )
+
+    if not any((req.idor, req.race, req.price, req.takeover, req.hijack, req.js)):
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "at least one idor, race, price, takeover, hijack or js section "
+                "is required"
+            ),
+        )
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        try:
+            result = analyze(
+                idor=req.idor,
+                race=req.race,
+                price=req.price,
+                takeover=req.takeover,
+                hijack=req.hijack,
+                js=req.js,
+                url=req.url,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_vuln_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return WebLogicAuditResult(
+        **{
+            **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
+@router.post("/xss-lab", response_model=XssLabResult)
+def xss_lab(req: XssLabRequest) -> XssLabResult:
+    """Triage supplied XSS captures and replay evidence offline (#39).
+
+    Callback URLs, capture rows and replay outcomes are operator-supplied from
+    an authorized lab; nothing is requested and no payload is shipped. The
+    catcher callback must be a lab-only host. With `engagement_id`, findings
+    are ledgered on `host` scope-enforced; out-of-scope hosts are skipped and
+    reported. Sandbox returns canned data.
+    """
+    from services import sandbox as sandbox_mode
+    from services.xss_lab import analyze, sandbox_result, to_ledger as to_vuln_ledger
+
+    if not any((req.catcher, req.captures, req.replay)):
+        raise HTTPException(
+            status_code=400,
+            detail="at least one catcher, captures or replay section is required",
+        )
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        try:
+            result = analyze(
+                catcher=req.catcher,
+                captures=req.captures,
+                replay=req.replay,
+                target=req.target,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_vuln_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return XssLabResult(
         **{
             **result,
             "ingested": ingested,

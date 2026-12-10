@@ -2167,3 +2167,455 @@ class IotOtPackResult(BaseModel):
     sandbox: bool = False
     ingested: int = 0
     skipped_out_of_scope: list[str] = []
+
+
+# ---- BloodHound CE collector packaging + path overlay (#92) ----
+class BloodHoundCollectorRequest(BaseModel):
+    """Package a collector run offline.
+
+    `domain` is required. `username` is echoed in the argv; no password is
+    accepted (the plan uses a fixed placeholder). `files` is an optional
+    operator-supplied `{name, bytes, sha256?}` manifest of collector output.
+    Nothing is executed and no file is read.
+    """
+
+    domain: str = ""
+    username: str = ""
+    dc_ip: str = ""
+    methods: list[str] = Field(default_factory=list)
+    collector: str = "bloodhound-python"
+    output_dir: str = ""
+    zip_output: bool = True
+    nameserver: str = ""
+    files: list[Any] = Field(default_factory=list)
+
+
+class BloodHoundCollectorResult(BaseModel):
+    collector: dict[str, Any] = Field(default_factory=dict)
+    manifest: dict[str, Any] = Field(default_factory=dict)
+    issues: list[dict[str, Any]] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    limitations: str = ""
+    sandbox: bool = False
+
+
+class BloodHoundOverlayRequest(BaseModel):
+    """Shortest-path overlay over an operator-supplied BloodHound graph.
+
+    `nodes` hold `id`/`name`, optional `kind`/`type`, `label` and
+    `highvalue`. `edges` hold `source`, `target`, optional `type` and
+    `traversable`. When `sources`/`targets` are omitted the service infers
+    entry-like sources and high-value targets. When `engagement_id` is set,
+    high-value path findings are ledgered on `host` only if it is in scope.
+    """
+
+    nodes: list[Any] = Field(default_factory=list)
+    edges: list[Any] = Field(default_factory=list)
+    sources: list[str] = Field(default_factory=list)
+    targets: list[str] = Field(default_factory=list)
+    max_hops: int = 6
+    max_paths: int = 50
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class BloodHoundOverlayResult(BaseModel):
+    graph: dict[str, Any] = Field(default_factory=dict)
+    paths: list[dict[str, Any]] = Field(default_factory=list)
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    issues: list[dict[str, Any]] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = []
+
+
+# ---- AD domain audit pack: ADCS + tickets + DCSync + LAPS + GPO (#93) ----
+class AdDomainAuditPackRequest(BaseModel):
+    """Offline AD domain-audit metadata; every record is operator-supplied.
+
+    `adcs` holds `templates` (`name`, `eku`, `client_auth`,
+    `enrollee_supplies_subject`, `any_purpose`, `enrollment_agent`,
+    `requires_approval`, `low_priv_enroll`, `writable_by_low_priv`) and `cas`
+    (`name`, `object_acl_writable`, `subject_alt_name_flag`,
+    `low_priv_manage`, `http_enrollment`, `ntlm_enabled`). `tickets` holds
+    `user`, `service`, `encryption`, `lifetime_hours`,
+    `policy_lifetime_hours`, `sid_history`; `krbtgt_age_days` is supplied by
+    the operator (never the wall clock). `replication` holds `principal`,
+    `rights` and `is_domain_controller`. `laps` holds `computer`, `enabled`,
+    `password_age_days`, `rotation_days`, `readable_by`,
+    `readable_by_low_priv`. `gpo` holds `name` and `settings` (object or list
+    of `{key, value}`). Password/cpassword values are never echoed. When
+    `engagement_id` is set, findings are ledgered on `host` only if it is in
+    scope.
+    """
+
+    adcs: Any = Field(default_factory=dict)
+    tickets: list[Any] = Field(default_factory=list)
+    krbtgt_age_days: int | None = None
+    replication: list[Any] = Field(default_factory=list)
+    laps: list[Any] = Field(default_factory=list)
+    gpo: list[Any] = Field(default_factory=list)
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class AdDomainAuditPackResult(BaseModel):
+    adcs: dict[str, Any] = Field(default_factory=dict)
+    tickets: dict[str, Any] = Field(default_factory=dict)
+    replication: dict[str, Any] = Field(default_factory=dict)
+    laps: dict[str, Any] = Field(default_factory=dict)
+    gpo: dict[str, Any] = Field(default_factory=dict)
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    issues: list[str] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    risk_score: int = 0
+    risk: str = ""
+    read_only: bool = True
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = Field(default_factory=list)
+
+
+# ---- endpoint telemetry pack: Sysmon + Velociraptor + osquery + Wazuh (#94) ----
+class EndpointTelemetryPackRequest(BaseModel):
+    """Offline endpoint-telemetry deployment metadata; all operator-supplied.
+
+    `sysmon` holds either a pasted `config_xml` (lab-only Sysmon config) and/or
+    an `events` list of `{event_id|name, onmatch, exclusions}` rows.
+    `velociraptor` holds `artifacts` (names checked against a curated list;
+    nothing is run). `osquery` holds agent rows (`hostname`, `version`,
+    `last_seen_days`) and `wazuh` holds agent rows (`name`, `status`,
+    `version`). `stale_after_days` is supplied by the operator (never the wall
+    clock). When `engagement_id` is set, findings are ledgered on `host` only
+    if it is in scope.
+    """
+
+    sysmon: Any = Field(default_factory=dict)
+    velociraptor: Any = Field(default_factory=dict)
+    osquery: list[Any] = Field(default_factory=list)
+    wazuh: list[Any] = Field(default_factory=list)
+    stale_after_days: int = 7
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class EndpointTelemetryPackResult(BaseModel):
+    sysmon: dict[str, Any] = Field(default_factory=dict)
+    velociraptor: dict[str, Any] = Field(default_factory=dict)
+    osquery: dict[str, Any] = Field(default_factory=dict)
+    wazuh: dict[str, Any] = Field(default_factory=dict)
+    coverage: dict[str, Any] = Field(default_factory=dict)
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    issues: list[str] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    risk_score: int = 0
+    risk: str = ""
+    read_only: bool = True
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = Field(default_factory=list)
+
+
+# ---- web headers + cookies + CORS audit (#95) ----
+class WebHeadersAuditRequest(BaseModel):
+    """Offline HTTP response metadata; all operator-supplied.
+
+    `headers` accepts a `{name: value}` object or a list of `Name: value`
+    lines. `cookies` accepts `Set-Cookie` strings or
+    `{name, secure, httponly, samesite, path, domain}` rows; values are
+    ignored. `cors` accepts `{origin, allow_origin, allow_credentials,
+    allow_methods, vary, headers}` observations, where `origin` is the
+    operator-supplied canary to test reflection. `https` is inferred from
+    `url` when omitted. When `engagement_id` is set, findings are ledgered on
+    `host` only if it is in scope.
+    """
+
+    headers: Any = Field(default_factory=dict)
+    cookies: list[Any] = Field(default_factory=list)
+    cors: list[Any] = Field(default_factory=list)
+    url: str = ""
+    https: bool | None = None
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class WebHeadersAuditResult(BaseModel):
+    url: str = ""
+    scheme: str = "unknown"
+    headers: dict[str, Any] = Field(default_factory=dict)
+    cookies: dict[str, Any] = Field(default_factory=dict)
+    cors: dict[str, Any] = Field(default_factory=dict)
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    issues: list[str] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    risk_score: int = 0
+    risk: str = ""
+    read_only: bool = True
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = Field(default_factory=list)
+
+
+# ---- cache deception + host-header poisoning (#98) ----
+class CacheHostAuditRequest(BaseModel):
+    """Offline cache/host observations; all operator-supplied.
+
+    `deception` accepts `{path, variant_path, status, headers, authenticated,
+    sensitive, body_markers, content_type, cache_status}` rows. `host_header`
+    accepts `{host, sent_host, forwarded_host, status, headers, location,
+    body_contains_host, cache_status}` rows. `allowed_hosts` extends the
+    expected-host allowlist (the request `url` host is always allowed). When
+    `engagement_id` is set, findings are ledgered on `host` only if it is in
+    scope.
+    """
+
+    deception: list[Any] = Field(default_factory=list)
+    host_header: list[Any] = Field(default_factory=list)
+    url: str = ""
+    allowed_hosts: list[str] = Field(default_factory=list)
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class CacheHostAuditResult(BaseModel):
+    url: str = ""
+    deception: dict[str, Any] = Field(default_factory=dict)
+    host_header: dict[str, Any] = Field(default_factory=dict)
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    risk_score: int = 0
+    risk: str = ""
+    read_only: bool = True
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = Field(default_factory=list)
+
+
+# ---- web injection pack: SSTI + XXE + deser + SSRF + allowlist (#96) ----
+class WebInjectAuditRequest(BaseModel):
+    """Offline web-injection observations; all operator-supplied.
+
+    `ssti` accepts `{parameter, payload, evaluated, callback_received,
+    error_excerpt, engine, baseline_ms, elapsed_ms}` rows. `xxe` accepts
+    `{endpoint, file_marker, callback_received, error_excerpt,
+    doctype_accepted}` rows. `deserialization` accepts `{endpoint, format,
+    sample_prefix, accepted}` rows and `stack` lists the technologies in use.
+    `ssrf` accepts `{url, scheme, blocked, redirect_to, metadata_reachable,
+    internal_reachable, body_markers}` rows. `allowlist` accepts
+    `{allowed_hosts, candidates}` where candidates are `{url}` rows. When
+    `engagement_id` is set, findings are ledgered on `host` only if it is in
+    scope.
+    """
+
+    ssti: list[Any] = Field(default_factory=list)
+    xxe: list[Any] = Field(default_factory=list)
+    deserialization: list[Any] = Field(default_factory=list)
+    ssrf: list[Any] = Field(default_factory=list)
+    allowlist: Any = Field(default_factory=dict)
+    stack: list[str] = Field(default_factory=list)
+    url: str = ""
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class WebInjectAuditResult(BaseModel):
+    url: str = ""
+    ssti: dict[str, Any] = Field(default_factory=dict)
+    xxe: dict[str, Any] = Field(default_factory=dict)
+    deserialization: dict[str, Any] = Field(default_factory=dict)
+    ssrf: dict[str, Any] = Field(default_factory=dict)
+    allowlist: dict[str, Any] = Field(default_factory=dict)
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    risk_score: int = 0
+    risk: str = ""
+    read_only: bool = True
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = Field(default_factory=list)
+
+
+# ---- web logic pack: IDOR/race/price + takeover + hijack + JS (#97) ----
+class WebLogicAuditRequest(BaseModel):
+    """Offline web-logic and asset-hygiene observations; all operator-supplied.
+
+    `idor` accepts `{endpoint, object_id, status, accepted, cross_tenant,
+    unauthenticated, sequential}` rows. `race` accepts `{endpoint, concurrent,
+    successes, expected_successes, statuses, idempotency_key,
+    duplicate_effect, check_then_act, window_ms}` rows. `price` accepts
+    `{endpoint, sku, status, accepted, amount, quantity, client_supplied,
+    total_matches, stacked, coupons, currency, expected_currency}` rows.
+    `takeover` accepts `{host, cname, provider, resolves, dns_status, claimable,
+    parked, body_markers}` rows. `hijack` accepts `{page, url, kind,
+    domain_status, expired, reachable, integrity, parked, body_markers}` rows.
+    `js` accepts `{url, sourcemap_public, secret_kinds, internal_endpoints,
+    debug}` rows — secret *kinds* only, never values. When `engagement_id` is
+    set, findings are ledgered on `host` only if it is in scope.
+    """
+
+    idor: list[Any] = Field(default_factory=list)
+    race: list[Any] = Field(default_factory=list)
+    price: list[Any] = Field(default_factory=list)
+    takeover: list[Any] = Field(default_factory=list)
+    hijack: list[Any] = Field(default_factory=list)
+    js: list[Any] = Field(default_factory=list)
+    url: str = ""
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class WebLogicAuditResult(BaseModel):
+    url: str = ""
+    idor: dict[str, Any] = Field(default_factory=dict)
+    race: dict[str, Any] = Field(default_factory=dict)
+    price: dict[str, Any] = Field(default_factory=dict)
+    takeover: dict[str, Any] = Field(default_factory=dict)
+    hijack: dict[str, Any] = Field(default_factory=dict)
+    js: dict[str, Any] = Field(default_factory=dict)
+    checklist: list[dict[str, Any]] = Field(default_factory=list)
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    risk_score: int = 0
+    risk: str = ""
+    read_only: bool = True
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = Field(default_factory=list)
+
+
+# ---- XSS catch/replay lab: catcher plan + captures + replay (#39) ----
+class XssLabRequest(BaseModel):
+    """Offline XSS capture/replay evidence; all operator-supplied.
+
+    `catcher` accepts `{callback_url, marker}`; the callback must point at a
+    lab-only host (loopback, private range or .localhost/.test/.local/.internal)
+    and no payload is shipped by h4k. `captures` accepts `{marker, context,
+    callback, executed, reflected, csp_blocked, cookie_names, token_kinds,
+    origin}` rows where `context` is reflected/stored/dom; cookie and token
+    *values* are never accepted or echoed. `replay` accepts `{status,
+    authenticated, role, cookie_names, token_kinds}` from an operator-run
+    replay of the captured session. When `engagement_id` is set, findings are
+    ledgered on `host` only if it is in scope.
+    """
+
+    catcher: Any = Field(default_factory=dict)
+    captures: list[Any] = Field(default_factory=list)
+    replay: Any = Field(default_factory=dict)
+    target: str = ""
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class XssLabResult(BaseModel):
+    target: str = ""
+    catcher: dict[str, Any] = Field(default_factory=dict)
+    captures: dict[str, Any] = Field(default_factory=dict)
+    replay: dict[str, Any] = Field(default_factory=dict)
+    checklist: list[dict[str, Any]] = Field(default_factory=list)
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    risk_score: int = 0
+    risk: str = ""
+    read_only: bool = True
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = Field(default_factory=list)
+
+
+# ---- fuzz workbench: dictionary + encoder + regex tester (#99) ----
+class FuzzWorkbenchDictionaryRequest(BaseModel):
+    """Build a bounded, deduped fuzz dictionary from supplied sources."""
+
+    entries: list[str] = Field(default_factory=list)
+    text: str = ""
+    presets: list[str] = Field(default_factory=list)
+    max_entries: int = Field(default=200, ge=1, le=500)
+
+
+class FuzzWorkbenchDictionaryResult(BaseModel):
+    entries: list[str] = Field(default_factory=list)
+    text: str = ""
+    count: int = 0
+    stats: dict[str, Any] = Field(default_factory=dict)
+    read_only: bool = True
+    limitations: str = ""
+
+
+class FuzzWorkbenchEncodeRequest(BaseModel):
+    """Encode a payload independently under each encoding, or as one chain."""
+
+    payload: str = ""
+    encodings: list[str] = Field(default_factory=list)
+    chain: list[str] = Field(default_factory=list)
+
+
+class FuzzWorkbenchEncodeResult(BaseModel):
+    input: str = ""
+    encoded: str | dict[str, str] = ""
+    chain: list[str] = Field(default_factory=list)
+    steps: list[dict[str, Any]] = Field(default_factory=list)
+    count: int = 0
+    read_only: bool = True
+    limitations: str = ""
+
+
+class FuzzWorkbenchJwtRequest(BaseModel):
+    """Build a JWT; `key` signs it and is never echoed in the result."""
+
+    header: dict[str, Any] = Field(default_factory=dict)
+    payload: dict[str, Any] = Field(default_factory=dict)
+    key: str = ""
+    algorithm: str = "HS256"
+
+
+class FuzzWorkbenchJwtResult(BaseModel):
+    token: str = ""
+    header: dict[str, Any] = Field(default_factory=dict)
+    payload: dict[str, Any] = Field(default_factory=dict)
+    algorithm: str = "HS256"
+    signed: bool = False
+    segments: dict[str, str] = Field(default_factory=dict)
+    read_only: bool = True
+    limitations: str = ""
+
+
+class FuzzWorkbenchRegexRequest(BaseModel):
+    """Test a regex over sample text and/or dictionary entries."""
+
+    pattern: str = ""
+    text: str | None = None
+    entries: list[str] = Field(default_factory=list)
+    flags: list[str] = Field(default_factory=list)
+    max_matches: int = Field(default=100, ge=1, le=200)
+
+
+class FuzzWorkbenchRegexResult(BaseModel):
+    pattern: str = ""
+    flags: list[str] = Field(default_factory=list)
+    match_count: int = 0
+    matches: list[dict[str, Any]] = Field(default_factory=list)
+    highlights: list[dict[str, int]] = Field(default_factory=list)
+    entries: list[dict[str, Any]] = Field(default_factory=list)
+    entry_matches: int = 0
+    truncated: bool = False
+    read_only: bool = True
+    limitations: str = ""
+
+
+class FuzzWorkbenchCatalogResult(BaseModel):
+    presets: list[dict[str, Any]] = Field(default_factory=list)
+    encodings: list[dict[str, str]] = Field(default_factory=list)
+    jwt_algorithms: list[str] = Field(default_factory=list)
+    regex_flags: list[str] = Field(default_factory=list)
+    limits: dict[str, int] = Field(default_factory=dict)
+    read_only: bool = True
+    limitations: str = ""

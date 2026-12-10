@@ -2,7 +2,8 @@
 #
 # Scheduling is opt-in (H4K_SCHEDULER=1 starts the background loop). These routes
 # exist even when the loop is off so an operator can stage schedules, inspect the
-# next five run times, and trigger one manually.
+# next five run times, and trigger one manually. The talk seeder is the other
+# half of #100 and is sandbox-only, so a live engagement never gains fake data.
 import logging
 import threading
 from typing import Any
@@ -32,6 +33,13 @@ def reset_scheduler() -> None:
         _scheduler = None
 
 
+def get_engagement_store() -> Any:
+    """The store the talk seed writes to (a seam for tests)."""
+    from services.engagement import EngagementStore
+
+    return EngagementStore()
+
+
 def _engagement_exists(engagement_id: str) -> bool:
     if not engagement_id:
         return False
@@ -58,6 +66,30 @@ def automation_status() -> dict[str, Any]:
         "store": str(scheduler.store.path),
         "timezone_note": "schedules store UTC next_run; each schedule has its own tz",
     }
+
+
+@router.post("/demo-seed")
+def demo_seed(body: dict[str, Any] | None = None) -> dict[str, Any]:
+    """One-click 5-minute talk seed (sandbox mode only).
+
+    Creates the canned sandbox engagement and returns a timed run sheet. The
+    seed is deliberately refused outside sandbox mode: a live deployment must
+    never acquire invented hosts or findings.
+    """
+    from services import demo_seed as talk_demo, sandbox
+
+    if not sandbox.enabled():
+        raise HTTPException(
+            status_code=404,
+            detail=(
+                "sandbox mode is off (set H4K_SANDBOX=1): the talk seed never "
+                "invents data in a live engagement"
+            ),
+        )
+    name = str((body or {}).get("name") or "")
+    result = talk_demo.seed(get_engagement_store(), name=name)
+    logger.info("talk demo seeded: %s", result["engagement"].get("id"))
+    return result
 
 
 @router.post("/validate")
