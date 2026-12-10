@@ -124,6 +124,7 @@ Host recon/scan:
 - `POST /api/rate_fuzz` (polite throttle probe + ledger)
 - `POST /api/stateful_fuzz` (login → authed-flow fuzz + ledger)
 - `GET|POST /api/corpus`, `POST /api/corpus/import`, `GET|DELETE /api/corpus/{sha}` (shared seed store)
+- `POST /api/pcap/seeds` (classic pcap → deduped per-flow seeds; opt-in verbatim TCP replay)
 - `POST /container_surfaces` (read-only), `POST /container_fuzz` + `GET /container_fuzz/{id}` (surface fuzz jobs)
 - `GET|POST /api/fuzz-profiles`, `DELETE /api/fuzz-profiles/{name}` (auth presets; values never listed)
 
@@ -230,6 +231,7 @@ Health/diagnostic:
 | `sanitizer_diff.py` | pasted-report ASan/UBSan/MSan coverage compare + one confirming rebuild |
 | `jwt_tester.py` | offline JWT audit + capped HMAC crack + live alg-confusion vs marker, ledgered, sandbox canned |
 | `corpus.py` | persistent content-addressed shared seed store (dedup, caps, sidecars) |
+| `pcap_seeds.py` | offline classic-pcap → per-flow deterministic fuzz seeds + opt-in verbatim TCP replay |
 | `ssrf_pack.py` | opt-in metadata SSRF probe pack (AWS/GCP/Azure + encoding bypasses) + scope-enforced ledger, sandbox canned |
 | `sca.py` | SBOM (trivy) + osv-scanner SCA + scan_secrets + scan_licenses |
 | `triage.py` | crash -> bug-class/CWE/patch-direction/minimize |

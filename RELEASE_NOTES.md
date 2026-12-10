@@ -1,5 +1,35 @@
 # h4k — Release Notes
 
+## Backlog #60 — PCAP → deterministic fuzz seeds + opt-in replay
+
+Captured traffic is the most realistic seed corpus an operator already has, but
+turning a capture into fuzz inputs usually means a tshark/scapy detour. This
+adds a dependency-free path from a pasted pcap to replayable seeds:
+
+- **Stdlib reader, honest limits.** Classic pcap only (both endiannesses,
+  micro/nanosecond), Ethernet with 802.1Q, Linux cooked SLL and raw IPv4/TCP.
+  IPv6, UDP, ICMP and pcapng are skipped and reported — never silently mangled.
+- **Flows, not frames.** Directed TCP flows are reassembled in sequence order;
+  retransmits and overlaps are dropped, gaps are joined from the bytes actually
+  observed, and packet/flow/payload caps are explicit.
+- **Deterministic seeds.** Each unique payload becomes a seed (base64 + size +
+  SHA-256); identical payloads across flows dedupe to one seed, so the same
+  capture always yields the same list.
+- **Replay is explicit and lab-only.** `replay: true` sends one chosen seed
+  verbatim over TCP to the operator's `replay_host:replay_port`, records a
+  bounded response excerpt and never runs in sandbox mode. Parsing itself does
+  no network I/O and uploads nothing.
+- **One endpoint.** `POST /api/pcap/seeds` takes base64 pcap; bad base64,
+  malformed/truncated pcaps, an unsupported link type, a missing replay target
+  or an unknown `seed_sha` are 400/404 errors. Sandbox returns canned data after
+  validating the input.
+
+Tests: `tests/test_pcap_seeds.py` (unit + API, fully offline) covers
+endianness/precision, VLAN/SLL/raw link types, out-of-order reassembly,
+retransmit and cross-flow dedupe, sequence gaps, malformed frames, caps,
+base64 input handling, sandbox determinism, validation errors and a live
+loopback replay stub.
+
 ## Backlog #50 — IAM access-key hygiene
 
 Long-lived cloud keys are a quiet, high-impact finding: they rarely appear in a
