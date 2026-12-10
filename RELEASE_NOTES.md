@@ -18,6 +18,38 @@ scope-enforced (out-of-scope hosts skipped and reported); sandbox returns a
 canned result. Tests: `tests/test_ad_cred_ops.py` (unit + API, 100% service
 coverage, fully offline).
 
+## Backlog #30 — Session post-exploit recon pack
+
+A foothold produces a pile of pasted command output and no structured record.
+This turns *operator-supplied* session output into one deterministic recon pack:
+
+- **Identity and facts.** `sysinfo`/`systeminfo`, `hostname`, `getuid`/`whoami`
+  and `id` are normalized into user/domain, root/SYSTEM/admin kind, hostname,
+  OS, architecture and domain. Linux `uid=0` and Windows `NT AUTHORITY\SYSTEM`
+  both resolve to a privileged identity.
+- **Network and processes.** `ipconfig`/`ifconfig`/`ip addr` and `arp` yield
+  deduped addresses and peers (masks/broadcast halves are dropped), while
+  `ps`/`tasklist` matching flags known endpoint-agent names. A missing EDR match
+  is an explicit LOW lead, not a claim of absence.
+- **Masked loot + timeline.** Loot rows carry a kind (`credential`, `hash`,
+  `key`, `token`, `flag`, `share`, `note`) and labels only. Secret values are
+  never accepted: a `value`/`password`/`secret`/`token`/`hash` field is ignored
+  and reported as an issue without being echoed. Environment variables are
+  reported by *name* only. Events sort by supplied timestamps with a stable
+  sequence tie-break.
+- **Ledger.** `POST /api/source/session-recon` records credential/secret
+  exposure, persistence and telemetry-gap findings on the labeled host only
+  when the engagement scope allows it; out-of-scope hosts are skipped and
+  reported. Sandbox mode returns a deterministic canned result.
+
+Everything is offline: no session, command, process, file, socket, clock,
+model or dataset bundle.
+
+Tests: `tests/test_session_recon.py` (unit + API, fully offline) covers section
+normalization, Windows/Linux identity and facts, network/broadcast parsing,
+masked loot and secret-value rejection, timeline ordering, ledger dedupe,
+sandbox canned data, scope enforcement and the 400/404 contracts.
+
 ## Backlog #31 — Engagement timeline (scan → creds → access → objectives)
 
 The engagement store already knew *what* happened but not *when*. This turns

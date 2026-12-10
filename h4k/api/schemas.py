@@ -2619,3 +2619,44 @@ class FuzzWorkbenchCatalogResult(BaseModel):
     limits: dict[str, int] = Field(default_factory=dict)
     read_only: bool = True
     limitations: str = ""
+
+
+# ---- session post-exploit recon pack (#30) ----
+class SessionReconRequest(BaseModel):
+    """Offline post-exploit session output; all operator-supplied.
+
+    `sections` maps a command name (`sysinfo`, `getuid`, `env`, `ipconfig`,
+    `arp`, `tasklist`, `persistence`, ...) to its raw output text, or is a list
+    of `{command, output}` rows. `loot` carries `{kind, user?, host?,
+    secret_kind?, source?, at?}` labels only: secret values are never accepted,
+    and a `value`/`password`/`secret`/`token`/`hash` field is ignored and
+    reported as an issue without being echoed. When `engagement_id` is set,
+    findings are ledgered on `host` only if it is in scope.
+    """
+
+    sections: Any = Field(default_factory=dict)
+    loot: Any = Field(default_factory=list)
+    host: str = "127.0.0.1"
+    platform: str = ""
+    engagement_id: str | None = None
+
+
+class SessionReconResult(BaseModel):
+    host: str = ""
+    platform: str = "unknown"
+    identity: dict[str, Any] = Field(default_factory=dict)
+    system: dict[str, Any] = Field(default_factory=dict)
+    network: dict[str, Any] = Field(default_factory=dict)
+    processes: dict[str, Any] = Field(default_factory=dict)
+    env: dict[str, Any] = Field(default_factory=dict)
+    loot: dict[str, Any] = Field(default_factory=dict)
+    signals: list[dict[str, Any]] = Field(default_factory=list)
+    timeline: list[dict[str, Any]] = Field(default_factory=list)
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    issues: list[dict[str, Any]] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    read_only: bool = True
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = Field(default_factory=list)
