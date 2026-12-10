@@ -1,7 +1,11 @@
 # Tests for updater.py
+import io
 import json
+import os
 from unittest.mock import MagicMock, patch
+from urllib.parse import urlparse
 
+from h4k.api.services import updater
 from h4k.api.services.updater import (
     _persist_state,
     _run,
@@ -10,6 +14,26 @@ from h4k.api.services.updater import (
     run_update,
     should_run,
 )
+
+
+class _FakeUrlResponse:
+    """Minimal context-manager stand-in for `urllib.request.urlopen`.
+
+    Keeps every test offline: both the GitHub release lookup (json.load) and
+    the binary download (shutil.copyfileobj) read from these bytes.
+    """
+
+    def __init__(self, payload: bytes) -> None:
+        self._stream = io.BytesIO(payload)
+
+    def __enter__(self) -> io.BytesIO:
+        return self._stream
+
+    def __exit__(self, *_exc: object) -> bool:
+        return False
+
+    def read(self) -> bytes:
+        return self._stream.read()
 
 
 class TestRun:
@@ -84,12 +108,18 @@ class TestRefreshTools:
     @patch("h4k.api.services.updater._which")
     @patch("h4k.api.services.updater._run")
     def test_refresh_tools_semgrep_upgrade_fails(self, mock_run, mock_which):
-        mock_which.return_value = "/usr/bin/semgrep"
+        # Only semgrep is present: keep the osv/trivy network branches out of
+        # this test (they have dedicated offline tests below).
+        mock_which.side_effect = lambda tool: (
+            "/usr/bin/semgrep" if tool == "semgrep" else None
+        )
         mock_run.return_value = (1, "install failed")
 
         result = refresh_tools()
 
         assert result["semgrep_upgrade_rc"] == 1
+        assert result["osv_scanner"] == "not installed"
+        assert result["trivy"] == "not installed"
 
     @patch("h4k.api.services.updater._which")
     def test_refresh_tools_osv_not_installed(self, mock_which):
@@ -118,6 +148,108 @@ class TestRefreshTools:
         result = refresh_tools()
 
         assert result["trivy"] == "not installed"
+
+
+class TestRefreshToolsOSV:
+    """osv-scanner refresh uses only stubbed HTTP responses (offline)."""
+
+    def test_osv_scanner_update_success(self, monkeypatch, tmp_path):
+        destination = tmp_path / "osv-scanner"
+        monkeypatch.setattr(
+            updater,
+            "_which",
+            lambda tool: str(destination) if tool == "osv-scanner" else None,
+        )
+        responses = iter(
+            [
+                _FakeUrlResponse(b'{"tag_name": "v9.9.9"}'),
+                _FakeUrlResponse(b"#!/bin/sh\n"),
+            ]
+        )
+        monkeypatch.setattr(
+            updater.urllib.request,
+            "urlopen",
+            lambda *_args, **_kwargs: next(responses),
+        )
+
+        report = refresh_tools()
+
+        assert report["osv_scanner"] == "updated to v9.9.9"
+        assert destination.read_bytes() == b"#!/bin/sh\n"
+        assert destination.stat().st_mode & 0o777 == 0o755
+
+    def test_osv_scanner_download_failure_removes_temp(self, monkeypatch, tmp_path):
+        destination = tmp_path / "osv-scanner"
+        partial = tmp_path / "osv-download"
+        monkeypatch.setattr(
+            updater,
+            "_which",
+            lambda tool: str(destination) if tool == "osv-scanner" else None,
+        )
+
+        def fake_mkstemp(*, suffix):
+            assert suffix == ".osv"
+            fd = os.open(str(partial), os.O_CREAT | os.O_RDWR, 0o600)
+            return fd, str(partial)
+
+        def fake_urlopen(url, timeout):
+            if urlparse(url).hostname == "api.github.com":
+                return _FakeUrlResponse(b'{"tag_name": "v9.9.9"}')
+            raise OSError("network down")
+
+        monkeypatch.setattr(updater.tempfile, "mkstemp", fake_mkstemp)
+        monkeypatch.setattr(updater.urllib.request, "urlopen", fake_urlopen)
+
+        report = refresh_tools()
+
+        assert report["osv_scanner"] == "update failed: network down"
+        # The half-downloaded binary must not be left behind.
+        assert not partial.exists()
+
+
+class TestRefreshToolsTrivy:
+    def test_trivy_update_success_uses_install_script(self, monkeypatch):
+        monkeypatch.setattr(
+            updater,
+            "_which",
+            lambda tool: "/usr/local/bin/trivy" if tool == "trivy" else None,
+        )
+        script = b"#!/bin/sh\necho install\n"
+        monkeypatch.setattr(
+            updater.urllib.request,
+            "urlopen",
+            lambda *_args, **_kwargs: _FakeUrlResponse(script),
+        )
+        seen = {}
+
+        def fake_run(argv, **kwargs):
+            seen["argv"] = argv
+            seen["input"] = kwargs.get("input")
+            return MagicMock(returncode=0)
+
+        monkeypatch.setattr(updater.subprocess, "run", fake_run)
+
+        report = refresh_tools()
+
+        assert report["trivy"] == "update rc=0"
+        assert seen["argv"][-2:] == ["-b", "/usr/local/bin"]
+        assert seen["input"] == script
+
+    def test_trivy_update_failure_is_reported(self, monkeypatch):
+        monkeypatch.setattr(
+            updater,
+            "_which",
+            lambda tool: "/usr/local/bin/trivy" if tool == "trivy" else None,
+        )
+
+        def fake_urlopen(*_args, **_kwargs):
+            raise OSError("offline")
+
+        monkeypatch.setattr(updater.urllib.request, "urlopen", fake_urlopen)
+
+        report = refresh_tools()
+
+        assert report["trivy"] == "update failed: offline"
 
 
 class TestPersistState:
@@ -197,6 +329,12 @@ class TestShouldRun:
         now = datetime.now(UTC)
         old = (now - timedelta(hours=10)).isoformat()
         mock_state.read_text.return_value = json.dumps({"last": old})
+
+        assert should_run() is True
+
+    @patch("h4k.api.services.updater.UPDATER_STATE")
+    def test_should_run_invalid_timestamp(self, mock_state):
+        mock_state.read_text.return_value = '{"last": "not-a-date"}'
 
         assert should_run() is True
 
