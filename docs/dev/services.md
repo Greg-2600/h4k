@@ -102,6 +102,7 @@ One line per service: what it does, what it touches, and how to test it.
 | `fuzz_workbench.py` | offline fuzz workbench: dictionary merge/presets + b64/url/hex/html/unicode/json encoders + HMAC JWT builder + regex tester with highlight spans |
 | `demo_seed.py` | sandbox-only 5-minute talk seed: canned engagement + deterministic UI-backed run sheet (counts only, no credential values) |
 | `engagement_timeline.py` | read-only engagement chronology: stored timestamps → sorted events, phases, milestones and gaps; markdown export; passwords never copied |
+| `session_recon.py` | offline session post-exploit recon: sysinfo/getuid/env/network/process normalization + masked loot labels + supplied-time timeline; secret values never accepted |
 
 ## Infrastructure
 
