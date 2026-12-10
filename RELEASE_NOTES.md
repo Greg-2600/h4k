@@ -1,5 +1,32 @@
 # h4k — Release Notes
 
+## Backlog #32 — Engagement compare/diff across runs
+
+Two engagements are two points in time; the operator needs the story between
+them. This adds a read-only diff that answers "are we better or worse than last
+week?" without re-reading both reports:
+
+- **One diff, every category.** Hosts, services (added/removed/changed version),
+  findings (added/cleared/re-rated), verified credentials and crown jewels are
+  reduced to deterministic added/cleared/changed rows. Services compare by
+  host+port, findings by host+name, objectives by host+label.
+- **Paths as a trend, not a leak.** Attack paths are reduced to counts, best
+  score and footholds for each side plus their delta. Path payloads carry
+  credential material, so the diff never repeats them.
+- **Credentials stay masked.** Accounts are identified by user + service only.
+  Passwords are never copied into the diff, a log line or the markdown export,
+  even though both snapshots contain them.
+- **One endpoint.** `GET /api/engagement/{id}/compare/{other_id}` returns JSON,
+  or `fmt=md` for a handoff-ready note. Unknown engagements are a 404; both
+  sides are only read, never mutated.
+
+Everything is offline and deterministic: no request, socket, file, clock,
+model or dataset bundle.
+
+Tests: `tests/test_engagement_compare.py` (unit + API, fully offline) covers
+added/cleared/changed rows, identical snapshots, path deltas, password
+non-disclosure in JSON and markdown, unknown-engagement 404 and route ordering.
+
 ## Backlog #30 — Session post-exploit recon pack
 
 A foothold produces a pile of pasted command output and no structured record.

@@ -305,7 +305,14 @@ where network/tooling is involved.
     socket, clock, model or dataset bundle.)
 31. **Engagement timeline view** [risk] — scan→creds→sessions→paths chronology. *(was #13)*
     (done: `services/engagement_timeline.py` projects the store's existing timestamps into one deterministic chronology — engagement created, host/service first seen, credentials recorded/verified, credential→host access, attempt results, findings, shares, coverage passes and crown-jewel declarations — sorted by time with a stable same-second tie-break, bucketed into recon/access/lateral/objective/review phases with milestones and the longest gaps; `GET /api/engagement/{id}/timeline` (404 unknown, `limit` newest N, `fmt=md` handoff) is read-only and never copies a credential password into an event or export; Score-tab timeline card + palette; unit + API `test_engagement_timeline*`. Offline only — no request, socket, process, file, clock, model or dataset bundle.)
-32. **Engagement compare/diff** [risk] — vulns/paths across runs. *(was #15; in flight: PR #36)*
+32. **Engagement compare/diff** [risk] — vulns/paths across runs. *(was #15)*
+  (done: `services/engagement_compare.py` diffs two export snapshots into
+  hosts/services/vulns/verified-credential/objective added-cleared-changed rows
+  plus attack-path count/score deltas; credentials are identified by account and
+  service only, so passwords never enter a diff or export; `GET
+  /api/engagement/{id}/compare/{other_id}` (404 unknown, `fmt=md` handoff) is
+  read-only; unit + API `test_engagement_compare*`. Offline only — no request,
+  socket, file, clock, model or dataset bundle.)
 33. **SNMP community sweep** [risk] — community + MIB walk, opt-in. *(was #17; in flight: PR #38)*
 34. **mDNS/SSDP persistent map** [risk] — sweeps persist as assets. *(was #19; in flight: PR #40)*
   (done: `services/zeroconf_map.py` normalize + scope-enforced asset ledger; `POST /api/firetv/mdns|ssdp` take `engagement_id` + sandbox canned; Fire TV card sweep buttons; unit + e2e `test_zeroconf*`.)

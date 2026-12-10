@@ -850,6 +850,27 @@ def import_engagement(engagement_id: str, body: dict[str, Any]) -> dict[str, Any
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+@router.get("/{engagement_id}/compare/{other_id}")
+def compare_engagement(
+    engagement_id: str, other_id: str, fmt: str = "json"
+) -> dict[str, Any]:
+    """Diff two engagement runs: hosts, services, vulns, credentials, paths.
+
+    Read-only on both engagements. Credentials are reported as account +
+    service only (never a password), and attack paths are reduced to summary
+    counts. ``fmt=md`` returns a handoff-ready Markdown note.
+    """
+    from services.engagement_compare import compare_engagements, compare_markdown
+
+    try:
+        result = compare_engagements(get_store(), engagement_id, other_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if fmt.lower() == "md":
+        return {"fmt": "md", "content": compare_markdown(result)}
+    return result
+
+
 @router.get("/{engagement_id}/flags")
 def list_flags(engagement_id: str) -> dict[str, Any]:
     """All captured flags for this engagement."""
