@@ -1,5 +1,23 @@
 # h4k — Release Notes
 
+## Backlog #91 — AD credential ops: kerbrute plan + spray charter + hash timeline + PtH
+
+`POST /api/source/ad-cred-ops` plans AD credential operations fully offline.
+Username enumeration is a deterministic permutation of operator-supplied names
+(no bundled wordlist, no Kerberos probe); the spray charter sizes a lockout-safe
+campaign from the supplied policy (safe attempts per user, rounds,
+observation-window spacing, explicit stop conditions) and is refused when the
+budget is unsafe or over the account/round/duration caps; captured-hash metadata
+becomes a sorted timeline with crack → propagation suggestions, while hash
+material is never accepted; pass-the-hash is lab-only, opt-in, protocol- and
+hash-type-validated, and every step is receipt-only behind pluggable
+`EnumerationRunner`, `SprayRunner` and `HashRunner` stubs that never
+authenticate or open a socket. With `engagement_id`, unsafe charters, cracked
+credentials and local-admin PtH plans are ledgered on the labeled host
+scope-enforced (out-of-scope hosts skipped and reported); sandbox returns a
+canned result. Tests: `tests/test_ad_cred_ops.py` (unit + API, 100% service
+coverage, fully offline).
+
 ## Backlog #30 — Session post-exploit recon pack
 
 A foothold produces a pile of pasted command output and no structured record.

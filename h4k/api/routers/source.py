@@ -12,6 +12,8 @@ from typing import Any
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from schemas import (
+    AdCredOpsRequest,
+    AdCredOpsResult,
     AdDomainAuditPackRequest,
     AdDomainAuditPackResult,
     AiLoopResult,
@@ -2025,6 +2027,67 @@ def binary_triage(req: BinaryTriageRequest) -> BinaryTriageResult:
                 if entry["host"] not in skipped:
                     skipped.append(entry["host"])
     return BinaryTriageResult(
+        **{
+            **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
+@router.post("/ad-cred-ops", response_model=AdCredOpsResult)
+def ad_cred_ops(req: AdCredOpsRequest) -> AdCredOpsResult:
+    """Plan AD credential operations offline (#91).
+
+    Enumeration candidates are deterministic permutations of supplied names;
+    the spray charter sizes a lockout-safe schedule from supplied policy;
+    captured-hash metadata becomes a sorted timeline plus propagation
+    suggestions (hash material is never accepted); pass-the-hash is lab-only
+    and opt-in behind a receipt-only stub. Nothing is sent or executed. With
+    `engagement_id`, findings are ledgered on each finding host scope-enforced;
+    out-of-scope hosts are skipped and reported. Sandbox returns canned data.
+    """
+    from services import sandbox as sandbox_mode
+    from services.ad_cred_ops import (
+        analyze,
+        sandbox_result,
+        to_ledger as to_vuln_ledger,
+    )
+
+    if not any((req.enumeration, req.spray, req.hashes, req.pass_the_hash)):
+        raise HTTPException(
+            status_code=400,
+            detail="at least one AD credential-ops section is required",
+        )
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        try:
+            result = analyze(
+                enumeration=req.enumeration,
+                spray=req.spray,
+                hashes=req.hashes,
+                pass_the_hash=req.pass_the_hash,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_vuln_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return AdCredOpsResult(
         **{
             **result,
             "ingested": ingested,
