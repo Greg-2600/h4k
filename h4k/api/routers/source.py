@@ -58,6 +58,8 @@ from schemas import (
     ReachabilityResult,
     RemediationPackRequest,
     RemediationPackResult,
+    S3PolicyLintRequest,
+    S3PolicyLintResult,
     SanitizerDiffRequest,
     SanitizerDiffResult,
     SarifExportRequest,
@@ -1263,6 +1265,56 @@ def iam_key_hygiene(req: IamKeyHygieneRequest) -> IamKeyHygieneResult:
                 if entry["host"] not in skipped:
                     skipped.append(entry["host"])
     return IamKeyHygieneResult(
+        **{
+            **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
+@router.post("/s3-policy-lint", response_model=S3PolicyLintResult)
+def s3_policy_lint(req: S3PolicyLintRequest) -> S3PolicyLintResult:
+    """Lint S3 bucket policies and ACLs for public exposure (offline).
+
+    `buckets` is operator-supplied `get-bucket-policy` / `get-bucket-acl`
+    metadata: name, optional `policy` (object or JSON string), optional `acl`
+    grants and optional `public_access_block` switches. Anonymous and
+    any-AWS-account Allow statements, public ACL groups, and exposure that is
+    only neutralized by public access block are reported; conditions are
+    honoured. Policy bodies are never echoed. Findings are ledgered on the
+    labeled host when `engagement_id` is set (scope-enforced). Sandbox returns
+    canned data.
+    """
+    from services import sandbox as sandbox_mode
+    from services.s3_policy_lint import analyze, sandbox_result, to_ledger
+
+    if not req.buckets:
+        raise HTTPException(status_code=400, detail="buckets required")
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        try:
+            result = analyze(req.buckets)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return S3PolicyLintResult(
         **{
             **result,
             "ingested": ingested,

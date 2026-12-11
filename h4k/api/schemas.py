@@ -2709,6 +2709,41 @@ class IamKeyHygieneResult(BaseModel):
     skipped_out_of_scope: list[str] = Field(default_factory=list)
 
 
+# ---- S3 bucket policy linter: public/ACL offline eval (#51) ----
+class S3PolicyLintRequest(BaseModel):
+    """Offline S3 bucket policy/ACL audit over operator-supplied metadata.
+
+    `buckets` accepts records shaped like the output of
+    `aws s3api get-bucket-policy` / `get-bucket-acl`: name, optional `policy`
+    (object or JSON string), optional `acl` (grant list), optional
+    `public_access_block` (four switches). Policy bodies are never echoed.
+    """
+
+    buckets: Any = Field(default_factory=list)
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class S3PolicyLintResult(BaseModel):
+    buckets: list[dict[str, Any]] = Field(default_factory=list)
+    bucket_count: int = 0
+    public_count: int = 0
+    public_policy_count: int = 0
+    public_acl_count: int = 0
+    cross_account_count: int = 0
+    blocked_count: int = 0
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    findings_count: int = 0
+    by_severity: dict[str, int] = Field(default_factory=dict)
+    score: int = 100
+    recommendations: list[str] = Field(default_factory=list)
+    read_only: bool = True
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = Field(default_factory=list)
+
+
 # ---- Helm chart SAST: templating + secret checks (#48) ----
 class HelmAuditRequest(BaseModel):
     """Offline Helm chart files; all operator-supplied.

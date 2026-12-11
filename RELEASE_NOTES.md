@@ -1,5 +1,43 @@
 # h4k — Release Notes
 
+## Backlog #51 — S3 bucket policy linter
+
+Public buckets are a recurring, high-impact cloud finding, but reviewing a
+policy by eye is slow and easy to get wrong. This adds a deterministic,
+read-only lint over policies and ACLs the operator already captured:
+
+- **Anonymous vs any-account exposure, separated.** `Principal: "*"` is
+  reported as public; `Principal: {"AWS": "*"}` as any-AWS-account (one notch
+  lower). Read actions are HIGH, write/delete or `s3:*`/`*` are CRITICAL.
+- **Only real restrictions count.** `aws:SourceVpce`/`aws:SourceVpc`,
+  `aws:PrincipalOrgID`/`aws:PrincipalAccount`/`aws:PrincipalArn` and a specific
+  `IpAddress`/`aws:SourceIp` range suppress a finding. A `0.0.0.0/0` range,
+  `aws:SecureTransport`, or a negative operator (`StringNotEquals`) does not —
+  the statement is still exposure.
+- **ACLs and NotPrincipal.** `AllUsers` grants are public (write CRITICAL, read
+  HIGH); `AuthenticatedUsers` grants are open to any AWS account; an Allow that
+  relies on `NotPrincipal` is flagged MEDIUM.
+- **Public access block is honoured.** Exposure neutralised by
+  BlockPublicPolicy/RestrictPublicBuckets or BlockPublicAcls/IgnorePublicAcls is
+  reported as a LOW "remove it anyway" finding and does not lower the score.
+- **Safe by construction.** Policies, conditions and resource ARNs are never
+  echoed; findings carry the bucket name, principal class, action class and
+  statement count only. No S3/STS/IAM endpoint, bucket listing, object read,
+  file, socket or wall clock is touched.
+- **Ledger + score.** `POST /api/source/s3-policy-lint` returns per-bucket
+  verdicts, severity-sorted findings, counts, a 0-100 score and
+  recommendations. With `engagement_id`, findings are recorded on the labeled
+  host only when it is in scope; out-of-scope hosts are skipped and reported.
+  Sandbox returns canned data.
+
+Tests: `tests/test_s3_policy_lint.py` (unit + API, fully offline) covers
+anonymous/any-account read-write classification, wildcard actions, restrictive
+and weak conditions, Deny/NotPrincipal handling, ACL group grants, public-access
+block neutralisation, JSON-string policies, case-insensitive keys, input
+validation, severity ordering, score floor, deduped ledger mapping without
+policy content, sandbox determinism, unknown-engagement 404 and scope
+enforcement.
+
 ## Backlog #60 — PCAP → deterministic fuzz seeds + opt-in replay
 
 Captured traffic is the most realistic seed corpus an operator already has, but

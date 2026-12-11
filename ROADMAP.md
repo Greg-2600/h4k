@@ -360,7 +360,22 @@ where network/tooling is involved.
     scope-enforced, sandbox canned; unit + API `test_iam_key_hygiene*`.
     Offline only — no IAM/STS/CloudTrail call, file, socket, clock, model or
     dataset bundle.)
-51. **S3 policy linter** [risk] — public/ACL offline eval. *(was #44; in flight: PR #65)*
+51. **S3 policy linter** [risk] — public/ACL offline eval. *(was #44)*
+    (done: `services/s3_policy_lint.py` audits operator-supplied
+    `get-bucket-policy` / `get-bucket-acl` metadata offline: anonymous
+    (`Principal: "*"`) and any-AWS-account (`AWS: "*"`) Allow statements,
+    public `AllUsers` and `AuthenticatedUsers` ACL grants, and exposure that is
+    only neutralized by the four public-access-block switches. Read actions are
+    HIGH, write/delete or `s3:*`/`*` are CRITICAL, and only genuinely
+    restrictive conditions (`aws:SourceVpce`/`aws:SourceVpc`,
+    `aws:PrincipalOrgID`/`aws:PrincipalAccount`/`aws:PrincipalArn`, a specific
+    `IpAddress`/`aws:SourceIp` range) suppress a finding — `0.0.0.0/0` and
+    `aws:SecureTransport` do not. Policy bodies, conditions and resource ARNs
+    are never echoed. `POST /api/source/s3-policy-lint` (400 empty/bad JSON,
+    404 unknown engagement) ledgers findings on the labeled host scope-enforced,
+    sandbox canned; unit + API `test_s3_policy_lint*`. Offline only — no
+    S3/STS/IAM call, bucket listing, object read, file, socket, clock, model or
+    dataset bundle.)
 52. **WebSocket fuzz** [risk] — frame mutation + replay. *(was #45; in flight: PR #66)*
 53. **gRPC enumerator + fuzz** [risk] — reflection + payload shapes. *(was #46; in flight: PR #67)*
 54. **GraphQL introspection + fuzz** [risk] — field/depth probes. *(was #47; in flight: PR #68)*
