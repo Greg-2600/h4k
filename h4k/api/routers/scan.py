@@ -30,6 +30,8 @@ from schemas import (
     CorpusAddRequest,
     CorpusEntry,
     CorpusImportRequest,
+    CoverageImportRequest,
+    CoverageImportResult,
     DBInterrogateRequest,
     DeepAttackRequest,
     FireTVRequest,
@@ -2878,6 +2880,28 @@ def fuzz_workbench_regex(req: FuzzWorkbenchRegexRequest) -> FuzzWorkbenchRegexRe
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return FuzzWorkbenchRegexResult(**result)
+
+
+@router.post("/coverage/import", response_model=CoverageImportResult)
+def coverage_import(req: CoverageImportRequest) -> CoverageImportResult:
+    """Turn an llvm-cov HTML report or lcov tracefile into a coverage badge (#62).
+
+    Exactly one of `lcov` and `html` is accepted. Totals, a sorted per-file
+    table, a shields.io-shaped badge and an optional threshold gate are
+    deterministic and fully offline — nothing is run, read or fetched.
+    """
+    from services.coverage_import import analyze
+
+    try:
+        result = analyze(
+            lcov=req.lcov,
+            html=req.html,
+            threshold=req.threshold,
+            label=req.label,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return CoverageImportResult(**result)
 
 
 @router.post("/fuzz")

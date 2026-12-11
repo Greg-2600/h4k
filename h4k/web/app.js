@@ -591,6 +591,36 @@ async function sanitizerDiff() {
   }
 }
 
+async function coverageImport() {
+  const raw = $('cov-paste').value.trim();
+  if (!raw) { log('coverage import needs an llvm-cov HTML or lcov report', 'warn'); return; }
+  const isLcov = /^(?:TN|SF):/m.test(raw);
+  const body = isLcov ? { lcov: raw } : { html: raw };
+  const gateValue = parseInt($('cov-threshold').value, 10);
+  if (Number.isFinite(gateValue)) body.threshold = Math.max(0, Math.min(100, gateValue));
+  $('cov-body').textContent = 'reading coverage (offline)…';
+  $('cov-status').textContent = '';
+  try {
+    const res = await api('/api/coverage/import', { method: 'POST', body });
+    if (!res.badge) throw new Error(typeof res.detail === 'string' ? res.detail : 'coverage import failed');
+    const badge = res.badge || {};
+    const palette = ['brightgreen', 'green', 'yellow', 'orange', 'red', 'lightgrey'];
+    const color = palette.includes(badge.color) ? badge.color : 'lightgrey';
+    const summary = res.summary || {};
+    const gate = res.gate && res.gate.threshold !== undefined
+      ? ` · gate ${res.gate.passed ? 'PASS' : 'FAIL'} (≥${res.gate.threshold}%)`
+      : '';
+    const worst = summary.worst_file ? ` · worst ${summary.worst_file} ${summary.worst_percent}%` : '';
+    const lines = (res.totals && res.totals.lines && res.totals.lines.display) || 'n/a';
+    $('cov-body').innerHTML = `<span class="cov-badge cov-${color}" data-testid="cov-badge">${esc(badge.label || 'coverage')}: ${esc(badge.message || 'n/a')}</span> <span data-testid="cov-summary">${esc(`${lines} lines · ${summary.files || 0} file(s)${worst}${gate}`)}</span>`;
+    $('cov-status').textContent = badge.message || 'n/a';
+    log(`coverage badge: ${badge.message} (${badge.color})`, res.gate && res.gate.passed === false ? 'warn' : 'success');
+  } catch (e) {
+    $('cov-body').textContent = `coverage import failed: ${e.message}`;
+    log(`coverage import failed: ${e.message}`, 'error');
+  }
+}
+
 async function startRateProbe() {
   const btn = $('btn-rate-start');
   if (btn) btn.disabled = true;
@@ -2921,6 +2951,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-prof-save').addEventListener('click', savePreset);
   $('btn-prof-list').addEventListener('click', listPresets);
   $('btn-sandiff').addEventListener('click', sanitizerDiff);
+  $('btn-cov-import').addEventListener('click', coverageImport);
   $('btn-corpus-add').addEventListener('click', corpusAdd);
   $('btn-corpus-list').addEventListener('click', corpusList);
   $('btn-fz-stop').addEventListener('click', async () => { $('btn-fz-stop').hidden = true; $('btn-fz-start').disabled = false; });

@@ -52,6 +52,13 @@ body { background: var(--bg); color: var(--text); font-family: var(--sans); font
 .brand { font-family: var(--mono); font-weight: 700; color: var(--accent); }
 .scope-select { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: var(--r); padding: 4px 8px; max-width: 260px; min-width: 0; flex: 0 1 auto; text-overflow: ellipsis; }
 .pill { display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 11px; padding: 3px 8px; border: 1px solid var(--border); border-radius: 20px; background: var(--panel-2); white-space: nowrap; }
+.cov-badge { display: inline-block; padding: 2px 8px; border-radius: var(--r); color: #0b0f16; font-family: var(--mono); font-size: 11px; font-weight: 700; }
+.cov-brightgreen { background: #4c1; }
+.cov-green { background: #97ca00; }
+.cov-yellow { background: #dfb317; }
+.cov-orange { background: #fe7d37; }
+.cov-red { background: #e05d44; color: #fff; }
+.cov-lightgrey { background: #9f9f9f; }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); display: inline-block; }
 .dot.online { background: var(--ok); }
 .dot.degraded { background: var(--warn); }

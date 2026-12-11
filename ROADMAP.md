@@ -402,7 +402,20 @@ where network/tooling is involved.
    (done: `services/pcap_seeds.py` stdlib classic-pcap reader (both endiannesses, micro/nanosecond, Ethernet/802.1Q, Linux SLL and raw IPv4/TCP) reassembles each directed flow in sequence order, drops retransmits/overlaps, and returns one SHA-256 deduped seed per unique payload with honest caps and limits; `POST /api/pcap/seeds` parses pasted base64 and, only when `replay: true`, sends one chosen seed verbatim over TCP to the explicit lab target and records a bounded response excerpt (never in sandbox); unit + API `test_pcap_seeds*`. Offline parse only — no upload; replay is opt-in and contacts only the supplied host.)
 61. **Stateful fuzz + auth profiles** [risk] — login → authed-flow fuzz. *(was #56, #58)*
   (done: `services/stateful_fuzz.py` per-iteration login (cookies + JSON-token harvest) + round-robin step x field x mutation replay with session attached + `services/fuzz_profiles.py` JSON-backed named presets (masked list, fail-closed unknown names); `POST /api/stateful_fuzz` + `GET|POST|DELETE /api/fuzz-profiles` (400/404) sandbox canned; Fuzz-lab rows (login + flow + preset attach) + palette (`stfuzz`, `authprof`); unit `test_stateful_fuzz*` + `test_fuzz_profiles*` + e2e `test_stateful_fuzz_ui`/`test_fuzz_profiles_ui`; merged via #77.)
-62. **Coverage HTML import** [wow] — llvm-cov badge in UI. *(was #60; in flight: PR #81)*
+62. **Coverage HTML import** [wow] — llvm-cov badge in UI. *(was #60)*
+  (done: `services/coverage_import.py` turns exactly one operator-supplied
+  report into deterministic totals + a badge — `llvm-cov show --format=html`
+  summary tables (columns matched by header, `TOTALS` row honoured) or lcov
+  `.info` records (explicit `LF`/`LH`/`FNF`/`FNH`/`BRF`/`BRH` preferred,
+  duplicate `SF` paths merged). Line coverage drives a shields.io-shaped badge
+  (≥90 brightgreen, ≥80 green, ≥70 yellow, ≥60 orange, else red; no line data
+  lightgrey) and an optional 0-100 threshold gate with a reason; files are
+  sorted, per-metric hit/found/percent/display, worst file called out, 500-row
+  cap, zero-found metrics stay `n/a`. `POST /api/coverage/import` (400 empty/
+  both/bad input, 422 schema) is fully offline with no ledger; Fuzz-lab
+  "Coverage badge" row + palette entry; unit + API `test_coverage_import*` and
+  e2e `test_coverage_ui`. No llvm-cov/lcov run, file read, socket, process,
+  clock, model or dataset bundle.)
 63. **SAST CI gate + delta + inline suppress** [risk] — fail PRs on new high-severity findings; diff-only results; NOSAST with expiry + owner. *(merges old #65, #66, #67; old #65 done via #87, old #66 done via #88, old #67 done via #89)*
   (done: threshold CI gate + SAST diff + NOSAST waivers with expiry/owner; `POST /api/source/ci/gate|sast/delta|suppress/match` sandbox canned; Container card rows + palette; unit + e2e `test_ci_gate*`, `test_sast_delta*`, `test_suppress*`.)
 64. **Verify-fix retest + flaky detector + coverage-green + dedup** [risk] — one-click finding rescan; appears/disappears flagging; verified/lead/suppressed stats; one finding per vuln; keep the 90% coverage gate green and quarantine flaky e2e (quarantine list + retries, never silent skips). *(merges old #128, #129, #130, #177)*
