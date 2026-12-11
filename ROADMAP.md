@@ -413,7 +413,19 @@ where network/tooling is involved.
     sandbox canned; unit + API `test_s3_policy_lint*`. Offline only — no
     S3/STS/IAM call, bucket listing, object read, file, socket, clock, model or
     dataset bundle.)
-52. **WebSocket fuzz** [risk] — frame mutation + replay. *(was #45; in flight: PR #66)*
+52. **WebSocket fuzz** [risk] — frame mutation + replay. *(was #45)*
+    (done: `services/websocket_fuzz.py` builds deterministic masked RFC 6455
+    client frames offline from a supplied payload — bit flips, 7/16-bit length
+    boundaries, oversized control frames, fragmented messages, invalid UTF-8,
+    lying/truncated length headers, reserved opcode/RSV bits, an unmasked frame
+    and a large data frame — with a fixed mask key so identical input yields
+    identical bytes. `POST /api/ws/fuzz` returns the bounded plan;
+    `replay: true` explicitly upgrades one short-lived connection per case at
+    the operator's `ws://`/`wss://` URL and records response frame metadata
+    (opcode/length/SHA-256) only, never payload bytes, and never runs in sandbox
+    mode. Fuzz-lab "WebSocket frames" row + palette (`wsfuzz`); unit + API
+    `test_websocket_fuzz*` (incl. a local RFC 6455 stub for data/close/handshake
+    failure paths). Offline plan only — no frame sent unless replay is checked.)
 53. **gRPC enumerator + fuzz** [risk] — reflection + payload shapes. *(was #46; in flight: PR #67)*
 54. **GraphQL introspection + fuzz** [risk] — field/depth probes. *(was #47)*
     (done: `services/graphql_import.py` parses an operator-supplied

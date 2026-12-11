@@ -675,6 +675,34 @@ async function graphqlImport() {
   }
 }
 
+async function websocketFuzz() {
+  const payload = $('ws-payload').value;
+  const mutations = $('ws-muts').value.split(',').map((s) => s.trim()).filter(Boolean);
+  const body = { payload, mutations, max_cases: 32 };
+  const replay = $('ws-replay').checked;
+  const url = $('ws-url').value.trim();
+  if (replay && !url) { log('WebSocket replay needs a ws:// URL you own', 'warn'); return; }
+  if (replay) { body.replay = true; body.url = url; }
+  $('ws-body').textContent = replay ? 'sending frame mutations (explicit replay)…' : 'building frame mutations (offline)…';
+  $('ws-status').textContent = '';
+  try {
+    const res = await api('/api/ws/fuzz', { method: 'POST', body });
+    if (!Array.isArray(res.cases)) throw new Error(typeof res.detail === 'string' ? res.detail : 'WebSocket fuzz failed');
+    const kinds = (res.kinds || []).join(', ') || 'none';
+    const head = `${res.case_count || 0} case(s) · ${res.payload_bytes || 0} payload byte(s) · ${kinds}`
+      + (res.omitted ? ` · ${res.omitted} omitted` : '')
+      + (res.replay ? ` · replay ${res.replay.sent || 0} sent (${Object.entries(res.replay.outcomes || {}).map(([k, v]) => `${k} ${v}`).join(', ') || 'no data'})` : ' · offline plan');
+    const sample = (res.cases || []).slice(0, 5).map((c) => `${c.id} · ${c.frame_count} frame(s) · ${c.bytes} byte(s)`);
+    $('ws-body').innerHTML = `<div data-testid="ws-summary">${esc(head)}</div>`
+      + (sample.length ? `<div data-testid="ws-cases">${sample.map(esc).join('<br>')}</div>` : '');
+    $('ws-status').textContent = `${res.case_count || 0} case(s)`;
+    log(`WebSocket fuzz: ${res.case_count || 0} frame mutation(s) ready${res.replay ? ' (replayed)' : ' (offline plan)'}`, 'success');
+  } catch (e) {
+    $('ws-body').textContent = `WebSocket fuzz failed: ${e.message}`;
+    log(`WebSocket fuzz failed: ${e.message}`, 'error');
+  }
+}
+
 async function startRateProbe() {
   const btn = $('btn-rate-start');
   if (btn) btn.disabled = true;
@@ -3058,6 +3086,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-cov-import').addEventListener('click', coverageImport);
   $('btn-oa-import').addEventListener('click', openapiImport);
   $('btn-gql-import').addEventListener('click', graphqlImport);
+  $('btn-ws-fuzz').addEventListener('click', websocketFuzz);
   $('btn-corpus-add').addEventListener('click', corpusAdd);
   $('btn-corpus-list').addEventListener('click', corpusList);
   $('btn-fz-stop').addEventListener('click', async () => { $('btn-fz-stop').hidden = true; $('btn-fz-start').disabled = false; });

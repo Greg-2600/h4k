@@ -504,6 +504,17 @@
             <textarea id="gql-schema" data-testid="gql-schema" rows="3" class="grow" placeholder="Paste GraphQL introspection JSON ({&quot;data&quot;:{&quot;__schema&quot;:…}}) — offline, no query is sent"></textarea>
             <div id="gql-body" data-testid="gql-body" class="muted">Introspection in, sorted operation documents + variable mutation points out. Offline plan only.</div>
             <div class="row">
+              <button class="btn" id="btn-ws-fuzz" data-testid="btn-ws-fuzz">WebSocket frames</button>
+              <input type="text" id="ws-payload" data-testid="ws-payload" value="hello" title="Payload to mutate (frames are built offline)" />
+              <input type="text" id="ws-muts" data-testid="ws-muts" class="grow" placeholder="mutations (optional, comma-separated)" title="bitflip,boundary,control,fragment,invalid_utf8,length_lie,opcode_confusion,oversize,rsv,truncated,unmasked" />
+              <span class="muted" id="ws-status" data-testid="ws-status"></span>
+            </div>
+            <div class="row">
+              <input type="text" id="ws-url" data-testid="ws-url" class="grow" placeholder="ws://127.0.0.1:3138/socket (replay only)" title="Only contacted when replay is checked" />
+              <label class="muted"><input type="checkbox" id="ws-replay" data-testid="ws-replay" /> explicit replay</label>
+            </div>
+            <div id="ws-body" data-testid="ws-body" class="muted">Payload in, masked RFC 6455 frames for boundary/opcode/control/fragment mutations out. Offline plan unless replay is checked.</div>
+            <div class="row">
               <input type="text" id="corpus-name" data-testid="corpus-name" value="seed" title="Seed name (content-addressed by hash)" />
               <input type="text" id="corpus-text" data-testid="corpus-text" class="grow" placeholder="Seed bytes as text (or base64:…)" title="Prefix with base64: for raw bytes" />
               <button class="btn" id="btn-corpus-add" data-testid="btn-corpus-add">Share seed</button>
@@ -965,6 +976,7 @@
         <div class="cmd-item" data-cmd="covbadge" data-tab="exploit" data-btn="btn-cov-import"><span>Exploit: coverage badge from llvm-cov/lcov</span></div>
         <div class="cmd-item" data-cmd="oaspec" data-tab="exploit" data-btn="btn-oa-import"><span>Exploit: OpenAPI spec → fuzz targets</span></div>
         <div class="cmd-item" data-cmd="gqlspec" data-tab="exploit" data-btn="btn-gql-import"><span>Exploit: GraphQL introspection → probe targets</span></div>
+        <div class="cmd-item" data-cmd="wsfuzz" data-tab="exploit" data-btn="btn-ws-fuzz"><span>Exploit: WebSocket frame mutations (opt-in replay)</span></div>
         <div class="cmd-item" data-cmd="rbacaudit" data-tab="exploit" data-btn="btn-rbac-audit"><span>Exploit: audit K8s RBAC grants</span></div>
         <div class="cmd-item" data-cmd="dockerguard" data-tab="exploit" data-btn="btn-docker-guard"><span>Exploit: audit docker socket exposure</span></div>
         <div class="cmd-item" data-cmd="taintsast" data-tab="exploit" data-btn="btn-taint-scan"><span>Exploit: taint-check pasted sources</span></div>
