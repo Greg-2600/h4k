@@ -1686,6 +1686,27 @@ async function auditRbac() {
   }
 }
 
+async function auditDockerGuard() {
+  const host = $('dg-host').value.trim() || '127.0.0.1';
+  $('dg-body').textContent = 'auditing runtime exposure (read-only)…';
+  $('dg-status').textContent = '';
+  try {
+    const engId = await currentEngagementId();
+    const res = await api('/api/docker/guard', {
+      method: 'POST',
+      body: { host, engagement_id: engId || null },
+    });
+    const names = (res.findings || []).map((f) => `${f.kind || 'finding'} (${f.severity || '?'})`).slice(0, 8).join(', ');
+    const state = res.guarded ? 'guarded' : `${res.finding_count || 0} finding(s) · score ${res.score}`;
+    $('dg-body').innerHTML = `<div data-testid="dg-findings">${esc(`${state} · ${res.present_count || 0} socket(s) reachable${res.ingested ? ` · ${res.ingested} in ledger` : ''}${(res.skipped_out_of_scope || []).length ? ' · out of scope (not stored)' : ''}${names ? `: ${names}` : ''}`)}</div>`;
+    $('dg-status').textContent = state;
+    log(`docker guard done: ${state}`, res.guarded ? 'success' : 'warn');
+  } catch (e) {
+    $('dg-body').textContent = `docker guard failed: ${e.message}`;
+    log(`docker guard failed: ${e.message}`, 'error');
+  }
+}
+
 async function startContainerFuzz() {
   const btn = $('btn-cf-start');
   if (btn) btn.disabled = true;
@@ -2935,6 +2956,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-nosast').addEventListener('click', suppressMatch);
   $('btn-verify').addEventListener('click', verifyFix);
   $('btn-rbac-audit').addEventListener('click', auditRbac);
+  $('btn-docker-guard').addEventListener('click', auditDockerGuard);
   $('btn-cve-refresh').addEventListener('click', async () => {
     try { await api('/api/cves/refresh', { method: 'POST' }); log('cve refresh started', 'info'); loadVulns(); }
     catch (e) { log(`cve refresh failed: ${e.message}`, 'error'); }

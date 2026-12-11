@@ -59,6 +59,7 @@ Conventions:
 | `POST` | `/api/nikto` | Standalone nikto web scan |
 | `POST` | `/api/gobuster` | Standalone gobuster content discovery |
 | `POST` | `/api/container_escape` | Escape **detection** (read-only) + explicit helpers |
+| `POST` | `/api/docker/guard` | Runtime socket exposure audit (supplied snapshot or read-only local stat/groups/env probe) + per-finding hardening policy, scope-enforced ledger |
 | `POST` | `/api/lateral` | Routes, SSH/SOCKS tunnels, SMB sessions |
 | `POST` | `/api/db_interrogate` | Enumerate local APIs/DBs for flag-shaped secrets |
 
