@@ -478,6 +478,13 @@
             <textarea id="cov-paste" data-testid="cov-paste" rows="3" class="grow" placeholder="Paste llvm-cov index.html or an lcov .info — one source per import"></textarea>
             <div id="cov-body" data-testid="cov-body" class="muted">llvm-cov HTML or lcov in, a red/green badge + worst file out. Offline.</div>
             <div class="row">
+              <button class="btn" id="btn-oa-import" data-testid="btn-oa-import">OpenAPI targets</button>
+              <input type="text" id="oa-base" data-testid="oa-base" class="grow" placeholder="base URL override (optional, http/https)" title="Overrides the spec server; nothing is fetched" />
+              <span class="muted" id="oa-status" data-testid="oa-status"></span>
+            </div>
+            <textarea id="oa-spec" data-testid="oa-spec" rows="3" class="grow" placeholder="Paste an OpenAPI 3.x / Swagger 2.0 spec (JSON or YAML) — offline, nothing is fetched"></textarea>
+            <div id="oa-body" data-testid="oa-body" class="muted">Spec in, sorted method/URL/parameter mutation points out. Offline plan only.</div>
+            <div class="row">
               <input type="text" id="corpus-name" data-testid="corpus-name" value="seed" title="Seed name (content-addressed by hash)" />
               <input type="text" id="corpus-text" data-testid="corpus-text" class="grow" placeholder="Seed bytes as text (or base64:…)" title="Prefix with base64: for raw bytes" />
               <button class="btn" id="btn-corpus-add" data-testid="btn-corpus-add">Share seed</button>
@@ -936,6 +943,7 @@
         <div class="cmd-item" data-cmd="authprof-save" data-tab="exploit" data-btn="btn-prof-save"><span>Exploit: save auth preset</span></div>
         <div class="cmd-item" data-cmd="sandiff" data-tab="exploit" data-btn="btn-sandiff"><span>Exploit: compare sanitizers on a report</span></div>
         <div class="cmd-item" data-cmd="covbadge" data-tab="exploit" data-btn="btn-cov-import"><span>Exploit: coverage badge from llvm-cov/lcov</span></div>
+        <div class="cmd-item" data-cmd="oaspec" data-tab="exploit" data-btn="btn-oa-import"><span>Exploit: OpenAPI spec → fuzz targets</span></div>
         <div class="cmd-item" data-cmd="rbacaudit" data-tab="exploit" data-btn="btn-rbac-audit"><span>Exploit: audit K8s RBAC grants</span></div>
         <div class="cmd-item" data-cmd="dockerguard" data-tab="exploit" data-btn="btn-docker-guard"><span>Exploit: audit docker socket exposure</span></div>
         <div class="cmd-item" data-cmd="taintsast" data-tab="exploit" data-btn="btn-taint-scan"><span>Exploit: taint-check pasted sources</span></div>

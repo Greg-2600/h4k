@@ -2722,6 +2722,29 @@ class CoverageImportResult(BaseModel):
     limitations: str = ""
 
 
+# ---- OpenAPI import -> fuzz targets (backlog #55) ----
+class OpenApiImportRequest(BaseModel):
+    """One operator-supplied OpenAPI 3.x / Swagger 2.0 document (JSON or YAML).
+
+    The result is a planning list only: nothing is fetched or called. An
+    optional `base_url` overrides the spec's server; `include_methods` limits
+    the operation set; `max_targets` caps the returned target list.
+    """
+
+    spec: str = ""
+    base_url: str = ""
+    include_methods: list[str] = Field(default_factory=list)
+    max_targets: int = Field(default=100, ge=1, le=500)
+
+
+class OpenApiImportResult(BaseModel):
+    targets: list[dict[str, Any]] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    issues: list[str] = Field(default_factory=list)
+    read_only: bool = True
+    limitations: str = ""
+
+
 # ---- session post-exploit recon pack (#30) ----
 class SessionReconRequest(BaseModel):
     """Offline post-exploit session output; all operator-supplied.

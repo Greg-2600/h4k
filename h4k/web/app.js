@@ -621,6 +621,32 @@ async function coverageImport() {
   }
 }
 
+async function openapiImport() {
+  const spec = $('oa-spec').value.trim();
+  if (!spec) { log('OpenAPI import needs a spec (JSON or YAML)', 'warn'); return; }
+  const body = { spec };
+  const base = $('oa-base').value.trim();
+  if (base) body.base_url = base;
+  $('oa-body').textContent = 'parsing spec (offline)…';
+  $('oa-status').textContent = '';
+  try {
+    const res = await api('/api/openapi/import', { method: 'POST', body });
+    if (!Array.isArray(res.targets)) throw new Error(typeof res.detail === 'string' ? res.detail : 'OpenAPI import failed');
+    const s = res.summary || {};
+    const head = `${s.operations || 0} operation(s) · ${s.targets || 0} target(s) · ${s.parameters || 0} param(s) · ${s.auth_operations || 0} auth · ${s.mutating_operations || 0} mutating`;
+    const sample = (res.targets || []).slice(0, 3).map(t => `${t.method} ${t.url || t.path}${t.auth_required ? ' [auth]' : ''}`);
+    const issues = (res.issues || []).slice(0, 3);
+    $('oa-body').innerHTML = `<div data-testid="oa-summary">${esc(head)}</div>`
+      + (sample.length ? `<div data-testid="oa-targets">${sample.map(esc).join('<br>')}</div>` : '')
+      + (issues.length ? `<div class="muted" data-testid="oa-issues">${issues.map(esc).join('<br>')}</div>` : '');
+    $('oa-status').textContent = `${s.targets || 0} target(s)`;
+    log(`OpenAPI import: ${s.targets || 0} fuzz target(s) ready (offline plan)`, 'success');
+  } catch (e) {
+    $('oa-body').textContent = `OpenAPI import failed: ${e.message}`;
+    log(`OpenAPI import failed: ${e.message}`, 'error');
+  }
+}
+
 async function startRateProbe() {
   const btn = $('btn-rate-start');
   if (btn) btn.disabled = true;
@@ -2974,6 +3000,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-prof-list').addEventListener('click', listPresets);
   $('btn-sandiff').addEventListener('click', sanitizerDiff);
   $('btn-cov-import').addEventListener('click', coverageImport);
+  $('btn-oa-import').addEventListener('click', openapiImport);
   $('btn-corpus-add').addEventListener('click', corpusAdd);
   $('btn-corpus-list').addEventListener('click', corpusList);
   $('btn-fz-stop').addEventListener('click', async () => { $('btn-fz-stop').hidden = true; $('btn-fz-start').disabled = false; });

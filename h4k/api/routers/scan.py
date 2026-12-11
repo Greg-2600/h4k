@@ -68,6 +68,8 @@ from schemas import (
     NmapNSEResult,
     NucleiRequest,
     NucleiResult,
+    OpenApiImportRequest,
+    OpenApiImportResult,
     PaginatedJobs,
     PcapSeedRequest,
     PcapSeedResult,
@@ -2904,6 +2906,28 @@ def coverage_import(req: CoverageImportRequest) -> CoverageImportResult:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return CoverageImportResult(**result)
+
+
+@router.post("/openapi/import", response_model=OpenApiImportResult)
+def openapi_import(req: OpenApiImportRequest) -> OpenApiImportResult:
+    """Plan fuzz targets from an operator-supplied OpenAPI/Swagger spec (#55).
+
+    The document is parsed offline into sorted method/URL/parameter/body
+    mutation points. Nothing is fetched or called; the operator chooses a
+    target and runs the fuzzer explicitly.
+    """
+    from services.openapi_import import analyze
+
+    try:
+        result = analyze(
+            spec=req.spec,
+            base_url=req.base_url,
+            include_methods=req.include_methods,
+            max_targets=req.max_targets,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return OpenApiImportResult(**result)
 
 
 @router.post("/fuzz")

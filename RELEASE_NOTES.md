@@ -1,5 +1,42 @@
 # h4k — Release Notes
 
+## Backlog #55 — OpenAPI/Swagger import → fuzz targets
+
+An operator who already has an API spec should not hand-copy endpoints into the
+fuzzer. This adds an offline importer that turns one operator-supplied document
+into a reviewable, deterministic fuzz plan:
+
+- **Two spec generations, two formats.** OpenAPI 3.0/3.1 and Swagger 2.0 are
+  accepted as JSON or YAML (JSON first, YAML fallback). Path-level and
+  operation-level parameters are merged, with local `#/...` `$ref`s resolved
+  through components (unresolved/cyclic refs are reported, never guessed).
+- **What a target carries.** Sorted by path then method: method, URL, content
+  type, a type-derived JSON body template, required/optional body fields,
+  query/header/path/cookie parameters, auth requirement and scheme names,
+  response codes, tags and the exact mutation points (`query:q`, `body:name`, …)
+  the existing HTTP/stateful fuzzers understand.
+- **Honest URL handling.** A spec server URL is used as-is, or a Swagger
+  `schemes`/`host`/`basePath` is assembled; an explicit `base_url` override
+  wins. Server template variables are left untouched and targets are marked
+  `url_resolved: false` instead of inventing a host. Bodies are type-shaped
+  templates, never example values.
+- **Bounded + deterministic.** Paths and methods are sorted, multiple
+  operations on the same path are all kept, `include_methods` narrows the set,
+  and `max_targets` (1-500) caps the list with an explicit omitted count.
+  Duplicate operation ids, remote refs, empty base URLs and non-path keys are
+  reported as issues rather than silently dropped.
+- **Safe by construction.** `POST /api/openapi/import` is fully offline: no
+  fetch, socket, process, file read, clock, model or dataset bundle, and no
+  ledger — the operator still chooses a target and runs the fuzzer explicitly.
+- **UI.** Fuzz-lab "OpenAPI targets" row + palette entry show the operation /
+  target / parameter / auth counts, the first three targets and any issues.
+
+Tests: `tests/test_openapi_import.py` (unit + API, fully offline) covers
+OpenAPI 3.1 and Swagger 2.0 YAML, local refs, path filling, body/parameter
+extraction, auth inheritance, base-URL override, method filtering, target caps,
+missing/template base URLs, unresolved and cyclic refs, duplicate operation
+ids, invalid documents/options and the UI/palette wiring.
+
 ## Backlog #38 — SharpHound JSON ingest → graph overlay
 
 BloodHound collection output is a pile of JSON that normally only BloodHound CE

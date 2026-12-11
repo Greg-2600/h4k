@@ -415,7 +415,15 @@ where network/tooling is involved.
 52. **WebSocket fuzz** [risk] — frame mutation + replay. *(was #45; in flight: PR #66)*
 53. **gRPC enumerator + fuzz** [risk] — reflection + payload shapes. *(was #46; in flight: PR #67)*
 54. **GraphQL introspection + fuzz** [risk] — field/depth probes. *(was #47; in flight: PR #68)*
-55. **OpenAPI import → fuzz** [risk] — spec-driven targets. *(was #48; in flight: PR #69)*
+55. **OpenAPI import → fuzz** [risk] — spec-driven targets. *(was #48)*
+    (done: `services/openapi_import.py` parses operator-supplied OpenAPI 3.0/3.1
+    or Swagger 2.0 JSON/YAML offline, resolves local `#/...` refs, merges
+    path/operation parameters and emits sorted method/URL/content-type/body
+    template/auth/mutation-point fuzz targets with honest unresolved/template
+    URL flags; `POST /api/openapi/import` (400 bad spec, 422 schema) is fully
+    offline with no ledger; Fuzz-lab "OpenAPI targets" row + palette; unit +
+    API `test_openapi_import*`. No fetch, socket, process, file, clock, model or
+    dataset bundle.)
 56. **Header/cookie session fuzz** [risk] — auth-bypass leads. *(was #49; in flight: PR #70)*
 57. **Corpus sync** [debt] — shared corpus dir across runs. *(was #51; in flight: PR #72)*
   (done: `services/corpus.py` content-addressed store under `<data_dir>/corpus` (dedup, 1 MiB/entry, 500-entry cap with oldest-evict, sha validation, per-item-error batch import); `GET|POST /api/corpus`, `POST /api/corpus/import`, `GET|DELETE /api/corpus/{sha}` (400 bad data/sha, 404 missing); Fuzz-lab Share-seed row + Corpus list + palette; unit + e2e `test_corpus*`.)
