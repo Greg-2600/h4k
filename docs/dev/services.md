@@ -103,6 +103,7 @@ One line per service: what it does, what it touches, and how to test it.
 | `fuzz_workbench.py` | offline fuzz workbench: dictionary merge/presets + b64/url/hex/html/unicode/json encoders + HMAC JWT builder + regex tester with highlight spans |
 | `pcap_seeds.py` | offline classic-pcap reader → sequence-reassembled, SHA-256 deduped per-flow fuzz seeds + opt-in verbatim TCP replay; no upload, sandbox canned |
 | `coverage_import.py` | offline llvm-cov HTML summary-table / lcov import → per-file + total coverage, shields.io-shaped badge and optional line-coverage gate; no llvm-cov/lcov run, file read or network |
+| `openapi_import.py` | offline OpenAPI 3.x / Swagger 2.0 JSON or YAML → sorted fuzz targets (method, URL, parameters, type-shaped body, auth, mutation points); local refs only; no fetch, socket, file read or ledger |
 | `demo_seed.py` | sandbox-only 5-minute talk seed: canned engagement + deterministic UI-backed run sheet (counts only, no credential values) |
 | `engagement_timeline.py` | read-only engagement chronology: stored timestamps → sorted events, phases, milestones and gaps; markdown export; passwords never copied |
 | `session_recon.py` | offline session post-exploit recon: sysinfo/getuid/env/network/process normalization + masked loot labels + supplied-time timeline; secret values never accepted |

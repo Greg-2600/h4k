@@ -180,6 +180,7 @@ Conventions:
 | `GET` | `/api/container_fuzz/{id}` | Job progress + candidates |
 | `POST` | `/api/pcap/seeds` | Classic pcap (base64) → deduped per-flow fuzz seeds; `replay: true` sends one chosen seed verbatim to an explicit lab target |
 | `POST` | `/api/coverage/import` | llvm-cov HTML summary or lcov tracefile → totals + per-file coverage + shields.io-shaped badge; optional `threshold` gate; offline |
+| `POST` | `/api/openapi/import` | OpenAPI 3.x / Swagger 2.0 spec (JSON or YAML) → sorted fuzz targets with parameters, body template, auth and mutation points; offline, `max_targets` 1-500 |
 
 ---
 
