@@ -439,7 +439,16 @@ where network/tooling is involved.
 57. **Corpus sync** [debt] — shared corpus dir across runs. *(was #51; in flight: PR #72)*
   (done: `services/corpus.py` content-addressed store under `<data_dir>/corpus` (dedup, 1 MiB/entry, 500-entry cap with oldest-evict, sha validation, per-item-error batch import); `GET|POST /api/corpus`, `POST /api/corpus/import`, `GET|DELETE /api/corpus/{sha}` (400 bad data/sha, 404 missing); Fuzz-lab Share-seed row + Corpus list + palette; unit + e2e `test_corpus*`.)
 58. **AFL++ persistent runner** [wow] — harness + stats. *(was #52; in flight: PR #73)*
-59. **Crash bisection** [wow] — input halve to minimal trigger. *(was #54; in flight: PR #75)*
+59. **Crash bisection** [wow] — input halve to minimal trigger.
+  (done: `services/bisect.py` generic delta-debugging (ddmin) over any pasted
+  input — offline `marker` mode keeps the smallest substring containing the
+  operator's token, opt-in `http` mode replays shrunken candidates at the
+  operator's own URL only (status >= `status_ge` or response marker); every
+  candidate lands in a bounded, deterministic trace. `POST /api/fuzz/bisect`
+  (400 no input/no signal/bad base64/oversize/bad scheme) is sandbox canned;
+  unit (incl. `ddmin` round cap, binary marker, local stub HTTP servers, real
+  sandbox-mode refusal) + API `test_bisect*`. Offline by default — no libFuzzer
+  binary, file, process, clock, model or dataset bundle.)
 60. **PCAP → seed replay** [wow] — deterministic fuzz seeds. *(was #55)*
    (done: `services/pcap_seeds.py` stdlib classic-pcap reader (both endiannesses, micro/nanosecond, Ethernet/802.1Q, Linux SLL and raw IPv4/TCP) reassembles each directed flow in sequence order, drops retransmits/overlaps, and returns one SHA-256 deduped seed per unique payload with honest caps and limits; `POST /api/pcap/seeds` parses pasted base64 and, only when `replay: true`, sends one chosen seed verbatim over TCP to the explicit lab target and records a bounded response excerpt (never in sandbox); unit + API `test_pcap_seeds*`. Offline parse only — no upload; replay is opt-in and contacts only the supplied host.)
 61. **Stateful fuzz + auth profiles** [risk] — login → authed-flow fuzz. *(was #56, #58)*

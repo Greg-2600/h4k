@@ -230,6 +230,33 @@ class FuzzResult(BaseModel):
     sanitizer: dict[str, Any] = {}  # replay recipe + plausible bug classes
 
 
+class BisectRequest(BaseModel):
+    """Halve a crashing input to its minimal trigger (Backlog #59)."""
+
+    input: str | None = None
+    input_b64: str | None = None
+    marker: str = ""
+    url: str = ""
+    method: str = "POST"
+    status_ge: int = 500
+    max_rounds: int = 64
+    timeout: float = 2.0
+
+
+class BisectResult(BaseModel):
+    __test__ = False  # not a pytest test class despite the name
+
+    mode: str = "marker"
+    minimal: str = ""
+    minimal_b64: str = ""
+    original_size: int = 0
+    minimal_size: int = 0
+    reduced: bool = False
+    rounds: int = 0
+    trace: list[dict[str, Any]] = []
+    note: str = ""
+
+
 class Report(BaseModel):
     target: str
     mode: ScanMode
