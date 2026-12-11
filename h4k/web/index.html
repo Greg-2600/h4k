@@ -204,6 +204,18 @@
           </div>
         </div>
         <div class="card">
+          <div class="card-head"><h2>SNMP hygiene</h2><span class="spacer"></span><span class="muted">community + walk · offline</span></div>
+          <div class="card-body">
+            <div class="row">
+              <input type="text" id="snmp-host" data-testid="snmp-host" value="127.0.0.1" title="Host label for the ledger (nothing is sent here)" />
+              <button class="btn" id="btn-snmp-audit" data-testid="btn-snmp-audit">Audit SNMP</button>
+              <span class="muted" id="snmp-status" data-testid="snmp-status"></span>
+            </div>
+            <textarea id="snmp-obs" data-testid="snmp-obs" rows="3" class="grow" placeholder="version=2c access=read-write community=public&#10;1.3.6.1.2.1.1.1.0 = STRING: …&#10;1.3.6.1.2.1.25.4.2.1.2.1"></textarea>
+            <div id="snmp-body" data-testid="snmp-body" class="muted">Paste communities and numeric OIDs you already collected. Factory names are reported; other communities and walk values are not stored.</div>
+          </div>
+        </div>
+        <div class="card">
           <div class="card-head"><h2>Intel import</h2><span class="spacer"></span><span class="muted">your Shodan/Censys JSON, no keys · opt-in</span></div>
           <div class="card-body">
             <div class="row">
@@ -933,6 +945,7 @@
         <div class="cmd-item" data-cmd="nuclei" data-tab="recon" data-btn="btn-nuclei"><span>Recon: nuclei CVE scan (offline bundle)</span></div>
         <div class="cmd-item" data-cmd="gobuster" data-tab="recon" data-btn="btn-gobuster"><span>Recon: gobuster content discovery</span></div>
         <div class="cmd-item" data-cmd="smb" data-tab="recon" data-btn="btn-smb-enum"><span>Recon: enumerate SMB shares (read-only)</span></div>
+        <div class="cmd-item" data-cmd="snmpaudit" data-tab="recon" data-btn="btn-snmp-audit"><span>Recon: SNMP community + walk hygiene</span></div>
         <div class="cmd-item" data-cmd="intel" data-tab="recon" data-btn="btn-intel-import"><span>Recon: intel import (BYO Shodan/Censys JSON)</span></div>
         <div class="cmd-item" data-cmd="spider" data-tab="recon" data-btn="btn-spider"><span>Recon: DAST spider crawl (same-origin + auth)</span></div>
         <div class="cmd-item" data-cmd="ssrfprobe" data-tab="recon" data-btn="btn-ssrf-probe"><span>Recon: SSRF metadata pack (opt-in)</span></div>

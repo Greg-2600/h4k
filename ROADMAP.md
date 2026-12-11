@@ -313,7 +313,8 @@ where network/tooling is involved.
   /api/engagement/{id}/compare/{other_id}` (404 unknown, `fmt=md` handoff) is
   read-only; unit + API `test_engagement_compare*`. Offline only — no request,
   socket, file, clock, model or dataset bundle.)
-33. **SNMP community sweep** [risk] — community + MIB walk, opt-in. *(was #17; in flight: PR #38)*
+33. **SNMP community sweep** [risk] — community + MIB walk, opt-in. *(was #17)*
+    (done: `services/snmp_audit.py` audits operator-supplied communities and numeric walk rows offline — factory communities are named, every other community / SNMPv3 user / varbind value is dropped, v1/v2c cleartext, writable communities, noAuthNoPriv/authNoPriv and a curated sensitive-MIB set are scored; `POST /api/snmp/audit` (400 empty/bad, 404 unknown engagement) ledgers findings on the labeled host scope-enforced, sandbox canned; Recon card + palette; unit + API `test_snmp_audit*`. No packet, snmpwalk, community guess, file, socket, clock, model or dataset.)
 34. **mDNS/SSDP persistent map** [risk] — sweeps persist as assets. *(was #19; in flight: PR #40)*
   (done: `services/zeroconf_map.py` normalize + scope-enforced asset ledger; `POST /api/firetv/mdns|ssdp` take `engagement_id` + sandbox canned; Fire TV card sweep buttons; unit + e2e `test_zeroconf*`.)
 35. **Shodan/Censys BYO import** [risk] — JSON → leads, no key in repo. *(was #21; in flight: PR #42)*

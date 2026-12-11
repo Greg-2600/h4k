@@ -1242,6 +1242,33 @@ async function listSuppressions() {
   } catch (e) { $('sup-body').textContent = `list failed: ${e.message}`; }
 }
 
+async function auditSnmp() {
+  const host = $('snmp-host').value.trim() || '127.0.0.1';
+  const observations = $('snmp-obs').value;
+  $('snmp-body').textContent = 'auditing SNMP hygiene (offline)…';
+  $('snmp-status').textContent = '';
+  try {
+    const engId = await currentEngagementId();
+    const res = await apiOrThrow('/api/snmp/audit', {
+      method: 'POST',
+      body: { host, observations, engagement_id: engId || null },
+    });
+    const names = (res.findings || []).map((f) => `${f.kind || 'finding'} (${f.severity || '?'})`).slice(0, 8).join(', ');
+    const state = res.hardened
+      ? `hardened · score ${res.score}`
+      : `${res.finding_count || 0} finding(s) · score ${res.score}`;
+    const notes = (res.issues || []).length ? ` · ${res.issues.length} note(s)` : '';
+    const ledger = res.ingested ? ` · ${res.ingested} in ledger` : '';
+    const skipped = (res.skipped_out_of_scope || []).length ? ' · out of scope (not stored)' : '';
+    $('snmp-body').innerHTML = `<div data-testid="snmp-findings">${esc(`${state}${ledger}${skipped}${notes}${names ? `: ${names}` : ''}`)}</div>`;
+    $('snmp-status').textContent = state;
+    log(`SNMP audit done: ${state}`, res.hardened ? 'success' : 'warn');
+  } catch (e) {
+    $('snmp-body').textContent = `SNMP audit failed: ${e.message}`;
+    log(`SNMP audit failed: ${e.message}`, 'error');
+  }
+}
+
 async function runSmbEnum() {
   const target = $('smb-target').value.trim() || $('target').value.trim();
   if (!target) { log('smb needs a target', 'warn'); return; }
@@ -2993,6 +3020,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-nse-run').addEventListener('click', runNse);
   $('btn-cpe').addEventListener('click', runCpeCorrelate);
   $('btn-smb-enum').addEventListener('click', runSmbEnum);
+  $('btn-snmp-audit').addEventListener('click', auditSnmp);
   $('btn-gobuster').addEventListener('click', runGobuster);
   $('btn-nuclei').addEventListener('click', runNuclei);
   $('btn-ssrf-probe').addEventListener('click', runSsrfProbe);

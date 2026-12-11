@@ -1,5 +1,28 @@
 # h4k — Release Notes
 
+## Backlog #33 — SNMP community and walk hygiene
+
+An operator who already walked an agent should not have to re-read the raw
+community string and the MIB dump to see what is wrong with it. This adds an
+offline audit that scores one paste:
+
+- **What it reads.** A JSON list/object or a line form (`version=2c
+  access=read-write community=public` plus numeric OID rows, including
+  `snmpwalk -On` lines). Named `IF-MIB::` rows are skipped with a note.
+- **What it flags.** Factory communities (the name is the finding; write
+  access raises it to critical), writable communities, SNMPv1/v2c cleartext,
+  SNMPv3 `noAuthNoPriv` / `authNoPriv`, and a curated set of sensitive tables
+  (process, routing, TCP, USM, VACM, community). Writable objects are called
+  out separately.
+- **What it refuses to keep.** Any non-factory community, SNMPv3 username, and
+  every varbind value is dropped before the result, the finding text, or the
+  ledger row is built. The audit does not guess communities and does not send
+  a packet.
+- **Where it shows up.** `POST /api/snmp/audit` ledgers findings on the labeled
+  host when an engagement is in scope (out-of-scope hosts are skipped). The
+  Recon "SNMP hygiene" card and the palette (`snmpaudit`) render the score.
+  Sandbox mode returns a canned factory-community walk.
+
 ## Backlog #54 — GraphQL introspection import → probe targets
 
 A GraphQL API often tells you its whole field graph when asked, but turning that
