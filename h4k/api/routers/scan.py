@@ -105,6 +105,8 @@ from schemas import (
     TsharkRequest,
     TsharkResult,
     VulnLeadsRequest,
+    WebSocketFuzzRequest,
+    WebSocketFuzzResult,
     ZapRequest,
     ZapResult,
 )
@@ -4377,6 +4379,51 @@ def pcap_seeds(req: PcapSeedRequest) -> PcapSeedResult:
         except (ValueError, TypeError) as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
     return PcapSeedResult(**result)
+
+
+@router.post("/ws/fuzz", response_model=WebSocketFuzzResult)
+def websocket_fuzz(req: WebSocketFuzzRequest) -> WebSocketFuzzResult:
+    """Build deterministic WebSocket frame mutations (Backlog #52).
+
+    The plan is fully offline: a supplied payload becomes masked client
+    frames for bit flips, length boundaries, control-frame/opcode/RSV
+    violations, fragmentation, invalid UTF-8, lying/truncated lengths, an
+    unmasked frame and a large data frame. `replay: true` explicitly upgrades
+    one connection per case at `url` and records bounded response metadata;
+    it never runs in sandbox mode and never contacts anything else.
+    """
+    from services import sandbox as sandbox_mode
+    from services.websocket_fuzz import build_plan, replay_cases, sandbox_result
+
+    try:
+        plan = build_plan(req.payload, req.mutations, max_cases=req.max_cases)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    result: dict[str, Any] = sandbox_result() if sandbox_mode.enabled() else plan
+    if not req.replay:
+        result["replay"] = None
+        return WebSocketFuzzResult(**result)
+    if not (req.url or "").strip():
+        raise HTTPException(status_code=400, detail="url required for replay")
+    if result.get("sandbox"):
+        result["replay"] = {
+            "url": req.url,
+            "sent": 0,
+            "outcomes": {},
+            "note": "sandbox: canned result, no frames sent",
+        }
+        return WebSocketFuzzResult(**result)
+    try:
+        result["replay"] = replay_cases(
+            req.url or "",
+            result.get("cases") or [],
+            headers=req.headers,
+            timeout=req.timeout,
+            max_cases=req.max_replay,
+        )
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return WebSocketFuzzResult(**result)
 
 
 @router.get("/nuclei/templates")

@@ -1,5 +1,35 @@
 # h4k — Release Notes
 
+## Backlog #52 — WebSocket frame mutation + replay
+
+A WebSocket endpoint can accept an upgrade and still mishandle the frames
+inside it. This adds a stdlib-only frame-level fuzzer that starts from one
+operator-supplied payload:
+
+- **Offline plan first.** `POST /api/ws/fuzz` emits deterministic, masked RFC
+  6455 client frames: bit flips, 7/16-bit length boundaries, an oversized
+  control frame, reserved opcode/RSV bits, a fragmented message, invalid UTF-8,
+  a lying length header, a physically truncated frame, an unmasked client frame
+  and a large data frame. A fixed mask key makes identical input produce
+  identical bytes.
+- **Explicit replay only.** `replay: true` opens one short-lived connection per
+  case at the supplied `ws://`/`wss://` URL, performs the upgrade, sends the
+  frames and records response opcode/length/SHA-256 metadata. Response payload
+  bytes are never echoed, redirects are not followed, and nothing is sent in
+  sandbox mode.
+- **Bounded and honest.** Payloads (16 KiB), cases (64), replay cases (64),
+  headers (32), timeouts (0.1-10 s) and response reads are capped. A failed
+  upgrade is classified as `handshake_failed`; per-case network errors never
+  abort the rest of the plan.
+- **UI.** Fuzz-lab "WebSocket frames" row + palette (`wsfuzz`); replay stays
+  behind an unchecked box so the default click is an offline plan.
+
+Tests: `tests/test_websocket_fuzz.py` covers the frame codec (all three length
+encodings, masked/unmasked, every truncation path), mutation specifics and
+determinism, input/cap validation, a local RFC 6455 stub for data/close/
+handshake-failure paths, send/connect error isolation, the API (plan, 400s,
+422s, sandbox canned) and the UI/palette wiring.
+
 ## Backlog #33 — SNMP community and walk hygiene
 
 An operator who already walked an agent should not have to re-read the raw
