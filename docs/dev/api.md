@@ -60,6 +60,7 @@ Conventions:
 | `POST` | `/api/gobuster` | Standalone gobuster content discovery |
 | `POST` | `/api/container_escape` | Escape **detection** (read-only) + explicit helpers |
 | `POST` | `/api/docker/guard` | Runtime socket exposure audit (supplied snapshot or read-only local stat/groups/env probe) + per-finding hardening policy, scope-enforced ledger |
+| `POST` | `/api/snmp/audit` | Offline SNMP community + numeric-walk hygiene (factory names reported, other communities and walk values dropped), scope-enforced ledger |
 | `POST` | `/api/lateral` | Routes, SSH/SOCKS tunnels, SMB sessions |
 | `POST` | `/api/db_interrogate` | Enumerate local APIs/DBs for flag-shaped secrets |
 

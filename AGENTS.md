@@ -143,6 +143,7 @@ CTF / lab toolkit (opt-in, each explicit):
   docker-group tries + host audit, read-only, no password)
 - `POST /api/privesc/suggest` (10-check read-only checklist, sandbox canned)
 - `POST /smb/shares` (read-only share inventory, null session default) + `GET /api/engagement/{id}/shares` (ledger, also in graph payload)
+- `POST /api/snmp/audit` (offline SNMP community + numeric-walk hygiene; factory names reported, other communities and walk values dropped; scope-enforced ledger)
 
 Engagement (persistent memory + cred propagation, engagement router):
 
@@ -277,6 +278,7 @@ Health/diagnostic:
 | `openapi_import.py` | offline OpenAPI 3.x / Swagger 2.0 JSON or YAML → sorted method/URL/parameter/body/auth fuzz targets; local refs only, no fetch, socket, file read or ledger |
 | `graphql_import.py` | offline GraphQL introspection JSON → sorted operation documents, nested type-shaped selections, typed variable defaults and argument/field mutation points; depth/target caps, no query, socket, file read or ledger |
 | `smb_shares.py` | read-only SMB share inventory (smbclient/smbmap parse, scope-enforced share ledger + graph payload) |
+| `snmp_audit.py` | offline SNMP community + numeric-walk hygiene: factory communities named, other communities/usernames/values dropped, cleartext/writable/v3-level/sensitive-MIB findings; scope-enforced ledger, sandbox canned |
 | `cvss.py` | CVSS v3.1 exact base scoring + v4.0 validated/operator-asserted score, severity bands (powers re-score overrides) |
 | `hygiene.py` | read-only credential hygiene: reuse/weak/default summary + score over verified creds |
 | `iam_key_hygiene.py` | offline IAM access-key hygiene: age/rotation + idle/never-used + inactive residue + root-account keys, masked ids, supplied-time clock, scope-enforced ledger |

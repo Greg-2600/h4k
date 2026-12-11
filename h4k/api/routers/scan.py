@@ -88,6 +88,8 @@ from schemas import (
     ShardFuzzResult,
     SmbSharesRequest,
     SmbSharesResult,
+    SnmpAuditRequest,
+    SnmpAuditResult,
     SpiderRequest,
     SpiderResult,
     SqlmapRequest,
@@ -4515,6 +4517,69 @@ def smb_shares_enum(req: SmbSharesRequest) -> SmbSharesResult:
         **{
             **result,
             "target": req.target,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
+def _snmp_host(host: str) -> str:
+    return (host or "127.0.0.1").strip()[:100] or "127.0.0.1"
+
+
+@router.post("/snmp/audit", response_model=SnmpAuditResult)
+def snmp_audit_api(req: SnmpAuditRequest) -> SnmpAuditResult:
+    """Audit supplied SNMP communities and numeric walk rows.
+
+    Offline: nothing is sent to ``host``. Factory community names are
+    reported; every other community, username and varbind value is dropped.
+    ``engagement_id`` ledgers findings on ``host`` (scope-enforced). Sandbox
+    returns a canned result. An empty body is accepted only in sandbox.
+    """
+    from services import sandbox as sandbox_mode
+    from services.snmp_audit import (
+        analyze,
+        is_blank,
+        normalize_observations,
+        sandbox_result,
+        to_ledger,
+    )
+
+    host = _snmp_host(req.host)
+    try:
+        if is_blank(req.observations):
+            if not sandbox_mode.enabled():
+                raise ValueError("observations required")
+            result = sandbox_result()
+        else:
+            normalize_observations(req.observations)
+            result = (
+                sandbox_result()
+                if sandbox_mode.enabled()
+                else analyze(req.observations)
+            )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return SnmpAuditResult(
+        **{
+            **result,
+            "host": host,
+            "port": req.port,
             "ingested": ingested,
             "skipped_out_of_scope": skipped,
         }

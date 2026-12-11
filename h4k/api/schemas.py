@@ -732,6 +732,42 @@ class SmbSharesResult(BaseModel):
     skipped_out_of_scope: list[str] = []
 
 
+class SnmpAuditRequest(BaseModel):
+    """Offline SNMP community and walk hygiene audit (operator-supplied).
+
+    ``observations`` is a JSON list/object or the line form
+    (``version=2c access=read-write community=public`` plus numeric OIDs).
+    Nothing in this request is sent to ``host``.
+    """
+
+    host: str = "127.0.0.1"
+    port: int = Field(default=161, ge=1, le=65535)
+    observations: Any = None
+    engagement_id: str | None = None
+
+
+class SnmpAuditResult(BaseModel):
+    host: str = ""
+    port: int = 161
+    observations: int = 0
+    varbinds: int = 0
+    values_ignored: int = 0
+    unclassified_oids: int = 0
+    summaries: list[dict[str, Any]] = Field(default_factory=list)
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    finding_count: int = 0
+    by_severity: dict[str, int] = Field(default_factory=dict)
+    score: int = 100
+    hardened: bool = True
+    recommendations: list[str] = Field(default_factory=list)
+    issues: list[str] = Field(default_factory=list)
+    read_only: bool = True
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = Field(default_factory=list)
+
+
 class NiktoRequest(BaseModel):
     """Standalone nikto web vulnerability scan."""
 
