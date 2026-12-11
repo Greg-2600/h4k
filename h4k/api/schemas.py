@@ -939,6 +939,42 @@ class KubeletAuditResult(BaseModel):
     skipped_out_of_scope: list[str] = []
 
 
+# ---- Docker socket guard (#47) ----
+class DockerGuardRequest(BaseModel):
+    """Runtime exposure audit request (read-only, offline snapshot optional).
+
+    With no `snapshot`, the API stats well-known daemon socket paths, checks
+    this process's group ids and reads `DOCKER_HOST`. Supplying `snapshot`
+    audits that structure instead, so another machine can be reviewed
+    deterministically. Nothing here contacts a daemon.
+    """
+
+    host: str = "127.0.0.1"
+    snapshot: Any = None
+    engagement_id: str | None = None
+
+
+class DockerGuardResult(BaseModel):
+    host: str = ""
+    sockets: list[dict[str, Any]] = Field(default_factory=list)
+    socket_count: int = 0
+    present_count: int = 0
+    docker_group_member: bool = False
+    docker_host: str = ""
+    daemon_hosts: list[str] = Field(default_factory=list)
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    finding_count: int = 0
+    by_severity: dict[str, int] = Field(default_factory=dict)
+    score: int = 100
+    guarded: bool = True
+    recommendations: list[str] = Field(default_factory=list)
+    read_only: bool = True
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = Field(default_factory=list)
+
+
 # ---- SQLMap ----
 class SqlmapRequest(BaseModel):
     """SQLMap automated SQL injection scan request."""

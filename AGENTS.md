@@ -132,7 +132,7 @@ Host recon/scan:
 CTF / lab toolkit (opt-in, each explicit):
 
 - `POST /zap`, `POST /john`, `POST /aircrack`, `POST /tshark/pcap`, `POST /tshark/live`
-- `POST /nmap/nse`, `GET /api/nse/suggest` (offline script picker) + `GET /api/nse/services`, `POST /tls/fingerprint` (handshake inventory + C2 leads) + `POST /tls/inventory` (cert inventory + ledger), `GET /api/intel/formats` + `POST /api/intel/import` (BYO Shodan/Censys JSON, no keys), `POST /nikto`, `POST /ssrf/probe` (metadata SSRF pack + ledger), `POST /nuclei` (+ `GET /nuclei/templates` offline bundle), `POST /gobuster`, `POST /jwt/test` (JWT audit + alg-confusion + ledger), `POST /kubelet/audit` (read-only kubelet exposure audit + ledger), `POST /rbac/audit` (offline K8s RBAC audit + ledger), `POST /container_escape`, `POST /lateral`, `POST /db_interrogate`
+- `POST /nmap/nse`, `GET /api/nse/suggest` (offline script picker) + `GET /api/nse/services`, `POST /tls/fingerprint` (handshake inventory + C2 leads) + `POST /tls/inventory` (cert inventory + ledger), `GET /api/intel/formats` + `POST /api/intel/import` (BYO Shodan/Censys JSON, no keys), `POST /nikto`, `POST /ssrf/probe` (metadata SSRF pack + ledger), `POST /nuclei` (+ `GET /nuclei/templates` offline bundle), `POST /gobuster`, `POST /jwt/test` (JWT audit + alg-confusion + ledger), `POST /kubelet/audit` (read-only kubelet exposure audit + ledger), `POST /rbac/audit` (offline K8s RBAC audit + ledger), `POST /docker/guard` (socket exposure detect + policy + ledger), `POST /container_escape`, `POST /lateral`, `POST /db_interrogate`
 - `POST /kerberos/asrep`, `POST /kerberos/kerberoast` (explicit roast, optional John crack)
 - `POST /firetv/*` (recon, mdns, ssdp, connect, pair, state, shell, keyevent,
   apps, pull, screenshot, logcat, install, disconnect — Fire TV / Android TV via adb;
@@ -276,6 +276,7 @@ Health/diagnostic:
 | `iam_key_hygiene.py` | offline IAM access-key hygiene: age/rotation + idle/never-used + inactive residue + root-account keys, masked ids, supplied-time clock, scope-enforced ledger |
 | `s3_policy_lint.py` | offline S3 bucket-policy/ACL public-exposure lint: anonymous + any-AWS-account Allow statements, public ACL groups, condition quality and public-access-block state; policy bodies never echoed, scope-enforced ledger |
 | `iac_scan.py` | offline Terraform/HCL misconfiguration scan: world-open ingress, public ACLs/databases, unencrypted storage, wildcard IAM, disabled deletion protection and literal secrets; secret values never echoed, scope-enforced ledger |
+| `docker_guard.py` | docker/containerd/podman socket exposure audit: supplied snapshot or read-only local probe (stat, groups, `DOCKER_HOST`), per-finding hardening policy; userinfo scrubbed, scope-enforced ledger, sandbox canned |
 | `engagement_timeline.py` | read-only engagement chronology from stored timestamps (phases, milestones, gaps, markdown export; passwords never copied) |
 | `rescan.py` | per-engagement scheduled recon passes (due-check + digest MD) |
 | `demo_seed.py` | one-click 5-minute talk seed: sandbox-only canned engagement + deterministic UI-backed run sheet (counts only, no credential values) |

@@ -1,5 +1,42 @@
 # h4k — Release Notes
 
+## Backlog #47 — Docker socket guard
+
+A reachable container-runtime socket is root for the host, but it is easy to
+forget which analysis container was given `/var/run/docker.sock` and why. This
+adds a deterministic exposure audit that pairs every signal with the hardening
+step that removes it:
+
+- **Two honest inputs.** An operator-supplied snapshot (audits another machine
+  offline) or a read-only local probe that only `stat`s well-known
+  Docker/containerd/podman socket paths, checks this process's group ids and
+  reads `DOCKER_HOST`/`DOCKER_TLS_VERIFY`. Nothing opens a socket, calls the
+  daemon API, runs a container or reads `daemon.json`.
+- **What it flags.** A reachable socket is HIGH; a world-writable socket is
+  CRITICAL (`CWE-732`); a non-socket at a well-known daemon path is LOW; and an
+  unauthenticated wildcard TCP `DOCKER_HOST` or daemon listener is CRITICAL
+  (`CWE-306`, loopback-with-TLS stays MEDIUM). `docker`-group membership is
+  HIGH (`CWE-269`, root-equivalent).
+- **Policy, not just severity.** Every finding carries a concrete step — drop
+  the mount, proxy the socket, tighten to `root:docker 0660`, leave the
+  daemon group, or require mutual TLS — plus recommendations and a transparent
+  0-100 score.
+- **Secret hygiene.** A `DOCKER_HOST` may embed `user:password@`; userinfo is
+  stripped before the value is returned, echoed in a finding or ledgered.
+- **API + ledger.** `POST /api/docker/guard` (400 bad snapshot, 404 unknown
+  engagement) records findings on the labeled host only when in scope; sandbox
+  returns canned data. Container card row + palette entry.
+- **Safe by construction.** No daemon call, container launch, socket open,
+  daemon.json read, process or clock. The local probe hooks are injectable, so
+  tests never depend on the CI host's sockets.
+
+Tests: `tests/test_docker_guard.py` (unit + API, fully offline) covers snapshot
+normalization/limits, exposed/world-writable/unexpected sockets, group
+membership, TCP severity bands (wildcard/loopback/TLS), userinfo scrubbing,
+daemon-host dedupe, score/count rollups, the injected local probe (symlink
+dedupe, absent paths, env), ledger mapping/dedupe, sandbox determinism,
+unknown-engagement 404 and scope enforcement.
+
 ## Backlog #62 — Coverage import: llvm-cov HTML / lcov → badge
 
 Coverage is the number that tells an operator whether a fuzz run is worth

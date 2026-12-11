@@ -333,6 +333,17 @@ where network/tooling is involved.
 45. **Chisel/sshuttle pivot + SOCKS-aware scan** [risk] — one-click tunnel + proxied rescan. *(was #34, #35; in flight: PR #55)*
 46. **Container image scan** [risk] — trivy image → engagement vulns. *(was #36; in flight: PR #57)*
 47. **Docker socket guard** [risk] — detect + policy suggestion. *(was #38; in flight: PR #59)*
+    (done: `services/docker_guard.py` audits a runtime exposure snapshot
+    (supplied for another machine, or a read-only local probe that only stats
+    well-known daemon sockets, checks process group ids and reads
+    `DOCKER_HOST`) and pairs every finding — reachable socket, world-writable
+    socket, non-socket at a daemon path, `docker`-group membership,
+    unauthenticated TCP `DOCKER_HOST`/daemon listener — with a concrete
+    hardening policy, CWE and a 0-100 score; `DOCKER_HOST` userinfo is scrubbed
+    and never echoed; `POST /api/docker/guard` (400 bad snapshot, 404 unknown
+    engagement) ledgers findings on the labeled host scope-enforced, sandbox
+    canned; unit + API `test_docker_guard*`. Read-only — no daemon API call,
+    container run, socket open, daemon.json read or clock.)
 48. **Helm chart SAST** [risk] — templating + secret checks. *(was #40)*
     (done: `services/helm_audit.py` audits operator-supplied chart files
     offline with line-oriented checks that tolerate `{{ ... }}` templates:

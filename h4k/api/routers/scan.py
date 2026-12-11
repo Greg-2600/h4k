@@ -34,6 +34,8 @@ from schemas import (
     CoverageImportResult,
     DBInterrogateRequest,
     DeepAttackRequest,
+    DockerGuardRequest,
+    DockerGuardResult,
     FireTVRequest,
     FireTVResult,
     FuzzProfile,
@@ -3647,6 +3649,64 @@ def kubelet_audit_api(req: KubeletAuditRequest) -> KubeletAuditResult:
     return KubeletAuditResult(
         **{
             **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
+@router.post("/docker/guard", response_model=DockerGuardResult)
+def docker_guard_api(req: DockerGuardRequest) -> DockerGuardResult:
+    """Audit container-runtime exposure and pair it with hardening policy.
+
+    With no `snapshot` this stats well-known daemon socket paths, checks the
+    process group ids and reads `DOCKER_HOST` (read-only; no daemon call, no
+    container run). A supplied `snapshot` audits that structure instead, which
+    keeps reviews of another machine deterministic. `engagement_id` ledgers
+    findings as vulns on `host` (scope-enforced). Sandbox returns canned data.
+    """
+    from services import sandbox as sandbox_mode
+    from services.docker_guard import (
+        analyze,
+        collect_snapshot,
+        normalize_snapshot,
+        sandbox_result,
+        to_ledger,
+    )
+
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    snapshot = None
+    if req.snapshot is not None:
+        try:
+            snapshot = normalize_snapshot(req.snapshot)
+        except ValueError as exc:
+            from fastapi import HTTPException
+
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        result = analyze(snapshot if snapshot is not None else collect_snapshot())
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from fastapi import HTTPException
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return DockerGuardResult(
+        **{
+            **result,
+            "host": host,
             "ingested": ingested,
             "skipped_out_of_scope": skipped,
         }
