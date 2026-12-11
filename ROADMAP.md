@@ -414,7 +414,18 @@ where network/tooling is involved.
     dataset bundle.)
 52. **WebSocket fuzz** [risk] — frame mutation + replay. *(was #45; in flight: PR #66)*
 53. **gRPC enumerator + fuzz** [risk] — reflection + payload shapes. *(was #46; in flight: PR #67)*
-54. **GraphQL introspection + fuzz** [risk] — field/depth probes. *(was #47; in flight: PR #68)*
+54. **GraphQL introspection + fuzz** [risk] — field/depth probes. *(was #47)*
+    (done: `services/graphql_import.py` parses an operator-supplied
+    introspection result (data envelope, bare `__schema` or raw schema) offline
+    into sorted operation documents with nested type-shaped selections, typed
+    variable defaults, inline nested arguments, argument/field mutation points
+    and list/deprecated flags; abstract types use the first declared possible
+    type, unknown refs stay `__typename` with an issue, recursive types stop at
+    a cycle guard, and `depth` (1-5) + `max_targets` (1-500) are enforced with
+    explicit omitted counts; `POST /api/graphql/import` (400 bad/empty schema,
+    422 schema) is fully offline with no ledger; Fuzz-lab "GraphQL probes" row +
+    palette (`gqlspec`); unit + API `test_graphql_import*`. No introspection
+    query, fetch, socket, process, file, clock, model or dataset bundle.)
 55. **OpenAPI import → fuzz** [risk] — spec-driven targets. *(was #48)*
     (done: `services/openapi_import.py` parses operator-supplied OpenAPI 3.0/3.1
     or Swagger 2.0 JSON/YAML offline, resolves local `#/...` refs, merges

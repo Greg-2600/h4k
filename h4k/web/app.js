@@ -647,6 +647,34 @@ async function openapiImport() {
   }
 }
 
+async function graphqlImport() {
+  const schemaText = $('gql-schema').value.trim();
+  if (!schemaText) { log('GraphQL import needs introspection JSON', 'warn'); return; }
+  const body = { schema_text: schemaText };
+  const base = $('gql-base').value.trim();
+  if (base) body.base_url = base;
+  $('gql-body').textContent = 'parsing introspection (offline)…';
+  $('gql-status').textContent = '';
+  try {
+    const res = await api('/api/graphql/import', { method: 'POST', body });
+    if (!Array.isArray(res.targets)) throw new Error(typeof res.detail === 'string' ? res.detail : 'GraphQL import failed');
+    const s = res.summary || {};
+    const ops = s.operation_types || {};
+    const head = `${s.root_fields || 0} root field(s) · ${s.targets || 0} target(s) · ${s.arguments || 0} arg(s) · ${s.leaf_fields || 0} leaf(s) · depth ${s.depth || 0}`
+      + ` · ${ops.query || 0} query / ${ops.mutation || 0} mutation / ${ops.subscription || 0} subscription`;
+    const sample = (res.targets || []).slice(0, 3).map(t => `${t.operation_type} ${t.field}${t.returns_list ? ' [list]' : ''}`);
+    const issues = (res.issues || []).slice(0, 3);
+    $('gql-body').innerHTML = `<div data-testid="gql-summary">${esc(head)}</div>`
+      + (sample.length ? `<div data-testid="gql-targets">${sample.map(esc).join('<br>')}</div>` : '')
+      + (issues.length ? `<div class="muted" data-testid="gql-issues">${issues.map(esc).join('<br>')}</div>` : '');
+    $('gql-status').textContent = `${s.targets || 0} target(s)`;
+    log(`GraphQL import: ${s.targets || 0} probe target(s) ready (offline plan)`, 'success');
+  } catch (e) {
+    $('gql-body').textContent = `GraphQL import failed: ${e.message}`;
+    log(`GraphQL import failed: ${e.message}`, 'error');
+  }
+}
+
 async function startRateProbe() {
   const btn = $('btn-rate-start');
   if (btn) btn.disabled = true;
@@ -3001,6 +3029,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-sandiff').addEventListener('click', sanitizerDiff);
   $('btn-cov-import').addEventListener('click', coverageImport);
   $('btn-oa-import').addEventListener('click', openapiImport);
+  $('btn-gql-import').addEventListener('click', graphqlImport);
   $('btn-corpus-add').addEventListener('click', corpusAdd);
   $('btn-corpus-list').addEventListener('click', corpusList);
   $('btn-fz-stop').addEventListener('click', async () => { $('btn-fz-stop').hidden = true; $('btn-fz-start').disabled = false; });

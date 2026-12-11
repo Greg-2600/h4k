@@ -2745,6 +2745,31 @@ class OpenApiImportResult(BaseModel):
     limitations: str = ""
 
 
+class GraphQLImportRequest(BaseModel):
+    """One operator-supplied GraphQL introspection result (JSON).
+
+    Accepts the usual `{"data": {"__schema": ...}}` envelope, a bare
+    `{"__schema": ...}` or the raw `__schema` object. The result is a planning
+    list only: nothing is fetched or called. `base_url` is the GraphQL
+    endpoint; `depth` caps the nested selection set; `include_types` narrows
+    the operation set and `max_targets` caps the returned target list.
+    """
+
+    schema_text: str = ""
+    base_url: str = ""
+    depth: int = Field(default=2, ge=1, le=5)
+    include_types: list[str] = Field(default_factory=list)
+    max_targets: int = Field(default=100, ge=1, le=500)
+
+
+class GraphQLImportResult(BaseModel):
+    targets: list[dict[str, Any]] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    issues: list[str] = Field(default_factory=list)
+    read_only: bool = True
+    limitations: str = ""
+
+
 # ---- session post-exploit recon pack (#30) ----
 class SessionReconRequest(BaseModel):
     """Offline post-exploit session output; all operator-supplied.

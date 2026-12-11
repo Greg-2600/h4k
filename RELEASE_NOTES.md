@@ -1,5 +1,33 @@
 # h4k — Release Notes
 
+## Backlog #54 — GraphQL introspection import → probe targets
+
+A GraphQL API often tells you its whole field graph when asked, but turning that
+into probes by hand is tedious. This adds an offline importer that reads one
+operator-supplied introspection result and produces a reviewable, deterministic
+probe plan:
+
+- **Accept the real shapes.** The usual `{"data": {"__schema": ...}}` envelope,
+  a bare `{"__schema": ...}` and the raw schema object are all accepted as JSON;
+  invalid/empty input and non-introspection JSON are rejected with a reason.
+- **What a target carries.** Sorted by operation type then field: a valid
+  operation document with a type-shaped nested selection set, typed variable
+  definitions plus deterministic variable values, inline nested arguments, the
+  field's argument types, list/deprecated flags and the exact mutation points
+  (`arg:id`, `field:user.posts.first`) an operator can mutate.
+- **Honest type handling.** Scalars and enums select as leaves; input objects
+  and enums get type-shaped variable defaults (never example values); unions and
+  interfaces use the first declared possible type and fall back to `__typename`
+  when it is missing; unknown type references stay `__typename` and are reported;
+  recursive types stop at a cycle guard. Depth (1-5) and `max_targets` (1-500)
+  are enforced with explicit omitted counts.
+- **Endpoint, not a guess.** No host is invented: without `base_url` every
+  target is `url_resolved: false` and the plan carries an explicit issue.
+- **Offline only.** `POST /api/graphql/import` sends no introspection query,
+  fetches nothing, opens no socket, reads no file, starts no process and touches
+  no clock, model or dataset. The Fuzz-lab "GraphQL probes" row and the palette
+  (`gqlspec`) render the plan; the operator still runs a probe explicitly.
+
 ## Backlog #55 — OpenAPI/Swagger import → fuzz targets
 
 An operator who already has an API spec should not hand-copy endpoints into the
