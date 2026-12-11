@@ -25,7 +25,6 @@ that needs no local instrumented binary:
   real local stub HTTP server for both status and response-marker signals, the
   unreachable-target case, and every API validation path.
 
-
 ## Backlog #54 — GraphQL introspection import → probe targets
 
 A GraphQL API often tells you its whole field graph when asked, but turning that
