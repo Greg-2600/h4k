@@ -349,7 +349,20 @@ where network/tooling is involved.
     sandbox canned; unit + API `test_helm_audit*`. Offline only — no
     renderer, cluster/Helm registry call, socket, process, file, clock,
     model or dataset bundle.)
-49. **Terraform/IaC scan** [risk] — Checkov-style offline misconfigs. *(was #41; in flight: PR #62)*
+49. **Terraform/IaC scan** [risk] — Checkov-style offline misconfigs. *(was #41)*
+    (done: `services/iac_scan.py` audits operator-supplied Terraform/HCL (and
+    `.tf.json`) text offline with line-oriented checks that tolerate heredocs
+    and interpolations: world-open security-group ingress (admin ports and
+    all-protocol/all-port rules are CRITICAL), public-read/write S3 ACLs,
+    disabled public-access-block switches, publicly accessible databases,
+    explicit unencrypted storage, public IP association, wildcard IAM
+    `Action`/`Principal`, disabled deletion protection and literal secrets in
+    secret-style attributes. Secret values are never echoed, hashed or stored
+    — findings report the key name and file/line only. `POST
+    /api/source/iac-scan` (400 empty/bad, 404 unknown engagement) ledgers
+    findings on the labeled host scope-enforced, sandbox canned; unit + API
+    `test_iac_scan*`. Offline only — no planner/apply, provider call, socket,
+    process, file, clock, model or dataset bundle.)
 50. **IAM key hygiene** [risk] — age/rotation, read-only. *(was #43)*
     (done: `services/iam_key_hygiene.py` audits operator-supplied access-key
     metadata (`list-access-keys` + `get-access-key-last-used`) against an

@@ -1,5 +1,38 @@
 # h4k — Release Notes
 
+## Backlog #49 — Offline Terraform/IaC misconfiguration scan
+
+A misconfigured plan is a real vulnerability before anything is deployed, but
+reviewing HCL by eye misses the same handful of mistakes every time. This adds a
+deterministic, read-only scan over infrastructure code the operator already has:
+
+- **Network exposure.** `0.0.0.0/0`/`::/0` security-group ingress is HIGH;
+  admin ports (SSH/RDP/WinRM), `protocol = "-1"`/`all` and a full port range
+  make it CRITICAL. VPC/route `cidr_block = "0.0.0.0/0"` (normal for a default
+  route) is not flagged unless it sits on a security-group resource.
+- **Storage exposure.** Public-read and public-write bucket ACLs, disabled
+  public-access-block switches, `publicly_accessible = true` databases,
+  `storage_encrypted = false`/`encrypted = false` and automatic public IPs.
+- **Identity exposure.** Wildcard IAM `Action: "*"` and wildcard
+  `Principal: "*"` (including the `"AWS": "*"` form).
+- **Hardening.** Disabled deletion protection and literal secrets in
+  password/token/key-style attributes.
+- **Safe by construction.** Secret values are never accepted, echoed, hashed or
+  stored; findings carry the key name, resource and file/line only. No
+  `terraform plan/apply`, provider call, socket, process, file read or clock.
+- **Ledger + score.** `POST /api/source/iac-scan` returns parsed files,
+  severity-sorted findings, counts, a 0-100 risk score and honest limitations.
+  With `engagement_id`, findings are recorded on the labeled host only when it
+  is in scope; out-of-scope hosts are skipped and reported. Sandbox returns
+  canned data.
+
+Tests: `tests/test_iac_scan.py` (unit + API, fully offline) covers bundle/file
+normalization, open-ingress severity (admin/all-protocol/full-range), IPv6,
+private CIDR and route false positives, ACLs, public-access blocks, databases,
+encryption, public IPs, wildcard IAM, deletion protection, secret shapes and
+reference exclusions, secret-value non-echo, ordering, dedupe, ledger mapping,
+sandbox determinism, unknown-engagement 404 and scope enforcement.
+
 ## Backlog #51 — S3 bucket policy linter
 
 Public buckets are a recurring, high-impact cloud finding, but reviewing a

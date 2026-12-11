@@ -163,6 +163,7 @@ Conventions:
 | `POST` | `/api/source/xss-lab` | Offline XSS catch/replay triage: lab-only catcher plan, reflected/stored/DOM captures (cookie names/token kinds only), replay outcome; optional scope-enforced ledger |
 | `POST` | `/api/source/iam-key-hygiene` | Offline IAM access-key hygiene: rotation age, idle/never-used, inactive residue and root-account keys from supplied metadata; ids masked, `as_of` pins the clock |
 | `POST` | `/api/source/s3-policy-lint` | Offline S3 bucket-policy/ACL public-exposure lint: anonymous and any-AWS-account Allow statements, public ACL groups, condition quality and public-access-block state; policy bodies never echoed |
+| `POST` | `/api/source/iac-scan` | Offline Terraform/HCL misconfiguration scan: world-open ingress, public ACLs/databases, unencrypted storage, wildcard IAM, disabled deletion protection and literal secrets; secret values never echoed |
 
 ---
 
