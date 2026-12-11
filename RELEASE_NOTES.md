@@ -1,5 +1,31 @@
 # h4k — Release Notes
 
+## Backlog #59 — crash bisection to minimal trigger
+
+A crashing input is rarely minimal: an HTTP body or pasted log line carries
+headers, padding and unrelated fields, so the "12-byte trigger" story starts
+with a 4 KB blob. `services/bisect.py` adds generic delta-debugging (ddmin)
+that needs no local instrumented binary:
+
+- **Offline `marker` mode.** Halve the input to the smallest substring that
+  still contains the operator's marker (a crash-log token, sanitizer frame or
+  magic value). Nothing is requested.
+- **Opt-in `http` mode.** With `url`, shrunken candidates are replayed at that
+  endpoint only, keeping the smallest input that still trips the signal (status
+  `>= status_ge`, default 500, or an optional response marker). The URL is
+  scheme-checked, reads are bounded and the timeout is clamped.
+- **Bounded and auditable.** Every candidate is recorded in a trace (round,
+  size, kept), rounds are capped, and the result reports original/minimal sizes
+  plus a plain `reduced` flag — no invented reduction.
+- **Honest about the signal.** An input that does not reproduce the signal is a
+  400, not a silent "minimal" result; empty/oversized input and bad base64 are
+  refused too.
+- **`POST /api/fuzz/bisect`** accepts text or base64 input and is sandbox
+  canned. Unit tests cover `ddmin` (round cap, binary marker), marker mode, a
+  real local stub HTTP server for both status and response-marker signals, the
+  unreachable-target case, and every API validation path.
+
+
 ## Backlog #54 — GraphQL introspection import → probe targets
 
 A GraphQL API often tells you its whole field graph when asked, but turning that
