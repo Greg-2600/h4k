@@ -127,6 +127,7 @@ Host recon/scan:
 - `POST /api/pcap/seeds` (classic pcap → deduped per-flow seeds; opt-in verbatim TCP replay)
 - `POST /api/coverage/import` (llvm-cov HTML or lcov → totals + badge + optional threshold gate; offline)
 - `POST /api/openapi/import` (OpenAPI 3.x / Swagger 2.0 JSON or YAML → sorted fuzz targets; offline)
+- `POST /api/graphql/import` (GraphQL introspection JSON → sorted probe targets with nested selections + typed variables; offline)
 - `POST /container_surfaces` (read-only), `POST /container_fuzz` + `GET /container_fuzz/{id}` (surface fuzz jobs)
 - `GET|POST /api/fuzz-profiles`, `DELETE /api/fuzz-profiles/{name}` (auth presets; values never listed)
 
@@ -273,6 +274,7 @@ Health/diagnostic:
 | `fuzz_workbench.py` | offline fuzz workbench: bounded/deduped dictionary presets + base64/url/hex/html/unicode/json encoders + unsigned or HMAC JWT builder + regex tester with highlight spans (key never echoed) |
 | `coverage_import.py` | offline llvm-cov HTML / lcov import: per-file + total line/function/branch/region coverage, shields.io-shaped badge (line coverage bands), optional threshold gate; no run, file read or network |
 | `openapi_import.py` | offline OpenAPI 3.x / Swagger 2.0 JSON or YAML → sorted method/URL/parameter/body/auth fuzz targets; local refs only, no fetch, socket, file read or ledger |
+| `graphql_import.py` | offline GraphQL introspection JSON → sorted operation documents, nested type-shaped selections, typed variable defaults and argument/field mutation points; depth/target caps, no query, socket, file read or ledger |
 | `smb_shares.py` | read-only SMB share inventory (smbclient/smbmap parse, scope-enforced share ledger + graph payload) |
 | `cvss.py` | CVSS v3.1 exact base scoring + v4.0 validated/operator-asserted score, severity bands (powers re-score overrides) |
 | `hygiene.py` | read-only credential hygiene: reuse/weak/default summary + score over verified creds |

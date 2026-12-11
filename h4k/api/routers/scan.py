@@ -52,6 +52,8 @@ from schemas import (
     FuzzWorkbenchRegexResult,
     GobusterRequest,
     GobusterResult,
+    GraphQLImportRequest,
+    GraphQLImportResult,
     Job,
     JohnRequest,
     JohnResult,
@@ -2928,6 +2930,30 @@ def openapi_import(req: OpenApiImportRequest) -> OpenApiImportResult:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return OpenApiImportResult(**result)
+
+
+@router.post("/graphql/import", response_model=GraphQLImportResult)
+def graphql_import(req: GraphQLImportRequest) -> GraphQLImportResult:
+    """Plan probe targets from an operator-supplied introspection result (#54).
+
+    The introspection JSON is parsed offline into sorted operation documents
+    with nested selections, typed variables and mutation points. No
+    introspection query is sent and nothing is fetched or called; the operator
+    chooses a target and runs it explicitly.
+    """
+    from services.graphql_import import analyze
+
+    try:
+        result = analyze(
+            schema_text=req.schema_text,
+            base_url=req.base_url,
+            depth=req.depth,
+            include_types=req.include_types,
+            max_targets=req.max_targets,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return GraphQLImportResult(**result)
 
 
 @router.post("/fuzz")
