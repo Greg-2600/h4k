@@ -1,5 +1,39 @@
 # h4k — Release Notes
 
+## Backlog #38 — SharpHound JSON ingest → graph overlay
+
+BloodHound collection output is a pile of JSON that normally only BloodHound CE
+can render. This adds an offline ingest that turns a pasted collection into the
+same node/edge graph the existing path overlay already understands:
+
+- **Two collector shapes.** Each document may be a SharpHound envelope
+  (`{"meta": {"type": "users"}, "data": [...]}`) or a category-keyed mapping
+  (`{"users": [...], "computers": [...]}`); both `sessions`/`localadmins` files
+  and the nested `Sessions`/`LocalAdmins` arrays are accepted. Inputs are
+  already-decoded JSON, never a file path.
+- **Objects and edges.** Users, computers, groups, OUs, GPOs, domains and
+  containers become typed nodes, with membership, sessions, local-admin/RDP/
+  PS/DCOM access, containment, delegation and ACL grants as directed edges.
+  Deny ACEs are skipped and read-only rights stay non-traversable.
+- **High-value targets.** Domains, well-known admin groups (Domain Admins,
+  Enterprise Admins, …), `admincount` principals, domain controllers and the
+  Domain Controllers OU are marked high value so deterministic BFS finds the
+  paths that matter.
+- **Overlay + ledger.** `POST /api/bloodhound/ingest` returns the graph,
+  shortest paths and findings, reusing `services/bloodhound_overlay.py` for all
+  path logic. High-value paths are ledgered on the labeled host only when the
+  engagement scope allows it; out-of-scope hosts are skipped and reported.
+  Sandbox mode returns a deterministic canned ingest.
+- **Safe by construction.** No collector process, BloodHound CE/Neo4j call,
+  export file read, socket, clock, model or dataset bundle. No password, secret
+  or token is accepted, echoed or hashed.
+
+Tests: `tests/test_bloodhound_ingest.py` (unit + API, fully offline) covers
+both document shapes, relation files, ACL/delegation/containment edges,
+high-value inference, path findings, ledger mapping/dedupe, malformed-input
+issues and caps, sandbox determinism, unknown-engagement 404 and scope
+enforcement.
+
 ## Backlog #47 — Docker socket guard
 
 A reachable container-runtime socket is root for the host, but it is easy to

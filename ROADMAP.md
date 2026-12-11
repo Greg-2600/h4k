@@ -322,7 +322,19 @@ where network/tooling is involved.
   (done: `services/cpe.py` curated identity table + CPE 2.3 builder + `GET /api/cpe/correlate` reusing the scan pipeline's version-aware matcher (patched versions stay clean, unversioned matches are leads); Recon CPE card + palette; unit + e2e `test_cpe*`. Offline only — no request, socket, file, clock, model or dataset.)
 37. **CVSS v4 re-score** [risk] — override with audit trail. *(was #24)*
     (done: `services/cvss.py` exact v3.1 base scoring (published FIRST vectors) + v4.0 vectors validated but score operator-asserted (macro tables not guessed); `vuln_overrides` is an append-only table so every re-score keeps actor/vector/score/rationale/time, `effective_vulns` applies the newest override alongside live suppressions without editing the finding; `POST /api/engagement/{id}/vulns/override` (400 bad/out-of-scope/unknown finding, 404 unknown engagement) + `GET .../vulns/overrides|effective`; unit `test_cvss*` + API tests. Offline only — no network, model, clock or dataset.)
-38. **BloodHound ingest** [wow] — SharpHound JSON → graph overlay. *(was #26; in flight: PR #47)*
+38. **BloodHound ingest** [wow] — SharpHound JSON → graph overlay. *(was #26)*
+    (done: `services/bloodhound_ingest.py` normalizes operator-supplied
+    already-decoded SharpHound/BloodHound collector JSON (envelope or
+    category-keyed files) into the overlay's node/edge shape: users,
+    computers, groups, OUs, GPOs, domains and containers plus membership,
+    sessions, local-admin/RDP/PS/DCOM access, containment, delegation and ACL
+    grants (deny ACEs skipped, read-only rights non-traversable). High-value
+    nodes (domains, admin groups/admincount, DCs, Domain Controllers OUs) feed
+    the existing deterministic BFS; `POST /api/bloodhound/ingest` (400 empty/
+    bad input, 404 unknown engagement) ledgers high-value paths on the labeled
+    host scope-enforced, sandbox canned; unit + API `test_bloodhound_ingest*`.
+    Offline only — no collector, BloodHound CE/Neo4j call, file read, socket,
+    clock, model or dataset bundle.)
 39. **XSS catch lab** [risk] — token/cookie catch + replay, lab-only. *(was #28)*
     (done: `services/xss_lab.py` lab-only catcher plan (public callbacks refused, stable marker, no payload shipped) + reflected/stored/DOM capture triage with marker-mismatch rejection and cookie *names*/token *kinds* only (values never accepted or echoed) + receipt-only replay plan with confirmed/rejected/inconclusive outcome classification; `POST /api/source/xss-lab` (400 empty/bad callback, 404 unknown engagement) ledgers findings on the labeled host scope-enforced, sandbox canned; unit + API `test_xss_lab*`. Offline only — no request, socket, process, file, clock, model or dataset bundle.)
 40. **SQLmap tamper flow** [risk] — dump → ledger, explicit only. *(was #29; in flight: PR #50)*
