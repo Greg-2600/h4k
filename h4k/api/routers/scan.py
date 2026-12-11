@@ -1,5 +1,6 @@
 # REST endpoints for launching, caching, aborting, exporting and attacking.
 import asyncio
+import base64
 import json
 import logging
 import socket
@@ -24,6 +25,8 @@ from schemas import (
     AttackRequest,
     BatchScanRequest,
     BatchScanResult,
+    BisectRequest,
+    BisectResult,
     ContainerEscapeResult,
     ContainerFuzzRequest,
     ContainerFuzzResult,
@@ -2956,6 +2959,64 @@ def graphql_import(req: GraphQLImportRequest) -> GraphQLImportResult:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return GraphQLImportResult(**result)
+
+
+@router.post("/fuzz/bisect", response_model=BisectResult)
+def fuzz_bisect(req: BisectRequest) -> BisectResult:
+    """Halve a crashing input to its minimal trigger (Backlog #59).
+
+    Offline `marker` mode never touches the network; with `url`, shrunken
+    candidates are replayed at that endpoint only (opt-in). Sandbox returns a
+    canned bisection without touching anything.
+    """
+    from services import sandbox as sandbox_mode
+    from services.bisect import MAX_INPUT_BYTES, bisect_input, sandbox_result
+
+    if req.input_b64 is not None:
+        try:
+            data = base64.b64decode(req.input_b64, validate=True)
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(
+                status_code=400, detail=f"bad base64 input: {exc}"
+            ) from exc
+    elif req.input is not None:
+        data = req.input.encode("utf-8")
+    else:
+        raise HTTPException(status_code=400, detail="input or input_b64 required")
+    if not data:
+        raise HTTPException(status_code=400, detail="input required (nothing to halve)")
+    if len(data) > MAX_INPUT_BYTES:
+        raise HTTPException(
+            status_code=400, detail=f"input too large (max {MAX_INPUT_BYTES} bytes)"
+        )
+    if not req.url and not req.marker:
+        raise HTTPException(
+            status_code=400, detail="marker required when no url is supplied"
+        )
+    if not req.url and req.marker.encode("utf-8") not in data:
+        raise HTTPException(
+            status_code=400,
+            detail="original input is not interesting — check the marker",
+        )
+    if req.url:
+        parsed = urllib.parse.urlparse(req.url)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            raise HTTPException(status_code=400, detail="url must be an http(s) URL")
+    if sandbox_mode.enabled():
+        return BisectResult(**sandbox_result())
+    try:
+        result = bisect_input(
+            data,
+            marker=req.marker,
+            url=req.url,
+            method=req.method,
+            status_ge=req.status_ge,
+            max_rounds=req.max_rounds,
+            timeout=req.timeout,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return BisectResult(**result)
 
 
 @router.post("/fuzz")

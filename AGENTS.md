@@ -119,7 +119,7 @@ Host recon/scan:
 - `POST /vulnleads`, `GET /api/cpe/correlate` (banner fields → CPE 2.3 → version-aware CVE matches)
 - `GET /api/kev/check` + `POST /api/kev/enrich` (bundled snapshot) + `POST /api/kev/refresh` (opt-in live)
 - `POST /spider` (opt-in same-origin DAST crawl: depth-bounded link/form map, auth header/cookie, scope-enforced asset ledger)
-- `POST /fuzz`, `GET /fuzz/{id}`, `POST /fuzz/minimize`
+- `POST /fuzz`, `GET /fuzz/{id}`, `POST /fuzz/minimize`, `POST /fuzz/bisect`
 - `POST /api/fuzz/shard` (N workers, merged registry)
 - `POST /api/rate_fuzz` (polite throttle probe + ledger)
 - `POST /api/stateful_fuzz` (login → authed-flow fuzz + ledger)
@@ -216,6 +216,7 @@ Health/diagnostic:
 | `discovery.py` | ARP neighbor discovery (arp-scan / cache / msf) |
 | `security.py` | traceroute + exposure -> posture heuristic |
 | `fuzzer.py` | signal-guided HTTP mutation engine + real libFuzzer crash minimizer |
+| `bisect.py` | generic ddmin crash bisection: offline marker mode + opt-in bounded HTTP replay, traceable |
 | `container_fuzz.py` | Docker API / kubelet / containerd-framing / HTTP surface fuzzing (job-based) + read-only surface inventory |
 | `fuzz_profiles.py` | named auth presets for fuzz runs (values stay server-side) |
 | `crashes.py` | crash fingerprinting + dedup (N crashes -> M distinct bugs) |
