@@ -2626,6 +2626,34 @@ class FuzzWorkbenchCatalogResult(BaseModel):
     limitations: str = ""
 
 
+# ---- coverage import (backlog #62) ----
+class CoverageImportRequest(BaseModel):
+    """One operator-supplied coverage report: lcov text or llvm-cov HTML.
+
+    Supply exactly one of `lcov` and `html`. `threshold` (0-100) turns line
+    coverage into a pass/fail gate; `label` becomes the badge label. Nothing
+    is executed, fetched or written.
+    """
+
+    lcov: str = ""
+    html: str = ""
+    threshold: int | None = Field(default=None, ge=0, le=100)
+    label: str = "coverage"
+
+
+class CoverageImportResult(BaseModel):
+    sources: list[str] = Field(default_factory=list)
+    files: list[dict[str, Any]] = Field(default_factory=list)
+    totals: dict[str, Any] = Field(default_factory=dict)
+    overall_percent: float | None = None
+    badge: dict[str, Any] = Field(default_factory=dict)
+    gate: dict[str, Any] = Field(default_factory=dict)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    issues: list[str] = Field(default_factory=list)
+    read_only: bool = True
+    limitations: str = ""
+
+
 # ---- session post-exploit recon pack (#30) ----
 class SessionReconRequest(BaseModel):
     """Offline post-exploit session output; all operator-supplied.

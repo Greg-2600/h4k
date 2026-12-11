@@ -178,6 +178,7 @@ Conventions:
 | `POST` | `/api/container_fuzz` | Fuzz a surface you own (`docker\|kubelet\|grpc\|http`); job-based |
 | `GET` | `/api/container_fuzz/{id}` | Job progress + candidates |
 | `POST` | `/api/pcap/seeds` | Classic pcap (base64) → deduped per-flow fuzz seeds; `replay: true` sends one chosen seed verbatim to an explicit lab target |
+| `POST` | `/api/coverage/import` | llvm-cov HTML summary or lcov tracefile → totals + per-file coverage + shields.io-shaped badge; optional `threshold` gate; offline |
 
 ---
 

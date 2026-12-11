@@ -1,5 +1,38 @@
 # h4k — Release Notes
 
+## Backlog #62 — Coverage import: llvm-cov HTML / lcov → badge
+
+Coverage is the number that tells an operator whether a fuzz run is worth
+anything, but it usually lives in a generated HTML tree or an lcov file that
+never reaches the console. This adds a deterministic, read-only importer:
+
+- **Two honest inputs, one at a time.** An `llvm-cov show --format=html` index
+  page (summary table, including `TOTALS`, columns matched by header so extra
+  metrics are ignored) or an lcov `.info` tracefile (`SF`/`DA`/`FN`/`FNDA`/
+  `LF`/`LH`/`BRDA`/`BRF`/`BRH`, explicit counters preferred, duplicate paths
+  merged).
+- **Badge, not a gateway.** Line coverage becomes a shields.io-shaped badge
+  (`brightgreen` ≥90, `green` ≥80, `yellow` ≥70, `orange` ≥60, else `red`;
+  no line data is `lightgrey`). An optional 0-100 `threshold` adds a
+  pass/fail gate with a reason — nothing is blocked or uploaded.
+- **Per-file truth, capped.** Files are sorted by path, each carries
+  lines/functions/branches/regions with hit/found/percent/display, and the
+  worst covered file is called out. A metric with zero discovered items is
+  `n/a`, never a fake 100%, and the file list is capped at 500.
+- **Safe by construction.** The report text is operator-supplied: no
+  llvm-cov/lcov execution, file read, socket, process, clock, model or dataset
+  bundle. Both inputs at once is a 400 rather than a double count.
+- **UI.** Fuzz-lab "Coverage badge" row + palette entry render the colour
+  badge, line ratio, worst file and gate result.
+- **API.** `POST /api/coverage/import` returns totals, files, badge, gate,
+  summary, issues and limitations (fully offline, no ledger).
+
+Tests: `tests/test_coverage_import.py` (unit + API, fully offline) covers lcov
+counters, derived counts, duplicate-path merge, HTML `TOTALS` vs summed rows,
+header/column tolerance, entities, badge bands, gate pass/fail/n-a, label
+trimming, file cap, input validation and the UI/palette wiring;
+`tests/e2e/test_coverage_ui.py` drives the card in the browser.
+
 ## Backlog #49 — Offline Terraform/IaC misconfiguration scan
 
 A misconfigured plan is a real vulnerability before anything is deployed, but
