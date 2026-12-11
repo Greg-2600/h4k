@@ -333,7 +333,22 @@ where network/tooling is involved.
 45. **Chisel/sshuttle pivot + SOCKS-aware scan** [risk] — one-click tunnel + proxied rescan. *(was #34, #35; in flight: PR #55)*
 46. **Container image scan** [risk] — trivy image → engagement vulns. *(was #36; in flight: PR #57)*
 47. **Docker socket guard** [risk] — detect + policy suggestion. *(was #38; in flight: PR #59)*
-48. **Helm chart SAST** [risk] — templating + secret checks. *(was #40; in flight: PR #61)*
+48. **Helm chart SAST** [risk] — templating + secret checks. *(was #40)*
+    (done: `services/helm_audit.py` audits operator-supplied chart files
+    offline with line-oriented checks that tolerate `{{ ... }}` templates:
+    hardcoded secret values (secret-style keys, literal env `value:` rows,
+    `kind: Secret` `data`/`stringData`, PEM key blocks, credential URLs),
+    unpinned images (`:latest` / no tag or digest), unquoted template
+    scalars, `Chart.yaml` `apiVersion: v1` and plaintext dependency
+    repositories, plus workload hardening (privileged, privilege
+    escalation, host namespaces, `hostPath`, root user, writable root
+    filesystem, dangerous added capabilities). Secret values are never
+    echoed, hashed or stored — findings report key names and file/line
+    only. `POST /api/source/helm-audit` (400 empty/bad, 404 unknown
+    engagement) ledgers findings on the labeled host scope-enforced,
+    sandbox canned; unit + API `test_helm_audit*`. Offline only — no
+    renderer, cluster/Helm registry call, socket, process, file, clock,
+    model or dataset bundle.)
 49. **Terraform/IaC scan** [risk] — Checkov-style offline misconfigs. *(was #41; in flight: PR #62)*
 50. **IAM key hygiene** [risk] — age/rotation, read-only. *(was #43)*
     (done: `services/iam_key_hygiene.py` audits operator-supplied access-key

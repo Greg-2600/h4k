@@ -2707,3 +2707,34 @@ class IamKeyHygieneResult(BaseModel):
     sandbox: bool = False
     ingested: int = 0
     skipped_out_of_scope: list[str] = Field(default_factory=list)
+
+
+# ---- Helm chart SAST: templating + secret checks (#48) ----
+class HelmAuditRequest(BaseModel):
+    """Offline Helm chart files; all operator-supplied.
+
+    `bundle` accepts a pasted text blob split on `=== path ===` markers.
+    `files` accepts `{path, content}` rows (or `{name, text}`). At least one
+    of the two is required. No template is rendered and no cluster is
+    contacted. When `engagement_id` is set, findings are ledgered on `host`
+    only if it is in scope.
+    """
+
+    bundle: str = ""
+    files: list[Any] = Field(default_factory=list)
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class HelmAuditResult(BaseModel):
+    files: list[dict[str, Any]] = Field(default_factory=list)
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    issues: list[str] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    risk_score: int = 0
+    risk: str = ""
+    read_only: bool = True
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = Field(default_factory=list)
