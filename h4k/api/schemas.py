@@ -2272,6 +2272,38 @@ class BloodHoundOverlayResult(BaseModel):
     skipped_out_of_scope: list[str] = []
 
 
+# ---- SharpHound JSON ingest (#38) ----
+class BloodHoundIngestRequest(BaseModel):
+    """Ingest already-decoded SharpHound/BloodHound collector JSON offline.
+
+    Each item is either an envelope (`{"meta": {"type": "users"},
+    "data": [...]}`) or a category-keyed mapping (`{"users": [...],
+    "computers": [...]}`). Common objects and relationships are normalized
+    into the same graph the overlay uses. When `engagement_id` is set,
+    high-value path findings are ledgered on `host` only if it is in scope.
+    """
+
+    documents: list[Any] = Field(default_factory=list)
+    sources: list[str] = Field(default_factory=list)
+    targets: list[str] = Field(default_factory=list)
+    max_hops: int = 6
+    max_paths: int = 50
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class BloodHoundIngestResult(BaseModel):
+    graph: dict[str, Any] = Field(default_factory=dict)
+    paths: list[dict[str, Any]] = Field(default_factory=list)
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    issues: list[dict[str, Any]] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = []
+
+
 # ---- AD domain audit pack: ADCS + tickets + DCSync + LAPS + GPO (#93) ----
 class AdDomainAuditPackRequest(BaseModel):
     """Offline AD domain-audit metadata; every record is operator-supplied.
