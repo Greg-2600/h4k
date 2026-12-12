@@ -39,18 +39,22 @@ def _is_weak(password: str) -> bool:
     return len(pw) < 8 or pw.lower() in WEAK_PASSWORDS
 
 
+def _archive_password(entry: Any) -> str:
+    """Read an archive password; creds.json stores it under ``pass``."""
+    return str(entry.get("password", entry.get("pass", "")))
+
+
 def _default_pairs() -> set[tuple[str, str]]:
     try:
         from services.creds import CredArchive
 
         archive = CredArchive()
         pairs = {
-            (str(c.get("user", "")), str(c.get("password", "")))
-            for c in archive.universal
+            (str(c.get("user", "")), _archive_password(c)) for c in archive.universal
         }
         for vendor in archive.vendors:
             for c in vendor.get("creds", []) or []:
-                pairs.add((str(c.get("user", "")), str(c.get("password", ""))))
+                pairs.add((str(c.get("user", "")), _archive_password(c)))
         return {(u, p) for u, p in pairs if u or p}
     except Exception:
         return set()
