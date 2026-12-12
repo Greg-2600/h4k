@@ -1585,6 +1585,32 @@ class PcapSeedResult(BaseModel):
     limitations: str = ""
 
 
+# ---- WebSocket frame mutation + replay (Backlog #52) ----
+class WebSocketFuzzRequest(BaseModel):
+    """Offline frame mutations; `replay` is explicit and lab-only."""
+
+    payload: str = "hello"
+    mutations: list[str] = Field(default_factory=list)
+    max_cases: int = Field(default=32, ge=1, le=64)
+    replay: bool = False
+    url: str | None = None
+    headers: dict[str, str] = Field(default_factory=dict)
+    timeout: float = Field(default=2.0, gt=0, le=10.0)
+    max_replay: int = Field(default=8, ge=1, le=64)
+
+
+class WebSocketFuzzResult(BaseModel):
+    payload_bytes: int = 0
+    kinds: list[str] = []
+    cases: list[dict[str, Any]] = []
+    case_count: int = 0
+    omitted: int = 0
+    mutations: list[str] = []
+    replay: dict[str, Any] | None = None
+    sandbox: bool = False
+    limitations: str = ""
+
+
 # ---- OS package audit + base-image freshness ----
 class OsPackageAuditRequest(BaseModel):
     """OS package + base-image audit from pasted, offline inventory.
