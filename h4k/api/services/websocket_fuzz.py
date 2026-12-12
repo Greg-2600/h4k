@@ -454,6 +454,7 @@ def _open_socket(url: str, timeout: float) -> tuple[socket.socket, str, int, str
     sock = socket.create_connection((host, port), timeout=timeout)
     if scheme == "wss":
         context = ssl.create_default_context()
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
         sock = context.wrap_socket(sock, server_hostname=host)
     return sock, host, port, path
 
