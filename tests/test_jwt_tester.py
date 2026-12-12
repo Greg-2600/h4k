@@ -8,9 +8,12 @@ import hmac
 import json
 import threading
 import time
+import urllib.error
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any
 
+import pytest
+from services import jwt_tester as jwt
 from services.jwt_tester import (
     audit_token,
     confusion_test,
@@ -58,13 +61,51 @@ def _kid_token() -> str:
 
 
 def test_decode_rejects() -> None:
-    import pytest
-
     with pytest.raises(ValueError):
         decode_token("not-a-jwt")
     with pytest.raises(ValueError):
         decode_token("a.b")
     assert decode_token(GOOD)["header"]["alg"] == "HS256"
+
+
+@pytest.mark.parametrize(
+    ("token", "reason"),
+    [
+        ("bm90LWpzb24.e30.x", "not decodable JSON"),
+        (f"{_b64e([1])}.{_b64e({'sub': 'u'})}.x", "must be JSON objects"),
+        (f"{_b64e({'alg': 'HS256'})}.{_b64e([1])}.x", "must be JSON objects"),
+    ],
+    ids=["invalid-json", "array-header", "array-payload"],
+)
+def test_decode_rejects_non_object_or_undecodable_parts(
+    token: str, reason: str
+) -> None:
+    with pytest.raises(ValueError, match=reason):
+        decode_token(token)
+
+
+@pytest.mark.parametrize(
+    ("header", "payload", "title"),
+    [
+        (
+            {"alg": "HS256", "jku": "https://idp.example/jwks"},
+            {"sub": "u", "exp": NOW + 60},
+            "key URL indirection",
+        ),
+        (
+            {"alg": "HS256"},
+            {"sub": "u", "exp": NOW - 60},
+            "token already expired",
+        ),
+    ],
+    ids=["jku-header", "expired"],
+)
+def test_audit_flags_key_url_and_expired(
+    header: dict[str, Any], payload: dict[str, Any], title: str
+) -> None:
+    token = f"{_b64e(header)}.{_b64e(payload)}.sig"
+    out = audit_token(token, crack=False)
+    assert any(title in f["title"] for f in out["findings"])
 
 
 def test_audit_flags() -> None:
@@ -161,14 +202,67 @@ def test_confusion_open_and_baseline() -> None:
 
 
 def test_confusion_validation() -> None:
-    import pytest
-
     with pytest.raises(ValueError):
         confusion_test("ftp://x", GOOD, "m")
     with pytest.raises(ValueError):
         confusion_test("http://h/", GOOD, " ")
     with pytest.raises(ValueError):
         confusion_test("http://127.0.0.1:1/", GOOD, "m", timeout=1.0)
+
+
+def test_confusion_key_builds_all_hmac_forgeries() -> None:
+    global MODE
+    MODE = "strict"
+    srv, url = _server()
+    try:
+        out = confusion_test(
+            url, GOOD, "Logout", confusion_key="a-confusion-key", timeout=5.0
+        )
+        names = {p["name"] for p in out["probes"]}
+        assert {
+            "alg-none",
+            "empty-sig",
+            "stripped-sig",
+            "confused-HS256",
+            "confused-HS384",
+            "confused-HS512",
+        } <= names
+        assert out["clean"] is True
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_mutants_skip_algorithm_when_hash_is_unavailable(
+    monkeypatch: Any,
+) -> None:
+    def _broken(*_args: Any, **_kwargs: Any) -> Any:
+        raise ValueError("no digest")
+
+    monkeypatch.setattr(jwt.hashlib, "sha256", _broken)
+    names = {name for name, _ in jwt._mutants(GOOD, "a-confusion-key")}
+    assert "confused-HS256" not in names
+    assert {"confused-HS384", "confused-HS512"} <= names
+
+
+def test_confusion_handles_unreadable_http_error_body(monkeypatch: Any) -> None:
+    class _UnreadableBody:
+        def read(self, _size: int = -1) -> bytes:
+            raise OSError("body gone")
+
+        def close(self) -> None:
+            return None
+
+    def _raise(*_args: Any, **_kwargs: Any) -> Any:
+        raise urllib.error.HTTPError(
+            "http://lab.local/api", 401, "unauthorized", {}, _UnreadableBody()
+        )
+
+    monkeypatch.setattr(jwt.urllib.request, "urlopen", _raise)
+    out = confusion_test("http://lab.local/api", GOOD, "Logout", timeout=1.0)
+    assert out["probes"] == []
+    assert out["finding_count"] == 0
+    assert "check token/marker" in out["note"]
 
 
 def test_sandbox_and_ledger_shapes() -> None:
