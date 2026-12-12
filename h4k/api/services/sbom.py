@@ -14,12 +14,29 @@ logger = logging.getLogger("h4k.sbom")
 REACHABLE_REL_BOM = "https://cyclonedx.org/schema/bom-1.4.schema.json"
 
 
+def _is_existing_path(value: str | Path) -> bool:
+    """True only when the value names an existing path.
+
+    Inline documents are strings too, so ``Path()`` must be attempted
+    defensively: oversized JSON names raise ``OSError`` (ENAMETOOLONG) and
+    empty strings resolve to the current directory.
+    """
+    if isinstance(value, str) and not value:
+        return False
+    try:
+        return Path(value).exists()
+    except (OSError, ValueError):
+        return False
+
+
 def parse_sbom(sbom_path_or_data: str | Path) -> list[dict[str, Any]]:
     """Parse a CycloneDX JSON doc -> list of component dicts.
 
     Returns [{bom-ref, type, name, version, purl, licenses}] or [] on error.
     """
-    if isinstance(sbom_path_or_data, (str, Path)) and Path(sbom_path_or_data).exists():
+    if isinstance(sbom_path_or_data, (str, Path)) and _is_existing_path(
+        sbom_path_or_data
+    ):
         data = json.loads(Path(sbom_path_or_data).read_text(encoding="utf-8"))
     elif isinstance(sbom_path_or_data, str):
         try:
@@ -52,7 +69,9 @@ def parse_sbom(sbom_path_or_data: str | Path) -> list[dict[str, Any]]:
 
 def build_graph(sbom_path_or_data: str | Path) -> dict[str, Any]:
     """Return {nodes, edges} adjacency from the SBOM's dependencies section."""
-    if isinstance(sbom_path_or_data, (str, Path)) and Path(sbom_path_or_data).exists():
+    if isinstance(sbom_path_or_data, (str, Path)) and _is_existing_path(
+        sbom_path_or_data
+    ):
         data = json.loads(Path(sbom_path_or_data).read_text(encoding="utf-8"))
     else:
         data = (
