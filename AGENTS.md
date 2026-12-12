@@ -145,6 +145,7 @@ CTF / lab toolkit (opt-in, each explicit):
 - `POST /api/privesc/suggest` (10-check read-only checklist, sandbox canned)
 - `POST /smb/shares` (read-only share inventory, null session default) + `GET /api/engagement/{id}/shares` (ledger, also in graph payload)
 - `POST /api/snmp/audit` (offline SNMP community + numeric-walk hygiene; factory names reported, other communities and walk values dropped; scope-enforced ledger)
+- `POST /api/session/fuzz` (offline header/cookie mutation triage: strip/empty/swap/role/case/duplicate → auth-bypass + privilege-escalation leads; markers never echoed; scope-enforced ledger)
 
 Engagement (persistent memory + cred propagation, engagement router):
 
@@ -279,6 +280,7 @@ Health/diagnostic:
 | `openapi_import.py` | offline OpenAPI 3.x / Swagger 2.0 JSON or YAML → sorted method/URL/parameter/body/auth fuzz targets; local refs only, no fetch, socket, file read or ledger |
 | `graphql_import.py` | offline GraphQL introspection JSON → sorted operation documents, nested type-shaped selections, typed variable defaults and argument/field mutation points; depth/target caps, no query, socket, file read or ledger |
 | `grpc_import.py` | offline gRPC `FileDescriptorSet` JSON → sorted `/Service/Method` targets with streaming flags, type-shaped request templates, field/enum/map shapes and mutation points; depth/target caps, no reflection call, channel, socket, file read or ledger |
+| `session_fuzz.py` | offline header/cookie session-fuzz triage: strip/empty/swap/role/case/duplicate mutations → auth-bypass + privilege-escalation leads (markers never echoed), scope-enforced ledger, sandbox canned |
 | `smb_shares.py` | read-only SMB share inventory (smbclient/smbmap parse, scope-enforced share ledger + graph payload) |
 | `snmp_audit.py` | offline SNMP community + numeric-walk hygiene: factory communities named, other communities/usernames/values dropped, cleartext/writable/v3-level/sensitive-MIB findings; scope-enforced ledger, sandbox canned |
 | `cvss.py` | CVSS v3.1 exact base scoring + v4.0 validated/operator-asserted score, severity bands (powers re-score overrides) |
