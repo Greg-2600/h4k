@@ -448,7 +448,17 @@ where network/tooling is involved.
     offline with no ledger; Fuzz-lab "OpenAPI targets" row + palette; unit +
     API `test_openapi_import*`. No fetch, socket, process, file, clock, model or
     dataset bundle.)
-56. **Header/cookie session fuzz** [risk] — auth-bypass leads. *(was #49; in flight: PR #70)*
+56. **Header/cookie session fuzz** [risk] — auth-bypass leads. *(was #49)*
+    (done: `services/session_fuzz.py` triages operator-supplied baseline +
+    replay observations offline: strip (all carriers = CRITICAL, one carrier =
+    HIGH), empty/short-swap/role injection, case and duplicate carrier
+    mutations, with optional marker-based flags; surviving authenticated
+    content becomes an `auth_bypass` finding and privileged content appearing
+    after a mutation becomes a CRITICAL `privilege_escalation`; `POST
+    /api/session/fuzz` (400 empty/bad/unauthenticated baseline, 404 unknown
+    engagement) ledgers findings on the labeled host scope-enforced, sandbox
+    canned; unit + API `test_session_fuzz*`. Offline only — no request, socket,
+    process, file, clock, model or dataset bundle; markers are never echoed.)
 57. **Corpus sync** [debt] — shared corpus dir across runs. *(was #51; in flight: PR #72)*
   (done: `services/corpus.py` content-addressed store under `<data_dir>/corpus` (dedup, 1 MiB/entry, 500-entry cap with oldest-evict, sha validation, per-item-error batch import); `GET|POST /api/corpus`, `POST /api/corpus/import`, `GET|DELETE /api/corpus/{sha}` (400 bad data/sha, 404 missing); Fuzz-lab Share-seed row + Corpus list + palette; unit + e2e `test_corpus*`.)
 58. **AFL++ persistent runner** [wow] — harness + stats. *(was #52; in flight: PR #73)*
