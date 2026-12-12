@@ -338,7 +338,14 @@ where network/tooling is involved.
     clock, model or dataset bundle.)
 39. **XSS catch lab** [risk] — token/cookie catch + replay, lab-only. *(was #28)*
     (done: `services/xss_lab.py` lab-only catcher plan (public callbacks refused, stable marker, no payload shipped) + reflected/stored/DOM capture triage with marker-mismatch rejection and cookie *names*/token *kinds* only (values never accepted or echoed) + receipt-only replay plan with confirmed/rejected/inconclusive outcome classification; `POST /api/source/xss-lab` (400 empty/bad callback, 404 unknown engagement) ledgers findings on the labeled host scope-enforced, sandbox canned; unit + API `test_xss_lab*`. Offline only — no request, socket, process, file, clock, model or dataset bundle.)
-40. **SQLmap tamper flow** [risk] — dump → ledger, explicit only. *(was #29; in flight: PR #50)*
+40. **SQLmap tamper flow** [risk] — dump → ledger, explicit only. *(was #29)*
+    (done: `services/sqlmap_flow.py` curated tamper checklist + explicit
+    `--tamper` scan/dump, real `--dump` table parsing into rows, flag-shaped
+    loot → flag ledger and user/password pairs → **UNVERIFIED** credentials
+    (propagation never replays them); `GET /api/sqlmap/tampers` +
+    `POST /api/sqlmap/tamper|dump` (400 bad tamper, 404 unknown engagement,
+    scope-enforced ledger with skipped out-of-scope hosts); Exploit card +
+    palette; sandbox canned dump; unit + e2e `test_sqlmap*`.)
 41. **Hydra tune + resume** [risk] — parallel profile, checkpoint resume. *(was #30; in flight: PR #51)*
 42. **ffuf/wpscan pack** [risk] — dir + plugin enum, explicit. *(was #31; in flight: PR #52)*
 43. **Impacket one-clicks** [risk] — secretsdump/GetNPUsers, explicit creds. *(was #32; in flight: PR #53)*

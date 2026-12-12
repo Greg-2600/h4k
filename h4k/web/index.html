@@ -325,6 +325,18 @@
           </div>
         </div>
         <div class="card">
+          <div class="card-head"><h2>SQLMap tamper + dump</h2><span class="spacer"></span><span class="muted">explicit only · ledgered</span></div>
+          <div class="card-body">
+            <div class="row">
+              <input type="text" id="sql-url" data-testid="sql-url" class="grow" placeholder="http://target/vuln.php?id=1" />
+              <input type="text" id="sql-tamper" data-testid="sql-tamper" placeholder="tampers: space2comment,between" />
+              <button class="btn primary" id="btn-sql-dump" data-testid="btn-sql-dump">Dump → ledger</button>
+              <span class="muted" id="sql-status" data-testid="sql-status"></span>
+            </div>
+            <div id="sql-body" data-testid="sql-body" class="muted">Tamper-aware dump; flags + UNVERIFIED creds land in the engagement ledger.</div>
+          </div>
+        </div>
+        <div class="card">
           <div class="card-head"><h2>Container surfaces</h2><span class="spacer"></span><span class="muted" id="cf-live">ready</span></div>
           <div class="card-body">
             <p class="muted">Lab-only: inventory runtimes, then fuzz Docker API / kubelet / containerd framing / HTTP endpoints you own.</p>
@@ -972,6 +984,7 @@
         <div class="cmd-item" data-cmd="kev" data-tab="recon" data-btn="btn-kev"><span>Recon: KEV/EPSS check</span></div>
         <div class="cmd-item" data-cmd="tls" data-tab="recon" data-btn="btn-tls-run"><span>Recon: TLS fingerprint + C2 leads</span></div>
         <div class="cmd-item" data-cmd="cfuzz" data-tab="exploit" data-btn="btn-cf-start"><span>Exploit: fuzz a container surface</span></div>
+        <div class="cmd-item" data-cmd="sqldump" data-tab="exploit" data-btn="btn-sql-dump"><span>Exploit: sqlmap tamper dump → ledger</span></div>
         <div class="cmd-item" data-cmd="corpus" data-tab="exploit" data-btn="btn-corpus-list"><span>Exploit: shared fuzz corpus</span></div>
         <div class="cmd-item" data-cmd="corpus-add" data-tab="exploit" data-btn="btn-corpus-add"><span>Exploit: share a fuzz seed</span></div>
         <div class="cmd-item" data-cmd="shardfuzz" data-tab="exploit" data-btn="btn-sh-start"><span>Exploit: shard fuzzing (N workers)</span></div>
