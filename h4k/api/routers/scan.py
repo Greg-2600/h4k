@@ -57,6 +57,8 @@ from schemas import (
     GobusterResult,
     GraphQLImportRequest,
     GraphQLImportResult,
+    GrpcImportRequest,
+    GrpcImportResult,
     Job,
     JohnRequest,
     JohnResult,
@@ -84,6 +86,8 @@ from schemas import (
     RbacAuditResult,
     Report,
     ScanRequest,
+    SessionFuzzRequest,
+    SessionFuzzResult,
     ShardFuzzRequest,
     ShardFuzzResult,
     SmbSharesRequest,
@@ -2963,6 +2967,31 @@ def graphql_import(req: GraphQLImportRequest) -> GraphQLImportResult:
     return GraphQLImportResult(**result)
 
 
+@router.post("/grpc/import", response_model=GrpcImportResult)
+def grpc_import(req: GrpcImportRequest) -> GrpcImportResult:
+    """Plan gRPC method targets from an operator-supplied reflection dump (#53).
+
+    The `FileDescriptorSet` JSON (the reflection reply decoded to protobuf
+    JSON) is parsed offline into sorted method paths with streaming flags,
+    type-shaped request templates and field mutation points. No reflection
+    request is sent, no channel is opened and nothing is fetched or called; the
+    operator chooses a method and sends it explicitly.
+    """
+    from services.grpc_import import analyze
+
+    try:
+        result = analyze(
+            descriptor_text=req.descriptor_text,
+            target=req.target,
+            depth=req.depth,
+            include_services=req.include_services,
+            max_targets=req.max_targets,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return GrpcImportResult(**result)
+
+
 @router.post("/fuzz/bisect", response_model=BisectResult)
 def fuzz_bisect(req: BisectRequest) -> BisectResult:
     """Halve a crashing input to its minimal trigger (Backlog #59).
@@ -4041,6 +4070,65 @@ def jwt_test_api(req: JwtTestRequest) -> JwtTestResult:
                 if entry["host"] not in skipped:
                     skipped.append(entry["host"])
     return JwtTestResult(
+        **{
+            **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
+@router.post("/session/fuzz", response_model=SessionFuzzResult)
+def session_fuzz_api(req: SessionFuzzRequest) -> SessionFuzzResult:
+    """Triage header/cookie session-fuzz observations offline (#56).
+
+    The baseline and mutation replays are operator-supplied; nothing is
+    requested. With `engagement_id`, findings are ledgered on `host`
+    scope-enforced; out-of-scope hosts are skipped and reported. Sandbox
+    returns canned data.
+    """
+    from services import sandbox as sandbox_mode
+    from services.session_fuzz import (
+        analyze,
+        sandbox_result,
+        to_ledger as to_vuln_ledger,
+    )
+
+    if not req.probes:
+        raise HTTPException(
+            status_code=400,
+            detail="at least one probe observation is required",
+        )
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        try:
+            result = analyze(
+                baseline=req.baseline,
+                probes=req.probes,
+                url=req.url,
+                authed_marker=req.authed_marker,
+                privileged_marker=req.privileged_marker,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_vuln_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return SessionFuzzResult(
         **{
             **result,
             "ingested": ingested,

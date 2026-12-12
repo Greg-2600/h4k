@@ -105,6 +105,7 @@ One line per service: what it does, what it touches, and how to test it.
 | `coverage_import.py` | offline llvm-cov HTML summary-table / lcov import → per-file + total coverage, shields.io-shaped badge and optional line-coverage gate; no llvm-cov/lcov run, file read or network |
 | `openapi_import.py` | offline OpenAPI 3.x / Swagger 2.0 JSON or YAML → sorted fuzz targets (method, URL, parameters, type-shaped body, auth, mutation points); local refs only; no fetch, socket, file read or ledger |
 | `graphql_import.py` | offline GraphQL introspection JSON → sorted operation documents (nested type-shaped selections, typed variable defaults, argument/field mutation points, depth/target caps); no introspection query, fetch, socket, file read or ledger |
+| `grpc_import.py` | offline gRPC `FileDescriptorSet` JSON → sorted `/Service/Method` targets (streaming flags, type-shaped request templates, field/enum/map shapes, mutation points, depth/target caps); no reflection call, channel, socket, file read or ledger |
 | `demo_seed.py` | sandbox-only 5-minute talk seed: canned engagement + deterministic UI-backed run sheet (counts only, no credential values) |
 | `engagement_timeline.py` | read-only engagement chronology: stored timestamps → sorted events, phases, milestones and gaps; markdown export; passwords never copied |
 | `session_recon.py` | offline session post-exploit recon: sysinfo/getuid/env/network/process normalization + masked loot labels + supplied-time timeline; secret values never accepted |
@@ -113,6 +114,7 @@ One line per service: what it does, what it touches, and how to test it.
 | `iac_scan.py` | offline Terraform/HCL misconfiguration scan: world-open ingress, public ACLs/databases, unencrypted storage, wildcard IAM, disabled deletion protection and literal secrets; secret values never echoed, scope-enforced ledger |
 | `docker_guard.py` | docker/containerd/podman socket exposure audit: supplied snapshot or read-only local probe (stat, groups, `DOCKER_HOST`), per-finding hardening policy; userinfo scrubbed, scope-enforced ledger, sandbox canned |
 | `snmp_audit.py` | offline SNMP community + numeric-walk hygiene: factory communities named, other secrets dropped, cleartext/writable/v3/sensitive-MIB findings; scope-enforced ledger, sandbox canned |
+| `session_fuzz.py` | offline header/cookie session-fuzz triage: strip/empty/swap/role/case/duplicate mutations → auth-bypass + privilege-escalation leads (markers never echoed); scope-enforced ledger, sandbox canned |
 
 ## Infrastructure
 

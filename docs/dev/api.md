@@ -185,6 +185,8 @@ Conventions:
 | `POST` | `/api/openapi/import` | OpenAPI 3.x / Swagger 2.0 spec (JSON or YAML) → sorted fuzz targets with parameters, body template, auth and mutation points; offline, `max_targets` 1-500 |
 | `POST` | `/api/graphql/import` | GraphQL introspection JSON → sorted operation documents with nested selections, typed variables and argument/field mutation points; offline, `depth` 1-5, `max_targets` 1-500 |
 | `POST` | `/api/ws/fuzz` | Payload → deterministic masked RFC 6455 frame mutations (boundary/control/opcode/RSV/fragment/UTF-8/length/unmasked); offline plan, `replay: true` sends cases to one explicit `ws://`/`wss://` URL and records response metadata only |
+| `POST` | `/api/grpc/import` | gRPC `FileDescriptorSet` JSON → sorted `/Service/Method` paths with streaming flags, type-shaped request payloads and field mutation points; offline, `depth` 1-5, `max_targets` 1-500 |
+| `POST` | `/api/session/fuzz` | Triage supplied header/cookie session mutations (strip/empty/swap/role/case/duplicate) → `auth_bypass` + `privilege_escalation` leads; offline, optional scope-enforced ledger |
 
 ---
 

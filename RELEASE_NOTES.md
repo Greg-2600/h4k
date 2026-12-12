@@ -30,6 +30,68 @@ determinism, input/cap validation, a local RFC 6455 stub for data/close/
 handshake-failure paths, send/connect error isolation, the API (plan, 400s,
 422s, sandbox canned) and the UI/palette wiring.
 
+## Backlog #56 — header/cookie session fuzz (auth-bypass leads)
+
+Most session "fuzzing" is a handful of replays: remove the cookie, empty the
+bearer header, swap the value for `admin`/`null`/`false`, append a role
+parameter, change the carrier's case or duplicate it. The interesting part is
+judging what came back. This adds an offline triage for those replays:
+
+- **Operator-supplied observations only.** The request paste is a
+  `baseline` (`status`, `authed`, `privileged`, optional `body_markers`) plus
+  one row per replay (`mutation`, `kind` header/cookie/all, `carrier`, status
+  and observed flags/markers). Verdicts use the explicit booleans when present
+  and otherwise match `authed_marker`/`privileged_marker` against supplied
+  body markers. Nothing is fetched.
+- **Deterministic verdicts.** An authenticated response that survives a
+  mutation becomes an `auth_bypass` finding (all carriers stripped =
+  CRITICAL; one carrier removed, emptied or swapped/role-injected = HIGH;
+  case/duplicate carrier = MEDIUM). Privileged content that appears after a
+  mutation while the baseline was not privileged becomes a CRITICAL
+  `privilege_escalation`. Rejected replays are reported as `SAFE` with the
+  reason. Only the worst severity per finding is kept.
+- **Honest limits.** A surviving marker is a lead, not proof: cached/client
+  rendering, CSRF and state-changing replay still need a human. Marker values
+  are compared and never echoed; only mutation names, carriers and observed
+  flags appear in results or ledger rows.
+- **Where it shows up.** `POST /api/session/fuzz` (400 empty/bad input or an
+  unauthenticated baseline, 404 unknown engagement) ledgers findings on the
+  labeled host scope-enforced (out-of-scope hosts skipped and reported);
+  sandbox returns a canned result. Unit + API `test_session_fuzz*` cover
+  marker and flag observations, every mutation class, aggregation/severity,
+  validation, ledger defaults, scope skipping and the sandbox path. Offline
+  only — no request, socket, process, file, clock, model or dataset bundle.
+
+## Backlog #53 — gRPC descriptor import → method targets + payload shapes
+
+A gRPC server that exposes reflection hands over a `FileDescriptorSet`, but the
+operator still has to turn it into request shapes by hand. This adds an offline
+importer that reads one operator-supplied descriptor set and produces a
+reviewable, deterministic method plan:
+
+- **Accept the real shapes.** A `FileDescriptorSet` envelope (`{"file": [...]}`),
+  a bare file list, a single `FileDescriptorProto` and a
+  `{"fileDescriptorSet": ...}` wrapper are all accepted as protobuf JSON.
+  Invalid/empty input, a set with no services and a set with no valid methods
+  are rejected with a reason.
+- **Enumerate without touching the wire.** Each method becomes a sorted
+  `/package.Service/Method` target with request/response types, client/server
+  streaming flags and a type-shaped JSON request template. No reflection
+  request is sent, no channel is opened and no `.proto` file is read.
+- **Follow the descriptor graph.** Package-relative and leading-dot type refs
+  resolve, nested messages/enums are indexed, maps stay `{}`, repeated message
+  fields expose their element shape, and recursive messages stop at a cycle
+  guard. Missing refs stay `{}` and are reported, never invented.
+- **Mutation points, not example values.** Request templates use zero/empty
+  values only; every immediate and nested field path is listed as a mutation
+  point, with `depth` (1-5) and `max_targets` (1-500) caps and explicit omitted
+  counts.
+- **Where it shows up.** `POST /api/grpc/import` is fully offline with no
+  ledger; the Fuzz-lab "gRPC methods" card and the palette (`grpcspec`) render
+  the summary. Unit + API `test_grpc_import*` cover the accepted envelopes,
+  type resolution, cycle/map/repeated shapes, filtering, caps and every
+  validation path.
+
 ## Backlog #33 — SNMP community and walk hygiene
 
 An operator who already walked an agent should not have to re-read the raw
