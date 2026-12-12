@@ -754,6 +754,27 @@ async function startShardFuzz() {
     log(`shard fuzz failed: ${e.message}`, 'error');
   } finally { if (btn) btn.disabled = false; }
 }
+async function runSqlmapDump() {
+  const url = $('sql-url').value.trim();
+  if (!url) { log('sqlmap needs a target URL', 'warn'); return; }
+  const tampers = $('sql-tamper').value.split(',').map((s) => s.trim()).filter(Boolean);
+  $('sql-body').textContent = 'dumping…';
+  $('sql-status').textContent = '';
+  try {
+    const engId = await currentEngagementId();
+    let host = '';
+    try { host = new URL(url).hostname; } catch { host = ''; }
+    const res = await api('/api/sqlmap/dump', {
+      method: 'POST', body: { url, tampers, engagement_id: engId || null, host: host || null },
+    });
+    const skipped = (res.skipped_out_of_scope || []).length
+      ? ` · skipped out of scope: ${res.skipped_out_of_scope.join(', ')}` : '';
+    $('sql-body').innerHTML = `<div data-testid="sql-dump">${esc(`${(res.tables || []).length} table(s), flags: ${(res.flags || []).join(', ') || 'none'}, creds: ${(res.credentials || []).length}`)}${res.ingested ? ` · ledger ${JSON.stringify(res.ingested)}` : ''}${esc(skipped)}</div>`;
+    $('sql-status').textContent = `${(res.tables || []).length} table(s)`;
+    log(`sqlmap dump: ${(res.tables || []).length} table(s)`, 'success');
+  } catch (e) { $('sql-body').textContent = `dump failed: ${e.message}`; }
+}
+
 async function startStatefulFuzz() {
   const btn = $('btn-st-start');
   if (btn) btn.disabled = true;
@@ -3075,6 +3096,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-ap-start').addEventListener('click', startAutopilot);
   $('btn-ap-stop').addEventListener('click', stopAutopilot);
   $('btn-fz-start').addEventListener('click', startFuzzing);
+  $('btn-sql-dump').addEventListener('click', runSqlmapDump);
   $('btn-sh-start').addEventListener('click', startShardFuzz);
   $('btn-rate-start').addEventListener('click', startRateProbe);
   $('btn-st-start').addEventListener('click', startStatefulFuzz);

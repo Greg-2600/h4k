@@ -1,5 +1,29 @@
 # h4k — Release Notes
 
+## Backlog #40 — SQLmap tamper flow (dump → ledger, explicit only)
+
+A SQL injection dump is usually a wall of text that the operator has to copy
+into notes by hand. This adds an explicit, tamper-aware flow that keeps the
+results structured:
+
+- **Curated tamper checklist, never implicit.** `GET /api/sqlmap/tampers`
+  returns sqlmap's own script names; `POST /api/sqlmap/tamper` runs only when
+  called and rejects unknown script names with a 400.
+- **Dump parsing.** `POST /api/sqlmap/dump` runs `sqlmap --dump` (optionally
+  with `--tamper`, `-D`, `-T`) and parses the bordered output into
+  `{database, table, columns, rows}` blocks, accepting both the compact
+  `Database: X Table: Y` header and the usual two-line form.
+- **Loot goes to the ledger, honestly.** Flag-shaped values become flag rows;
+  user/password column pairs become credentials recorded as **unverified**
+  (`service="dumped"`), so the propagation engine will never replay them.
+  Scope is enforced on the labeled host, out-of-scope hosts are reported and
+  skipped, and an unknown engagement is a 404.
+- **Sandbox is canned.** Sandbox mode returns a deterministic two-table dump
+  and still exercises the real parser/ledger path; unit tests mock the
+  subprocess boundary and cover both sandbox and live branches.
+- **Where it shows up.** Exploit → "SQLMap tamper + dump" card + palette
+  (`sqldump`); unit + e2e `test_sqlmap*`.
+
 ## Backlog #56 — header/cookie session fuzz (auth-bypass leads)
 
 Most session "fuzzing" is a handful of replays: remove the cookie, empty the
