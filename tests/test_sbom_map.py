@@ -1,6 +1,7 @@
 # Tests for the supply-chain dependency-graph map and semgrep offline mode.
 import json
 
+import pytest
 from services import sbom, semgrep
 
 
@@ -40,12 +41,45 @@ def test_parse_sbom(tmp_path):
     assert lod["licenses"] == ["MIT"]
 
 
+@pytest.mark.parametrize(
+    ("payload", "names"),
+    [
+        (json.dumps(_sample_sbom()), {"demo", "lodash"}),
+        ("{not valid json", set()),
+        ("", set()),
+    ],
+)
+def test_parse_sbom_accepts_raw_json_string(payload, names):
+    # CycloneDX may arrive inline (not as a file path); malformed input is [].
+    comps = sbom.parse_sbom(payload)
+    assert {c["name"] for c in comps} == names
+
+
 def test_build_graph_edges(tmp_path):
     f = tmp_path / "sbom.json"
     f.write_text(json.dumps(_sample_sbom()), encoding="utf-8")
     gr = sbom.build_graph(f)
     assert len(gr["edges"]) == 1
     assert {"from": "pkg:app", "to": "lodash"} in gr["edges"]
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [_sample_sbom(), json.dumps(_sample_sbom())],
+    ids=["dict", "json-string"],
+)
+def test_build_graph_accepts_inline_data(payload):
+    # Same graph whether the document is already parsed or raw JSON.
+    gr = sbom.build_graph(payload)
+    assert len(gr["nodes"]) == 2
+    assert gr["edges"] == [{"from": "pkg:app", "to": "lodash"}]
+
+
+def test_build_graph_dedupes_repeated_dependency_edges():
+    data = _sample_sbom()
+    data["dependencies"] = [{"ref": "pkg:app", "dependsOn": ["lodash", "lodash"]}]
+    gr = sbom.build_graph(data)
+    assert gr["edges"] == [{"from": "pkg:app", "to": "lodash"}]
 
 
 def test_annotate_cves():
@@ -105,6 +139,32 @@ def test_reachability_annotates_vulnerable_reachable(tmp_path):
     assert node_by_id["lodash"]["reachable_cves"] == ["CVE-1"]
     assert node_by_id["orphan"]["reachable"] is False
     assert node_by_id["orphan"]["reachable_cves"] == []
+
+
+def test_reachability_cycle_with_no_root_uses_all_nodes():
+    # Every node is a child in a closed cycle -> no top-level root exists, so
+    # the fallback treats the whole component set as reachable.
+    graph = {
+        "nodes": [{"id": "a"}, {"id": "b"}],
+        "edges": [{"from": "a", "to": "b"}, {"from": "b", "to": "a"}],
+    }
+    assert sbom.reachability_from_roots(graph) == ["a", "b"]
+
+
+def test_reachability_empty_graph_is_empty():
+    assert sbom.reachability_from_roots({"nodes": [], "edges": []}) == []
+
+
+def test_reachability_tolerates_duplicate_edges():
+    # A duplicated dependency edge must not revisit a node already popped.
+    graph = {
+        "nodes": [{"id": "app"}, {"id": "lib"}],
+        "edges": [
+            {"from": "app", "to": "lib"},
+            {"from": "app", "to": "lib"},
+        ],
+    }
+    assert sbom.reachability_from_roots(graph) == ["app", "lib"]
 
 
 def test_reachability_cyclic_falls_back_to_all(tmp_path):
