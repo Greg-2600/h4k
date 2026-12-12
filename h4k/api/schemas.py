@@ -2533,6 +2533,43 @@ class CacheHostAuditResult(BaseModel):
     skipped_out_of_scope: list[str] = Field(default_factory=list)
 
 
+# ---- header/cookie session fuzz: auth-bypass leads (#56) ----
+class SessionFuzzRequest(BaseModel):
+    """Offline header/cookie mutation observations; all operator-supplied.
+
+    `baseline` accepts `{status, authed, privileged, body_markers}`. `probes`
+    accepts `{name, kind, carrier, mutation, status, authed, privileged,
+    body_markers}` rows where `kind` is `header`/`cookie`/`all` and `mutation`
+    is `strip`/`empty`/`swap`/`role`/`case`/`duplicate`. `authed_marker` and
+    `privileged_marker` provide marker-based verdicts when the boolean flags
+    are omitted. With `engagement_id`, findings are ledgered on `host` only if
+    it is in scope.
+    """
+
+    baseline: dict[str, Any] = Field(default_factory=dict)
+    probes: list[Any] = Field(default_factory=list)
+    url: str = ""
+    authed_marker: str = ""
+    privileged_marker: str = ""
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class SessionFuzzResult(BaseModel):
+    url: str = ""
+    baseline: dict[str, Any] = Field(default_factory=dict)
+    probes: list[dict[str, Any]] = Field(default_factory=list)
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    risk_score: int = 0
+    risk: str = ""
+    read_only: bool = True
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = Field(default_factory=list)
+
+
 # ---- web injection pack: SSTI + XXE + deser + SSRF + allowlist (#96) ----
 class WebInjectAuditRequest(BaseModel):
     """Offline web-injection observations; all operator-supplied.

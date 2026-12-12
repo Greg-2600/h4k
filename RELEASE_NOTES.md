@@ -1,5 +1,37 @@
 # h4k — Release Notes
 
+## Backlog #56 — header/cookie session fuzz (auth-bypass leads)
+
+Most session "fuzzing" is a handful of replays: remove the cookie, empty the
+bearer header, swap the value for `admin`/`null`/`false`, append a role
+parameter, change the carrier's case or duplicate it. The interesting part is
+judging what came back. This adds an offline triage for those replays:
+
+- **Operator-supplied observations only.** The request paste is a
+  `baseline` (`status`, `authed`, `privileged`, optional `body_markers`) plus
+  one row per replay (`mutation`, `kind` header/cookie/all, `carrier`, status
+  and observed flags/markers). Verdicts use the explicit booleans when present
+  and otherwise match `authed_marker`/`privileged_marker` against supplied
+  body markers. Nothing is fetched.
+- **Deterministic verdicts.** An authenticated response that survives a
+  mutation becomes an `auth_bypass` finding (all carriers stripped =
+  CRITICAL; one carrier removed, emptied or swapped/role-injected = HIGH;
+  case/duplicate carrier = MEDIUM). Privileged content that appears after a
+  mutation while the baseline was not privileged becomes a CRITICAL
+  `privilege_escalation`. Rejected replays are reported as `SAFE` with the
+  reason. Only the worst severity per finding is kept.
+- **Honest limits.** A surviving marker is a lead, not proof: cached/client
+  rendering, CSRF and state-changing replay still need a human. Marker values
+  are compared and never echoed; only mutation names, carriers and observed
+  flags appear in results or ledger rows.
+- **Where it shows up.** `POST /api/session/fuzz` (400 empty/bad input or an
+  unauthenticated baseline, 404 unknown engagement) ledgers findings on the
+  labeled host scope-enforced (out-of-scope hosts skipped and reported);
+  sandbox returns a canned result. Unit + API `test_session_fuzz*` cover
+  marker and flag observations, every mutation class, aggregation/severity,
+  validation, ledger defaults, scope skipping and the sandbox path. Offline
+  only — no request, socket, process, file, clock, model or dataset bundle.
+
 ## Backlog #53 — gRPC descriptor import → method targets + payload shapes
 
 A gRPC server that exposes reflection hands over a `FileDescriptorSet`, but the
