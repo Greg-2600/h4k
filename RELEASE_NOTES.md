@@ -1,5 +1,35 @@
 # h4k — Release Notes
 
+## Backlog #53 — gRPC descriptor import → method targets + payload shapes
+
+A gRPC server that exposes reflection hands over a `FileDescriptorSet`, but the
+operator still has to turn it into request shapes by hand. This adds an offline
+importer that reads one operator-supplied descriptor set and produces a
+reviewable, deterministic method plan:
+
+- **Accept the real shapes.** A `FileDescriptorSet` envelope (`{"file": [...]}`),
+  a bare file list, a single `FileDescriptorProto` and a
+  `{"fileDescriptorSet": ...}` wrapper are all accepted as protobuf JSON.
+  Invalid/empty input, a set with no services and a set with no valid methods
+  are rejected with a reason.
+- **Enumerate without touching the wire.** Each method becomes a sorted
+  `/package.Service/Method` target with request/response types, client/server
+  streaming flags and a type-shaped JSON request template. No reflection
+  request is sent, no channel is opened and no `.proto` file is read.
+- **Follow the descriptor graph.** Package-relative and leading-dot type refs
+  resolve, nested messages/enums are indexed, maps stay `{}`, repeated message
+  fields expose their element shape, and recursive messages stop at a cycle
+  guard. Missing refs stay `{}` and are reported, never invented.
+- **Mutation points, not example values.** Request templates use zero/empty
+  values only; every immediate and nested field path is listed as a mutation
+  point, with `depth` (1-5) and `max_targets` (1-500) caps and explicit omitted
+  counts.
+- **Where it shows up.** `POST /api/grpc/import` is fully offline with no
+  ledger; the Fuzz-lab "gRPC methods" card and the palette (`grpcspec`) render
+  the summary. Unit + API `test_grpc_import*` cover the accepted envelopes,
+  type resolution, cycle/map/repeated shapes, filtering, caps and every
+  validation path.
+
 ## Backlog #33 — SNMP community and walk hygiene
 
 An operator who already walked an agent should not have to re-read the raw

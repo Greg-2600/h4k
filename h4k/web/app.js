@@ -675,6 +675,32 @@ async function graphqlImport() {
   }
 }
 
+async function grpcImport() {
+  const descriptorText = $('grpc-desc').value.trim();
+  if (!descriptorText) { log('gRPC import needs a FileDescriptorSet JSON', 'warn'); return; }
+  const body = { descriptor_text: descriptorText };
+  const target = $('grpc-target').value.trim();
+  if (target) body.target = target;
+  $('grpc-body').textContent = 'parsing descriptor set (offline)…';
+  $('grpc-status').textContent = '';
+  try {
+    const res = await api('/api/grpc/import', { method: 'POST', body });
+    if (!Array.isArray(res.targets)) throw new Error(typeof res.detail === 'string' ? res.detail : 'gRPC import failed');
+    const s = res.summary || {};
+    const head = `${s.services_matched || 0}/${s.services || 0} service(s) · ${s.targets || 0} method target(s) · ${s.messages || 0} message(s) · ${s.mutation_points || 0} mutation point(s) · ${s.streaming_methods || 0} streaming`;
+    const sample = (res.targets || []).slice(0, 3).map(t => `${t.path}${t.client_streaming || t.server_streaming ? ' [stream]' : ''}`);
+    const issues = (res.issues || []).slice(0, 3);
+    $('grpc-body').innerHTML = `<div data-testid="grpc-summary">${esc(head)}</div>`
+      + (sample.length ? `<div data-testid="grpc-targets">${sample.map(esc).join('<br>')}</div>` : '')
+      + (issues.length ? `<div class="muted" data-testid="grpc-issues">${issues.map(esc).join('<br>')}</div>` : '');
+    $('grpc-status').textContent = `${s.targets || 0} target(s)`;
+    log(`gRPC import: ${s.targets || 0} method target(s) ready (offline plan)`, 'success');
+  } catch (e) {
+    $('grpc-body').textContent = `gRPC import failed: ${e.message}`;
+    log(`gRPC import failed: ${e.message}`, 'error');
+  }
+}
+
 async function startRateProbe() {
   const btn = $('btn-rate-start');
   if (btn) btn.disabled = true;
@@ -3058,6 +3084,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-cov-import').addEventListener('click', coverageImport);
   $('btn-oa-import').addEventListener('click', openapiImport);
   $('btn-gql-import').addEventListener('click', graphqlImport);
+  $('btn-grpc-import').addEventListener('click', grpcImport);
   $('btn-corpus-add').addEventListener('click', corpusAdd);
   $('btn-corpus-list').addEventListener('click', corpusList);
   $('btn-fz-stop').addEventListener('click', async () => { $('btn-fz-stop').hidden = true; $('btn-fz-start').disabled = false; });
