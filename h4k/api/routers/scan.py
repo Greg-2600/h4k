@@ -57,6 +57,8 @@ from schemas import (
     GobusterResult,
     GraphQLImportRequest,
     GraphQLImportResult,
+    GrpcImportRequest,
+    GrpcImportResult,
     Job,
     JohnRequest,
     JohnResult,
@@ -2959,6 +2961,31 @@ def graphql_import(req: GraphQLImportRequest) -> GraphQLImportResult:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return GraphQLImportResult(**result)
+
+
+@router.post("/grpc/import", response_model=GrpcImportResult)
+def grpc_import(req: GrpcImportRequest) -> GrpcImportResult:
+    """Plan gRPC method targets from an operator-supplied reflection dump (#53).
+
+    The `FileDescriptorSet` JSON (the reflection reply decoded to protobuf
+    JSON) is parsed offline into sorted method paths with streaming flags,
+    type-shaped request templates and field mutation points. No reflection
+    request is sent, no channel is opened and nothing is fetched or called; the
+    operator chooses a method and sends it explicitly.
+    """
+    from services.grpc_import import analyze
+
+    try:
+        result = analyze(
+            descriptor_text=req.descriptor_text,
+            target=req.target,
+            depth=req.depth,
+            include_services=req.include_services,
+            max_targets=req.max_targets,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return GrpcImportResult(**result)
 
 
 @router.post("/fuzz/bisect", response_model=BisectResult)

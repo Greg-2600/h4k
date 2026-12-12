@@ -504,6 +504,13 @@
             <textarea id="gql-schema" data-testid="gql-schema" rows="3" class="grow" placeholder="Paste GraphQL introspection JSON ({&quot;data&quot;:{&quot;__schema&quot;:…}}) — offline, no query is sent"></textarea>
             <div id="gql-body" data-testid="gql-body" class="muted">Introspection in, sorted operation documents + variable mutation points out. Offline plan only.</div>
             <div class="row">
+              <button class="btn" id="btn-grpc-import" data-testid="btn-grpc-import">gRPC methods</button>
+              <input type="text" id="grpc-target" data-testid="grpc-target" class="grow" placeholder="gRPC target host:port (optional)" title="Authority for the method plan; nothing is called" />
+              <span class="muted" id="grpc-status" data-testid="grpc-status"></span>
+            </div>
+            <textarea id="grpc-desc" data-testid="grpc-desc" rows="3" class="grow" placeholder="Paste a gRPC FileDescriptorSet JSON ({&quot;file&quot;:[…]}) — offline, no reflection request is sent"></textarea>
+            <div id="grpc-body" data-testid="grpc-body" class="muted">Descriptor set in, sorted method paths + request shapes + mutation points out. Offline plan only.</div>
+            <div class="row">
               <input type="text" id="corpus-name" data-testid="corpus-name" value="seed" title="Seed name (content-addressed by hash)" />
               <input type="text" id="corpus-text" data-testid="corpus-text" class="grow" placeholder="Seed bytes as text (or base64:…)" title="Prefix with base64: for raw bytes" />
               <button class="btn" id="btn-corpus-add" data-testid="btn-corpus-add">Share seed</button>
@@ -965,6 +972,7 @@
         <div class="cmd-item" data-cmd="covbadge" data-tab="exploit" data-btn="btn-cov-import"><span>Exploit: coverage badge from llvm-cov/lcov</span></div>
         <div class="cmd-item" data-cmd="oaspec" data-tab="exploit" data-btn="btn-oa-import"><span>Exploit: OpenAPI spec → fuzz targets</span></div>
         <div class="cmd-item" data-cmd="gqlspec" data-tab="exploit" data-btn="btn-gql-import"><span>Exploit: GraphQL introspection → probe targets</span></div>
+        <div class="cmd-item" data-cmd="grpcspec" data-tab="exploit" data-btn="btn-grpc-import"><span>Exploit: gRPC descriptor → method targets</span></div>
         <div class="cmd-item" data-cmd="rbacaudit" data-tab="exploit" data-btn="btn-rbac-audit"><span>Exploit: audit K8s RBAC grants</span></div>
         <div class="cmd-item" data-cmd="dockerguard" data-tab="exploit" data-btn="btn-docker-guard"><span>Exploit: audit docker socket exposure</span></div>
         <div class="cmd-item" data-cmd="taintsast" data-tab="exploit" data-btn="btn-taint-scan"><span>Exploit: taint-check pasted sources</span></div>

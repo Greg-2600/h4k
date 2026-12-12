@@ -2833,6 +2833,32 @@ class GraphQLImportResult(BaseModel):
     limitations: str = ""
 
 
+class GrpcImportRequest(BaseModel):
+    """One operator-supplied gRPC reflection descriptor set (protobuf JSON).
+
+    Accepts a `FileDescriptorSet` envelope (`{"file": [...]}`), a bare file
+    list or a single `FileDescriptorProto`. The result is a planning list only:
+    nothing is fetched, reflected or called. `target` is the `host:port`
+    authority for the plan; `depth` caps nested payload expansion;
+    `include_services` narrows the service set and `max_targets` caps the
+    returned method list.
+    """
+
+    descriptor_text: str = ""
+    target: str = ""
+    depth: int = Field(default=2, ge=1, le=5)
+    include_services: list[str] = Field(default_factory=list)
+    max_targets: int = Field(default=100, ge=1, le=500)
+
+
+class GrpcImportResult(BaseModel):
+    targets: list[dict[str, Any]] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    issues: list[str] = Field(default_factory=list)
+    read_only: bool = True
+    limitations: str = ""
+
+
 # ---- session post-exploit recon pack (#30) ----
 class SessionReconRequest(BaseModel):
     """Offline post-exploit session output; all operator-supplied.

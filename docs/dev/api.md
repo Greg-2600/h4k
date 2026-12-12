@@ -184,6 +184,7 @@ Conventions:
 | `POST` | `/api/coverage/import` | llvm-cov HTML summary or lcov tracefile → totals + per-file coverage + shields.io-shaped badge; optional `threshold` gate; offline |
 | `POST` | `/api/openapi/import` | OpenAPI 3.x / Swagger 2.0 spec (JSON or YAML) → sorted fuzz targets with parameters, body template, auth and mutation points; offline, `max_targets` 1-500 |
 | `POST` | `/api/graphql/import` | GraphQL introspection JSON → sorted operation documents with nested selections, typed variables and argument/field mutation points; offline, `depth` 1-5, `max_targets` 1-500 |
+| `POST` | `/api/grpc/import` | gRPC `FileDescriptorSet` JSON → sorted `/Service/Method` paths with streaming flags, type-shaped request payloads and field mutation points; offline, `depth` 1-5, `max_targets` 1-500 |
 
 ---
 

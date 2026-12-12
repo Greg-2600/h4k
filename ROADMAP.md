@@ -414,7 +414,19 @@ where network/tooling is involved.
     S3/STS/IAM call, bucket listing, object read, file, socket, clock, model or
     dataset bundle.)
 52. **WebSocket fuzz** [risk] — frame mutation + replay. *(was #45; in flight: PR #66)*
-53. **gRPC enumerator + fuzz** [risk] — reflection + payload shapes. *(was #46; in flight: PR #67)*
+53. **gRPC enumerator + fuzz** [risk] — reflection + payload shapes. *(was #46)*
+    (done: `services/grpc_import.py` parses an operator-supplied gRPC
+    `FileDescriptorSet` JSON (the reflection reply decoded to protobuf JSON, a
+    bare file list or one `FileDescriptorProto`) offline into sorted
+    `/package.Service/Method` targets with client/server streaming flags,
+    type-shaped JSON request templates (zero/empty values, never samples),
+    immediate + nested field/enum/map shapes and dotted mutation points;
+    package-relative and leading-dot type refs resolve, nested types are
+    indexed, recursive messages stop at the cycle guard and missing refs stay
+    `{}` with an issue; `POST /api/grpc/import` (400 bad/empty/no service,
+    422 schema) is fully offline with no ledger; Fuzz-lab "gRPC methods" row +
+    palette (`grpcspec`); unit + API `test_grpc_import*`. No reflection request,
+    channel, socket, process, file, clock, model or dataset bundle.)
 54. **GraphQL introspection + fuzz** [risk] — field/depth probes. *(was #47)*
     (done: `services/graphql_import.py` parses an operator-supplied
     introspection result (data envelope, bare `__schema` or raw schema) offline
