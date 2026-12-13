@@ -225,10 +225,11 @@ item is a self-contained, live-demonstrable increment on the current release.
 Ordered for **WOW factor, reliability, quality, security, and testing
 payoff**: checkable security work first, then testing/reliability
 force-multipliers and demo wow, with tech-debt paydown threaded through.
-Each open item carries its primary driver — [risk], [wow] or [debt]. Items 1–25 are done and merged. Items marked *(in flight:
-PR #N)* have an open PR implementing exactly that scope — work the
-lowest-numbered item that is neither done nor in flight, and never duplicate
-in-flight work. Deliberately cut as out of scope: mobile triage, themes,
+Each open item carries its primary driver — [risk], [wow] or [debt]. Items
+1–100 are either shipped (marked done) or left open with an explicit note on
+what remains. There are no open PRs against this backlog; the old "in flight"
+markers pointed at PRs that were closed or merged, so they were removed rather
+than trusted. Deliberately cut as out of scope: mobile triage, themes,
 i18n, QR share, wardrive/SDR/RFID/USB hardware, the air-gapped model bundle,
 \# 189 rate-limit map (covered by Done #20), #190 batching check (covered by
 Done #17). All opt-in where aggressive (D5/D24); sandbox stand-ins required
@@ -290,7 +291,7 @@ where network/tooling is involved.
   (done: `watch_interval` cadence in watch config + `services/rescan.py` due-check/recon pass/digest MD, auto-scan loop hook, `POST /api/engagement/{id}/rescan` + `GET .../watch/digest`, Lab watch card cadence/Rescan/Digest; unit + e2e `test_rescan*`/`test_watch_digest`.)
 28. **SMB share enumerator** [risk] — shares/ACLs, read-only, into asset graph. *(was #7)*
   (done: `services/smb_shares.py` smbclient/smbmap parse + `POST /smb/shares` (null session default) with scope-enforced share ledger (`shares` table, `GET .../shares`, included in graph payload); Recon SMB card + palette; unit + e2e `test_smb*`.)
-29. **LLMNR/NBT-NS poison lab** [risk] — container-only listener + capture. *(was #9; in flight: PR #30)*
+29. **LLMNR/NBT-NS poison lab** [risk] — container-only listener + capture. *(was #9; open — the live poisoning wrapper exists as `POST /api/ad/responder`, but the container-only listener/capture half never shipped; closed PR #30 is not a dependency.)*
 30. **Session post-exploit recon pack** [risk] — sysinfo/getuid/loot timeline. *(was #11)*
     (done: `services/session_recon.py` normalizes operator-supplied session output
     (`sysinfo`, `getuid`, `env`, `ipconfig`, `arp`, `ps`/`tasklist`, persistence
@@ -315,9 +316,9 @@ where network/tooling is involved.
   socket, file, clock, model or dataset bundle.)
 33. **SNMP community sweep** [risk] — community + MIB walk, opt-in. *(was #17)*
     (done: `services/snmp_audit.py` audits operator-supplied communities and numeric walk rows offline — factory communities are named, every other community / SNMPv3 user / varbind value is dropped, v1/v2c cleartext, writable communities, noAuthNoPriv/authNoPriv and a curated sensitive-MIB set are scored; `POST /api/snmp/audit` (400 empty/bad, 404 unknown engagement) ledgers findings on the labeled host scope-enforced, sandbox canned; Recon card + palette; unit + API `test_snmp_audit*`. No packet, snmpwalk, community guess, file, socket, clock, model or dataset.)
-34. **mDNS/SSDP persistent map** [risk] — sweeps persist as assets. *(was #19; in flight: PR #40)*
+34. **mDNS/SSDP persistent map** [risk] — sweeps persist as assets. *(was #19)*
   (done: `services/zeroconf_map.py` normalize + scope-enforced asset ledger; `POST /api/firetv/mdns|ssdp` take `engagement_id` + sandbox canned; Fire TV card sweep buttons; unit + e2e `test_zeroconf*`.)
-35. **Shodan/Censys BYO import** [risk] — JSON → leads, no key in repo. *(was #21; in flight: PR #42)*
+35. **Shodan/Censys BYO import** [risk] — JSON → leads, no key in repo. *(was #21)*
   (done: `services/intel_import.py` normalizes Shodan/Censys/generic (+ search envelopes) → scope-checked asset/vuln ledger; `GET /api/intel/formats` + `POST /api/intel/import`; Recon card with JSON textarea + palette; unit + e2e `test_intel*`.)
 36. **CPE auto-correlate** [risk] — banner → CPE → CVE matcher.
   (done: `services/cpe.py` curated identity table + CPE 2.3 builder + `GET /api/cpe/correlate` reusing the scan pipeline's version-aware matcher (patched versions stay clean, unversioned matches are leads); Recon CPE card + palette; unit + e2e `test_cpe*`. Offline only — no request, socket, file, clock, model or dataset.)
@@ -358,10 +359,10 @@ where network/tooling is involved.
     keeping the secret-free checkpoint. Exploit-tab profile select + resume
     checkbox + plan log line; unit + API `test_hydra_tuning*`. hydra itself
     stays opt-in and runs exactly as before, just tuned/resumable.)
-42. **ffuf/wpscan pack** [risk] — dir + plugin enum, explicit. *(was #31; in flight: PR #52)*
-43. **Impacket one-clicks** [risk] — secretsdump/GetNPUsers, explicit creds. *(was #32; in flight: PR #53)*
-44. **NTLM relay lab** [risk] — container-only, explicit. *(was #33; in flight: PR #54)*
-45. **Chisel/sshuttle pivot + SOCKS-aware scan** [risk] — one-click tunnel + proxied rescan. *(was #34, #35; in flight: PR #55)*
+42. **ffuf/wpscan pack** [risk] — dir + plugin enum, explicit. *(was #31; open — ffuf and wpscan already run inside opt-in deepattack, but dedicated per-tool endpoints and curated wordlists are still missing; closed PR #52 did not ship.)*
+43. **Impacket one-clicks** [risk] — secretsdump/GetNPUsers, explicit creds. *(was #32; open — secretsdump and GetNPUsers already run inside opt-in deepattack and the Kerberos roast helpers, but one-click packaging is still missing; closed PR #53 did not ship.)*
+44. **NTLM relay lab** [risk] — container-only, explicit. *(was #33; open — mitm6/responder wrappers exist, but the relay chain is a stub; closed PR #54 did not ship.)*
+45. **Chisel/sshuttle pivot + SOCKS-aware scan** [risk] — one-click tunnel + proxied rescan. *(was #34, #35; open — route map, SSH/chisel tunnel and a SOCKS-aware TCP scan ship in `lateral.py`, but sshuttle and a proxied nmap rescan are still missing; closed PR #55 did not ship.)*
 46. **Container image scan** [risk] — trivy image → engagement vulns. *(was #36)*
     (done: `services/image_scan.py` normalizes an operator-supplied
     `trivy image --format json` report offline into deduped, severity-ranked
@@ -371,7 +372,7 @@ where network/tooling is involved.
     engagement) ledgers findings on the labeled host scope-enforced, sandbox
     canned; unit + API `test_image_scan*`. Offline only — no image pull,
     registry, trivy run, socket, file, clock, model or dataset bundle.)
-47. **Docker socket guard** [risk] — detect + policy suggestion. *(was #38; in flight: PR #59)*
+47. **Docker socket guard** [risk] — detect + policy suggestion. *(was #38)*
     (done: `services/docker_guard.py` audits a runtime exposure snapshot
     (supplied for another machine, or a read-only local probe that only stats
     well-known daemon sockets, checks process group ids and reads
@@ -497,9 +498,9 @@ where network/tooling is involved.
     engagement) ledgers findings on the labeled host scope-enforced, sandbox
     canned; unit + API `test_session_fuzz*`. Offline only — no request, socket,
     process, file, clock, model or dataset bundle; markers are never echoed.)
-57. **Corpus sync** [debt] — shared corpus dir across runs. *(was #51; in flight: PR #72)*
+57. **Corpus sync** [debt] — shared corpus dir across runs. *(was #51)*
   (done: `services/corpus.py` content-addressed store under `<data_dir>/corpus` (dedup, 1 MiB/entry, 500-entry cap with oldest-evict, sha validation, per-item-error batch import); `GET|POST /api/corpus`, `POST /api/corpus/import`, `GET|DELETE /api/corpus/{sha}` (400 bad data/sha, 404 missing); Fuzz-lab Share-seed row + Corpus list + palette; unit + e2e `test_corpus*`.)
-58. **AFL++ persistent runner** [wow] — harness + stats. *(was #52; in flight: PR #73)*
+58. **AFL++ persistent runner** [wow] — harness + stats. *(was #52; open — no AFL++ persistent harness or stats parser ships; closed PR #73 did not land.)*
 59. **Crash bisection** [wow] — input halve to minimal trigger.
   (done: `services/bisect.py` generic delta-debugging (ddmin) over any pasted
   input — offline `marker` mode keeps the smallest substring containing the
@@ -603,3 +604,35 @@ where network/tooling is involved.
     (done: `services/fuzz_workbench.py` merges supplied entries/newline text with 7 curated preset sets into a sorted, deduped, entry/byte-capped dictionary with explicit duplicate/rejected/truncation counters; encodes a payload with base64/base64url/URL/hex/HTML/unicode/JSON transforms independently or chained, and builds unsigned or HS256/384/512 JWT segments (the signing key is used once and never returned); a regex tester compiles named flags and returns matches, groups and highlight spans over sample text and/or dictionary entries; `GET /api/fuzz-workbench` + `POST /api/fuzz-workbench/dictionary|encode|jwt|regex` (400 bad input, 422 schema) are fully offline with no ledger; unit + API `test_fuzz_workbench*`. No request, socket, process, file, clock, model or dataset.)
 100. **Nightly autopilot + demo seeder** [wow] — cron + webhook recon digest; one-click 5-minute talk seed. *(merges old #199, #200)*
     (done: cron half already shipped in `services/nightly.py` + `routers/automation.py`; the demo-seeder half is `services/demo_seed.py` + `POST /api/automation/demo-seed` (sandbox-only) returning the canned engagement, a counts-only summary and a deterministic 8-step / 5-minute run sheet whose controls are validated against the console; Operations → Nightly "Seed 5-min demo" button + palette entry; unit + API `test_demo_seed*`. Offline only — no request, socket, subprocess, clock or model.)
+
+---
+
+## Next up — post-backlog increments
+
+Ordered by demo value × risk. Each is self-contained, offline where possible,
+and small enough for one focused PR. Aggressive actions stay opt-in and
+sandboxed (D5/D24). None is claimed by an open PR.
+
+- [ ] **Dedicated ffuf/wpscan endpoints** [risk] — promote the opt-in
+      deepattack steps to explicit `POST /api/ffuf` + `POST /api/wpscan`
+      endpoints with curated wordlists, a scope check and engagement-ledger
+      output. Reuse `toolkit.py` argv builders; no new dependency.
+- [ ] **AFL++ persistent harness** [wow] — add `services/afl_runner.py` that
+      renders a persistent harness, parses `afl-fuzz` stats (`execs/sec`,
+      paths, crashes) and registers crashes through the existing
+      `CrashRegistry`; sandbox returns canned stats.
+- [ ] **NTLM relay lab plan** [risk] — complete the `ad_tools.relay_chain`
+      stub as an offline, receipt-only plan (`mitm6` + `ntlmrelayx` +
+      `secretsdump`) with explicit targets and cancellation, and no live
+      execution unless the operator starts it; sandbox canned.
+- [ ] **Nmap XML import** [risk] — offline parser that folds a pasted or
+      uploaded `nmap -oX` file into the engagement asset graph with the same
+      scope enforcement, idempotent host/service upserts and a skipped-host
+      report.
+- [ ] **Corpus snapshot diff** [debt] — compare two corpus manifests
+      (added/removed/grown entries, byte deltas, duplicate counts) so a
+      campaign can show seed growth without reading seed bytes.
+- [ ] **Report template + branding pack** [wow] — operator-supplied title,
+      client name, logo (validated image type/size) and accent colour for the
+      Markdown/PDF exports; secrets never enter the template and defaults stay
+      unchanged.
