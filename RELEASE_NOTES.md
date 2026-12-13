@@ -1,5 +1,32 @@
 # h4k — Release Notes
 
+## Tech debt TD-11 — engagement schema migrations
+
+`engagements.db` used to evolve by a growing pile of idempotent `ALTER`s inside
+`EngagementStore._init_db`, with no record of what had been applied. Adding a
+column meant editing the constructor; a future change that is *not* an idempotent
+`ALTER` (a table rebuild, a backfill) had nowhere to live.
+
+- **`schema_version` table** — one row (`version`, `updated_at`) is stamped on
+  every migration. A fresh database starts at 0; a database created before the
+  table existed also reads as 0 and is upgraded in place on first open.
+- **Ordered migration runner** — `MIGRATIONS` is a `(version, name, apply)`
+  list; the store applies only entries newer than the recorded version and
+  writes the new version after each one. Adding a migration is now an append
+  plus a `SCHEMA_VERSION` bump instead of another constructor special case.
+- **Existing behavior preserved** — the two historical upgrades (Lab Watch
+  columns, `crown_jewels` `kind`/`criticality`) are now migrations 1 and 2 and
+  remain safe to replay against a partially-upgraded database. Objective rows
+  keep their value-derived criticality and every existing host/credential/vuln
+  row survives.
+- **A newer database is not rewritten** — opening a file stamped with a higher
+  version logs a warning and leaves it alone, so an older build cannot corrupt
+  an engagement it does not understand.
+
+Tests: `tests/test_engagement_migrations.py` covers fresh stamping, a legacy
+database upgrading in place (rows preserved), skipping already-applied
+migrations, reopen idempotence and the newer-schema guard.
+
 ## Tech debt TD-14 — `/api/health` readiness flag
 
 `/api/health` used to answer only "is the API process alive": it returned
