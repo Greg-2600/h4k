@@ -44,7 +44,7 @@ The list this session worked through, and what is still open. Items marked
 | F-10 | **`labs/transmission-rce`** — a lab that demonstrates unauthenticated RPC → file write → RCE | **[done]** |
 | F-11 | **Wordlist management** — list the bundled lists *and* the distro ones (nmap 5 k, seclists, rockyou) so password attacks are not limited to 74 words | partly **[done]** (discovery in `/api/capabilities`; the selector UI is open) |
 | F-12 | **Scheduled scans** (cron-like) | open |
-| F-13 | **Attack-surface score per host** — one number that says "this host is the interesting one" | open |
+| F-13 | **Attack-surface score per host** — one number that says "this host is the interesting one" | **[done]** (`services/attack_surface.py` + `GET /api/engagement/{id}/attack-surface`; named factors, 0-100 cap and severity bands) |
 | F-14 | **Job dashboard** — every job family in one list with cancel/retry | open |
 | F-15 | **Snapshot import UI** — drag a `.h4k` snapshot into the UI | open |
 | F-16 | **A "what changed since last run" diff** for engagements | open |

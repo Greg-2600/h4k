@@ -109,6 +109,7 @@ One line per service: what it does, what it touches, and how to test it.
 | `grpc_import.py` | offline gRPC `FileDescriptorSet` JSON → sorted `/Service/Method` targets (streaming flags, type-shaped request templates, field/enum/map shapes, mutation points, depth/target caps); no reflection call, channel, socket, file read or ledger |
 | `demo_seed.py` | sandbox-only 5-minute talk seed: canned engagement + deterministic UI-backed run sheet (counts only, no credential values) |
 | `engagement_timeline.py` | read-only engagement chronology: stored timestamps → sorted events, phases, milestones and gaps; markdown export; passwords never copied |
+| `attack_surface.py` | deterministic per-host 0-100 attack-surface score from open services, live findings, verified logins, shares and crown jewels; named factors, no network/tool/clock |
 | `session_recon.py` | offline session post-exploit recon: sysinfo/getuid/env/network/process normalization + masked loot labels + supplied-time timeline; secret values never accepted |
 | `iam_key_hygiene.py` | offline IAM access-key hygiene: rotation age + idle/never-used + inactive residue + root-account keys over supplied metadata; ids masked, `as_of` pins the clock |
 | `s3_policy_lint.py` | offline S3 bucket-policy/ACL public-exposure lint: anonymous + any-AWS-account Allow statements, public ACL groups, condition quality + public-access-block state; policy bodies never echoed, scope-enforced ledger |

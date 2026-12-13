@@ -202,7 +202,7 @@ Conventions:
 | `POST` | `/api/map/start` | Start the background auto-scan (force, even if `H4K_AUTO_SCAN=0`) |
 | `POST` | `/api/map/stop` | Stop the background auto-scan |
 
-## Flags + next move
+## Flags + ranking
 
 | Method | Path | Notes |
 |---|---|---|
@@ -211,6 +211,7 @@ Conventions:
 | `POST` | `/api/engagement/{id}/flags/detect` | `{text}` scan text for flag-shaped strings and record them |
 | `DELETE` | `/api/engagement/{id}/flags/{flag_id}` | Remove a flag |
 | `GET` | `/api/engagement/{id}/next-move` | Ranked 'next move' queue for this engagement |
+| `GET` | `/api/engagement/{id}/attack-surface` | Per-host 0-100 attack-surface score with named factors, bands and a summary |
 
 The auto-scan starts automatically on boot when `H4K_AUTO_SCAN=1` (the
 default). It detects the local subnet from the default route, creates a

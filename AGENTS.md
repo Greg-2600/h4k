@@ -165,6 +165,7 @@ Engagement (persistent memory + cred propagation, engagement router):
 - `POST /api/engagement/{id}/rescan` (recon-only scheduled-style pass now), `GET .../watch/digest` (markdown alert digest, `fmt=json` for data), watch `interval` cadence in config
 - `POST|GET /api/engagement/{id}/crown-jewels`, `DELETE .../crown-jewels/{id}`
 - `GET /api/engagement/{id}/attack-paths` (scored paths to crown jewels)
+- `GET /api/engagement/{id}/attack-surface` (per-host 0-100 attack-surface score: findings, service class, verified access, crown jewels, shares; named factors + bands; read-only/offline)
 - `GET /api/engagement/{id}/attck` (technique mapping + detection guidance)
 - `GET /api/engagement/attck/techniques` (catalog)
 - `POST /api/engagement/sandbox-seed` (sandbox mode only: seeded demo engagement)
@@ -294,6 +295,7 @@ Health/diagnostic:
 | `image_scan.py` | offline container-image trivy JSON ingest: deduped, severity-ranked CVE/package findings scoped to an engagement; no image pull, registry or trivy run |
 | `docker_guard.py` | docker/containerd/podman socket exposure audit: supplied snapshot or read-only local probe (stat, groups, `DOCKER_HOST`), per-finding hardening policy; userinfo scrubbed, scope-enforced ledger, sandbox canned |
 | `engagement_timeline.py` | read-only engagement chronology from stored timestamps (phases, milestones, gaps, markdown export; passwords never copied) |
+| `attack_surface.py` | deterministic per-host 0-100 attack-surface score from open service classes, live findings, verified logins, shares and crown jewels; named factors + severity bands; no network, tool, clock or model |
 | `rescan.py` | per-engagement scheduled recon passes (due-check + digest MD) |
 | `demo_seed.py` | one-click 5-minute talk seed: sandbox-only canned engagement + deterministic UI-backed run sheet (counts only, no credential values) |
 | `graph_canvas.py` | deterministic canvas layout for the asset graph (hosts circle, services ring, creds top row; powers the interactive SVG + PNG export) |
