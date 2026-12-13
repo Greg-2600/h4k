@@ -1902,6 +1902,12 @@ def pass_attack(req: dict[str, Any], background: BackgroundTasks) -> dict[str, A
             detail="http-form needs form:{path?, user_field?, pass_field?, fail} — "
             "fail is a response marker present ONLY on a failed login",
         )
+    from services import hydra_tuning
+
+    try:
+        tune = hydra_tuning.profile(req.get("profile"))
+    except hydra_tuning.TuneError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     _demand_scope(host)
     msf = _get_msf()
     if msf is None:
@@ -1913,6 +1919,10 @@ def pass_attack(req: dict[str, Any], background: BackgroundTasks) -> dict[str, A
         "host": host,
         "service": service,
         "port": int(req.get("port") or PASSATTACK_SERVICES[service]["default_port"]),
+        "profile": tune.name,
+        "resume": bool(req.get("resume")),
+        "chunks": 0,
+        "attempts_done": 0,
         "status": "running",
         "progress": 0.0,
         "message": f"starting {service} password attack on {host}...",
@@ -1932,8 +1942,61 @@ def pass_attack(req: dict[str, Any], background: BackgroundTasks) -> dict[str, A
         req.get("users"),
         req.get("passwords"),
         req.get("form") if service == "http-form" else None,
+        tune.name,
+        bool(req.get("resume")),
     )
     return {"job_id": job_id, "status": "running"}
+
+
+@router.get("/passattack/profiles")
+def pass_attack_profiles() -> dict[str, Any]:
+    """Hydra tuning profiles (parallel tasks, inter-attempt wait, chunk size)."""
+    from services import hydra_tuning
+
+    return hydra_tuning.catalog()
+
+
+@router.post("/passattack/plan")
+def pass_attack_plan(req: dict[str, Any]) -> dict[str, Any]:
+    """OFFLINE: chunked hydra plan + checkpoint/resume state (nothing is run)."""
+    host = (req.get("host") or "").strip()
+    service = (req.get("service") or "").strip()
+    if not host or service not in PASSATTACK_SERVICES:
+        raise HTTPException(
+            status_code=422,
+            detail="host + service required (ssh/ftp/telnet/mysql/http-basic/http-form)",
+        )
+    from services import hydra_tuning
+
+    cfg = PASSATTACK_SERVICES[service]
+    try:
+        port = int(req.get("port") or cfg["default_port"])
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=422, detail="port must be an integer") from None
+    users = req.get("users")
+    passwords = req.get("passwords")
+    user_count = (
+        len([u for u in users if str(u).strip()])
+        if users
+        else hydra_tuning.count_lines(_RUNTIME_DATA / "users.txt")
+    )
+    pass_count = (
+        len([p for p in passwords if str(p).strip()])
+        if passwords
+        else hydra_tuning.count_lines(_RUNTIME_DATA / "passwords.txt")
+    )
+    try:
+        return hydra_tuning.plan(
+            base=_RUNTIME_DATA,
+            host=host,
+            service=service,
+            port=port,
+            users=user_count,
+            passwords=pass_count,
+            profile_name=req.get("profile"),
+        )
+    except hydra_tuning.TuneError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 def _run_pass_attack(
@@ -1944,6 +2007,8 @@ def _run_pass_attack(
     users: list[str] | None = None,
     passwords: list[str] | None = None,
     form: dict[str, Any] | None = None,
+    tune_profile: str | None = None,
+    resume: bool = False,
 ) -> None:
     if job.get("status") == "queued":
         _update(job, status="running", message="password attack starting")
@@ -1951,46 +2016,67 @@ def _run_pass_attack(
     import re as _re
     import time as _time
 
+    from services import hydra_tuning
     from services.toolkit import ToolkitRunner
 
+    try:
+        tune = hydra_tuning.profile(tune_profile)
+    except hydra_tuning.TuneError:
+        # The endpoint validates; a direct caller gets the safe default.
+        tune = hydra_tuning.profile()
     runner = ToolkitRunner(
         progress=lambda msg, pct: _update(job, message=msg, progress=pct)
     )
     cfg = PASSATTACK_SERVICES[service]
 
     userlist = str(_RUNTIME_DATA / "users.txt")
-    passlist = str(_RUNTIME_DATA / "passwords.txt")
     if users:
         with open(userlist + ".run", "w", encoding="utf-8") as fh:
-            fh.write("\n".join(users))
+            fh.write("\n".join(str(u) for u in users))
         userlist += ".run"
+    n_users = hydra_tuning.count_lines(userlist)
+
+    # A supplied list is chunked for resume; the bundled list keeps the legacy
+    # single run when it cannot be read so hydra itself reports the missing
+    # wordlist instead of the job silently doing nothing.
+    pass_lines: list[str] | None
     if passwords:
-        with open(passlist + ".run", "w", encoding="utf-8") as fh:
-            fh.write("\n".join(passwords))
-        passlist += ".run"
+        pass_lines = [str(p) for p in passwords if str(p).strip()]
+    else:
+        pass_lines = hydra_tuning.read_lines(_RUNTIME_DATA / "passwords.txt") or None
 
-    def _count(path: str) -> int:
-        try:
-            return sum(1 for line in open(path, encoding="utf-8") if line.strip())
-        except OSError:
-            return 0
-
-    n_users, n_pass = _count(userlist), _count(passlist)
+    run_dir = hydra_tuning.job_dir(_RUNTIME_DATA, host, service, port)
+    if pass_lines is None:
+        chunk_lists: list[list[str]] = []
+        sources = [str(_RUNTIME_DATA / "passwords.txt")]
+        n_pass = 0
+    else:
+        chunk_lists = hydra_tuning.chunks(pass_lines, tune.chunk_size)
+        sources = [
+            str(hydra_tuning.job_dir(_RUNTIME_DATA, host, service, port) / name)
+            for name in (f"passwords-{i:04d}.txt" for i in range(len(chunk_lists)))
+        ]
+        n_pass = len(pass_lines)
+    total_chunks = len(sources)
     job["attempts"] = n_users * n_pass
+    job["profile"] = tune.name
+    job["resume"] = bool(resume)
+    job["chunks"] = total_chunks
+
+    state = hydra_tuning.new_state(n_users, n_pass, tune, total_chunks)
+    skip: set[int] = set()
+    if resume and pass_lines is not None:
+        saved = hydra_tuning.load_state(run_dir)
+        if saved and saved.get("fingerprint") == state["fingerprint"]:
+            saved["profile"] = tune.name
+            state = saved
+            skip = hydra_tuning.completed_chunks(state, total_chunks)
+    job["attempts_done"] = int(state.get("attempts_done", 0))
 
     # no "-o -": hydra treats that as a *file* named "-" and litters the
     # working directory. Without it, hydra prints the hits to stdout, which is
     # what we parse below.
-    argv = [
-        "hydra",
-        "-L",
-        userlist,
-        "-P",
-        passlist,
-        "-t",
-        "6",
-        "-f",
-    ]
+    form_spec = ""
     if service == "http-form":
         form = form or {}
         path = str(form.get("path", "/index.php"))
@@ -2001,45 +2087,119 @@ def _run_pass_attack(
             job["error"] = "http-form needs form.fail"
             _update(job, status="error", progress=100.0, message="no fail marker")
             return
-        spec = f"{path}:{user_field}=^USER^&{pass_field}=^PASS^:{fail}"
-        argv += ["-s", str(port), host, "http-post-form", spec]
-    elif service == "http-basic":
-        argv += [f"http-get://{host}:{port}{cfg.get('path', '/')}"]
-    else:
-        argv += [host, cfg["hydra"]]
+        form_spec = f"{path}:{user_field}=^USER^&{pass_field}=^PASS^:{fail}"
+
+    def _argv_for(chunk_path: str) -> list[str]:
+        argv = [
+            "hydra",
+            "-L",
+            userlist,
+            "-P",
+            chunk_path,
+            "-t",
+            str(tune.tasks),
+            "-f",
+        ]
+        if tune.wait:
+            argv += ["-W", str(tune.wait)]
+        if service == "http-form":
+            argv += ["-s", str(port), host, "http-post-form", form_spec]
+        elif service == "http-basic":
+            argv += [f"http-get://{host}:{port}{cfg.get('path', '/')}"]
+        else:
+            argv += [host, cfg["hydra"]]
+        return argv
 
     def _logline(msg: str) -> None:
         job["log"].append(msg)
 
-    _logline(
-        f"$ hydra {' '.join(argv[6:])} ({n_users} users x {n_pass} passwords = {n_users * n_pass} attempts)"
-    )
-    start = _time.time()
-    result = runner.run_tool("hydra", argv, timeout=900)
-    _logline(
-        f"hydra rc={result['rc']} elapsed={result['elapsed']}s"
-        + (" (timed out)" if result["timed_out"] else "")
-    )
-    out = result["stdout"] + "\n" + result["stderr"]
-
-    # hydra success line: [22][ssh] host: 192.168.1.11   login: root   password: secret
     creds: list[dict[str, Any]] = []
-    for match_ in _re.findall(
-        r"\[\d+\]\[[^\]]+\]\s*host:\s*([\d.]+)\s+login:\s*([^\s]+)\s+password:\s*([^\s]+)",
-        out,
-    ):
-        creds.append(
-            {
+    seen: set[tuple[str, str, str, int, str]] = set()
+    start = _time.time()
+    for index, source in enumerate(sources):
+        if index in skip:
+            _logline(
+                f"chunk {index + 1}/{total_chunks} already complete — skipped (resume)"
+            )
+            continue
+        if chunk_lists:
+            source = str(hydra_tuning.write_chunk(run_dir, index, chunk_lists[index]))
+        attempts = n_users * (len(chunk_lists[index]) if chunk_lists else n_pass)
+        argv = _argv_for(source)
+        _logline(
+            f"$ hydra {' '.join(argv[6:])} (chunk {index + 1}/{total_chunks}, "
+            f"{attempts} attempts, profile {tune.name})"
+        )
+        result = runner.run_tool("hydra", argv, timeout=tune.timeout)
+        _logline(
+            f"hydra rc={result['rc']} elapsed={result['elapsed']}s"
+            + (" (timed out)" if result["timed_out"] else "")
+        )
+        out = result["stdout"] + "\n" + result["stderr"]
+
+        # hydra success line:
+        # [22][ssh] host: 192.168.1.11   login: root   password: secret
+        new_hits = 0
+        for match_ in _re.findall(
+            r"\[\d+\]\[[^\]]+\]\s*host:\s*([\d.]+)\s+login:\s*([^\s]+)\s+password:\s*([^\s]+)",
+            out,
+        ):
+            cred = {
                 "host": match_[0],
                 "port": port,
                 "service": service,
                 "user": match_[1],
                 "password": match_[2],
             }
-        )
+            key = (
+                cred["host"],
+                cred["user"],
+                cred["password"],
+                cred["port"],
+                cred["service"],
+            )
+            if key in seen:
+                continue
+            seen.add(key)
+            creds.append(cred)
+            new_hits += 1
 
-    # dedupe
-    creds = [dict(t) for t in {tuple(sorted(d.items())) for d in creds}]
+        if chunk_lists:
+            hydra_tuning.record_chunk(state, index, attempts, new_hits, total_chunks)
+            hydra_tuning.save_state(run_dir, state)
+        else:
+            state["attempts_done"] = int(state.get("attempts_done", 0)) + attempts
+        job["attempts_done"] = int(state.get("attempts_done", 0))
+        done = len(state.get("completed", [])) if chunk_lists else index + 1
+        _update(
+            job,
+            progress=min(99.0, round(100 * done / max(1, total_chunks), 1)),
+            message=f"chunk {done}/{total_chunks} done ({len(creds)} cred(s))",
+        )
+        if creds and tune.stop_on_first:
+            _logline("first hit found — stopping (profile stops on first success)")
+            break
+
+    if chunk_lists:
+        if state.get("complete"):
+            # Finished runs keep only the (secret-free) checkpoint.
+            hydra_tuning.clear_chunks(run_dir)
+        else:
+            _logline(
+                f"resume available: chunks {sorted(skip | set(state['completed']))}"
+                f"/{total_chunks} — relaunch with resume=true"
+            )
+    if chunk_lists and len(skip) == total_chunks:
+        _update(
+            job,
+            status="done",
+            progress=100.0,
+            message=(
+                f"checkpoint complete: {int(state.get('found', 0))} hit(s) recorded "
+                "(run without resume to re-test)"
+            ),
+        )
+        return
 
     if creds:
         conn = _neighbor_db()
@@ -2063,7 +2223,7 @@ def _run_pass_attack(
         message=(
             f"found {len(creds)} credential(s)"
             if creds
-            else f"no match ({n_users * n_pass} attempts, {round(_time.time() - start)}s)"
+            else f"no match ({job['attempts']} attempts, {round(_time.time() - start)}s)"
         ),
     )
 

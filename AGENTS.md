@@ -116,6 +116,7 @@ Host recon/scan:
 - `POST /api/net/ipv6/discover` (NDP table + explicit-CIDR nmap -6, scope-enforced asset ledger)
 - `POST /attack`, `GET /attack/{id}`
 - `POST /deepattack` (hydra/nikto/sqlmap/smb/dns toolkit)
+- `POST /passattack` (opt-in hydra credential guessing with tuning `profile` + chunked `resume`), `GET /passattack/profiles`, `POST /passattack/plan` (offline chunk/resume plan)
 - `POST /vulnleads`, `GET /api/cpe/correlate` (banner fields → CPE 2.3 → version-aware CVE matches)
 - `GET /api/kev/check` + `POST /api/kev/enrich` (bundled snapshot) + `POST /api/kev/refresh` (opt-in live)
 - `POST /spider` (opt-in same-origin DAST crawl: depth-bounded link/form map, auth header/cookie, scope-enforced asset ledger)
@@ -214,6 +215,7 @@ Health/diagnostic:
 | `creds.py` | default-credential archive matching |
 | `attack.py` | opt-in Metasploit exploit execution (per-module option validation) |
 | `toolkit.py` | opt-in non-Metasploit toolkit (hydra/nikto/sqlmap/...) |
+| `hydra_tuning.py` | hydra tuning profiles + chunked checkpoint/resume for the opt-in password attack (counts only, no candidates stored) |
 | `sqlmap_flow.py` | explicit SQLmap tamper checklist + dump-table parsing → flag ledger + UNVERIFIED credentials, sandbox canned |
 | `nuclei.py` | opt-in Nuclei CVE-template scan: offline bundle (`data/nuclei-templates`), finding→vuln ledger (`to_ledger`), sandbox stand-in |
 | `discovery.py` | ARP neighbor discovery (arp-scan / cache / msf) |

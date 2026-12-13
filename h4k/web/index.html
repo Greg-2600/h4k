@@ -315,7 +315,7 @@
           </div>
         </div>
         <div class="card">
-          <div class="card-head"><h2>Password attacks</h2><span class="spacer"></span><span class="muted" id="cred-targets-count">0 targets</span><button class="btn small" id="btn-cred-targets-refresh" title="Reload targets">↻</button><button class="btn danger small" id="btn-launch-passattack">Launch</button></div>
+          <div class="card-head"><h2>Password attacks</h2><span class="spacer"></span><select id="pa-profile" data-testid="pa-profile" aria-label="hydra tuning profile" title="hydra tuning profile: parallel tasks, wait, chunk size"></select><label class="muted"><input type="checkbox" id="pa-resume" data-testid="pa-resume" /> resume</label><span class="muted" id="cred-targets-count">0 targets</span><button class="btn small" id="btn-cred-targets-refresh" title="Reload targets">↻</button><button class="btn danger small" id="btn-launch-passattack">Launch</button></div>
           <div class="card-body">
             <div class="tbl-wrap"><table class="tbl">
               <thead><tr><th>Host</th><th>Port</th><th>Service</th><th>Product</th><th></th></tr></thead>

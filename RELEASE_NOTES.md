@@ -1,5 +1,41 @@
 # h4k — Release Notes
 
+## Backlog #41 — Hydra tuning profiles + chunked checkpoint resume
+
+A hydra sweep against a real wordlist is slow, and one process frequently
+outlives the job timeout — leaving the operator to start over. This adds two
+knobs that change how the existing opt-in password attack is *scheduled*,
+without changing what hydra does:
+
+- **Tuning profiles.** `polite` (2 tasks, 2 s wait), `balanced` (6 tasks) and
+  `aggressive` (16 tasks) map to hydra's `-t`/`-W` plus a per-chunk timeout.
+  `GET /api/passattack/profiles` returns the catalog and the console renders it
+  as a select next to the target list; the palette launch uses the selected
+  value too.
+- **Chunked checkpoint resume.** Passwords are split into fixed-size chunks and
+  a run records each completed chunk in a 0600 `checkpoint.json` under
+  `<data>/passattack/<host>-<port>-<service>/`. A relaunch with `resume: true`
+  re-checks the checkpoint and skips chunks that already finished, so an
+  interrupted 300 000-attempt sweep continues instead of restarting. The
+  checkpoint stores chunk indices, attempt/hit **counts** and a fingerprint of
+  the wordlist *shapes* only — usernames, passwords and found credentials are
+  never written (found creds stay in the neighbor DB). A changed wordlist makes
+  the checkpoint `stale` and the run starts clean. Finished runs delete their
+  candidate chunk files, keeping only the secret-free checkpoint.
+- **Offline plan.** `POST /api/passattack/plan` reports profile, chunk count,
+  total/remaining attempts and the resume state (fresh/stale/resumable/
+  complete) without running anything or writing candidate files — the UI logs
+  the plan line before the explicit launch.
+- **Honest defaults.** hydra remains opt-in, scope-checked and sandbox-canned.
+  The no-wordlist fallback keeps the legacy single run so a missing list is
+  reported by hydra rather than silently skipped.
+
+Tests: `tests/test_hydra_tuning.py` covers profile resolution and validation,
+deterministic/sanitised run dirs, chunk sizing, checkpoint round-trip, stale and
+corrupt checkpoints, resume math, 0600 chunk files and cleanup, the plan/API
+validation (422s), the offline-no-write guarantee, chunked execution with
+stop-on-first, resume skipping, http-form spec preservation and legacy fallback.
+
 ## Backlog #46 — container image vulnerability ingest (offline trivy JSON)
 
 Container-image findings usually live in a one-off trivy report that never
