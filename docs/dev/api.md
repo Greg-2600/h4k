@@ -172,6 +172,7 @@ Conventions:
 | `POST` | `/api/source/s3-policy-lint` | Offline S3 bucket-policy/ACL public-exposure lint: anonymous and any-AWS-account Allow statements, public ACL groups, condition quality and public-access-block state; policy bodies never echoed |
 | `POST` | `/api/source/iac-scan` | Offline Terraform/HCL misconfiguration scan: world-open ingress, public ACLs/databases, unencrypted storage, wildcard IAM, disabled deletion protection and literal secrets; secret values never echoed |
 | `POST` | `/api/source/container-image-scan` | Offline trivy image JSON ingest: deduped, severity-ranked CVE/package findings with CVSS/target context and an optional scope-enforced engagement ledger; no image pull, registry or trivy run |
+| `POST` | `/api/source/dns-mail-hygiene` | Offline SPF/DKIM/DMARC/CAA audit over supplied records: permissive/missing SPF, revoked/weak DKIM keys, absent/weak DMARC policy and missing CAA; record values never echoed, no resolver call |
 
 ---
 

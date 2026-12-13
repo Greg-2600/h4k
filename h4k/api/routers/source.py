@@ -30,6 +30,8 @@ from schemas import (
     CustomRuleRequest,
     DisclosurePackRequest,
     DisclosurePackResult,
+    DnsMailHygieneRequest,
+    DnsMailHygieneResult,
     EndpointTelemetryPackRequest,
     EndpointTelemetryPackResult,
     EvidenceLockerRequest,
@@ -2841,6 +2843,55 @@ def iac_scan(req: IacScanRequest) -> IacScanResult:
                 if entry["host"] not in skipped:
                     skipped.append(entry["host"])
     return IacScanResult(
+        **{
+            **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
+@router.post("/dns-mail-hygiene", response_model=DnsMailHygieneResult)
+def dns_mail_hygiene(req: DnsMailHygieneRequest) -> DnsMailHygieneResult:
+    """Audit supplied SPF/DKIM/DMARC/CAA records (offline).
+
+    `domains` is operator-supplied record metadata: `{domain, txt, dmarc, dkim,
+    caa}` where `txt` holds the domain's TXT rows, `dmarc` the `_dmarc` TXT
+    rows, `dkim` `{selector, record}` rows and `caa` the CAA values. Missing,
+    duplicated, permissive and weak records are reported; record values are
+    never echoed. Findings are ledgered on the labeled host when
+    `engagement_id` is set (scope-enforced). No resolver is queried; sandbox
+    returns canned data.
+    """
+    from services import sandbox as sandbox_mode
+    from services.dns_mail_hygiene import analyze, sandbox_result, to_ledger
+
+    if not req.domains:
+        raise HTTPException(status_code=400, detail="domains required")
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        try:
+            result = analyze(req.domains)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return DnsMailHygieneResult(
         **{
             **result,
             "ingested": ingested,

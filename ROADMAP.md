@@ -641,10 +641,21 @@ sandboxed (D5/D24). None is claimed by an open PR.
       stub as an offline, receipt-only plan (`mitm6` + `ntlmrelayx` +
       `secretsdump`) with explicit targets and cancellation, and no live
       execution unless the operator starts it; sandbox canned.
-- [ ] **DNS mail-record hygiene** [risk] — offline audit of operator-supplied
+- [x] **DNS mail-record hygiene** [risk] — offline audit of operator-supplied
       SPF/DKIM/DMARC/CAA records: missing or `+all` SPF, soft-fail or absent
       DMARC policy, DKIM key/selector gaps and no CAA; pure parsing with no
       resolver call, findings scope-checked when an engagement is supplied.
+      (done: `services/dns_mail_hygiene.py` grades one SPF record's `all`
+      mechanism (`+all` CRITICAL, `?all`/no-all MEDIUM, `~all` LOW), duplicate
+      records, an ignored `redirect=`, deprecated `ptr` and the ten-lookup
+      limit; DMARC `p=` strength (none/quarantine/reject), duplicate rows,
+      version-not-first, weaker `sp`, partial/invalid `pct` and missing `rua`;
+      DKIM missing selectors, revoked `p=`, undecodable and sub-1024-bit RSA
+      keys, missing `v=DKIM1` and `t=y`; and CAA absence or an `issue`-less
+      set. Record values are never echoed. `POST /api/source/dns-mail-hygiene`
+      (400 empty/bad, 404 unknown engagement) ledgers findings on the labeled
+      host scope-enforced, sandbox canned; unit + API `test_dns_mail_hygiene*`.
+      Offline only — no resolver, socket, file, clock, model or dataset.)
 - [x] **Nmap XML import** [risk] — offline parser that folds a pasted or
       uploaded `nmap -oX` file into the engagement asset graph with the same
       scope enforcement, idempotent host/service upserts and a skipped-host
@@ -676,6 +687,15 @@ sandboxed (D5/D24). None is claimed by an open PR.
       explicit `sshuttle` tunnel alongside the existing SSH/chisel paths, plus
       a scope-checked nmap rescan through the SOCKS-aware scan; sandbox canned
       and off by default.
+- [ ] **Asset inventory CSV export** [wow] — one read-only spreadsheet
+      handoff of the engagement asset graph (host, addresses, open
+      services/ports, service class, verified-access flag, share count), with
+      the same formula-safe cells as the findings export and no passwords,
+      clock or network.
+- [ ] **Corpus growth digest** [debt] — render the existing corpus manifest
+      diff as a short Markdown digest (per-side entries/bytes, added/removed/
+      resized rows, duplicate counts) so a campaign can paste seed growth into
+      a report without reading seed bytes.
 - [x] **Findings CSV export** [wow] — one read-only spreadsheet handoff of the
       effective findings (severity, host, CWE, CVSS, suppression/override
       state) so results open cleanly in Excel/Sheets; no passwords, clock or
