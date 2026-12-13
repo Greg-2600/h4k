@@ -3219,3 +3219,34 @@ class IacScanResult(BaseModel):
     sandbox: bool = False
     ingested: int = 0
     skipped_out_of_scope: list[str] = Field(default_factory=list)
+
+
+# ---- DNS mail-record hygiene (Next up) ----
+class DnsMailHygieneRequest(BaseModel):
+    """Offline SPF/DKIM/DMARC/CAA audit over operator-supplied records.
+
+    `domains` accepts `{domain, txt, dmarc, dkim, caa}` rows: `txt` holds the
+    domain's TXT values (SPF lives here), `dmarc` the `_dmarc` TXT rows, `dkim`
+    `{selector, record}` rows and `caa` the CAA values. Record values are never
+    echoed back. When `engagement_id` is set, findings are ledgered on `host`
+    only if it is in scope. No resolver is queried.
+    """
+
+    domains: Any = Field(default_factory=list)
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class DnsMailHygieneResult(BaseModel):
+    domains: list[dict[str, Any]] = Field(default_factory=list)
+    domain_count: int = 0
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    finding_count: int = 0
+    by_severity: dict[str, int] = Field(default_factory=dict)
+    score: int = 100
+    recommendations: list[str] = Field(default_factory=list)
+    read_only: bool = True
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = Field(default_factory=list)

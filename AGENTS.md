@@ -195,6 +195,7 @@ Source analysis (source router):
 - `POST /source/xss-lab` (offline XSS catch/replay triage: lab-only catcher plan + capture classification + replay outcome, scope-enforced ledger)
 - `POST /source/iam-key-hygiene` (offline IAM access-key age/idle/root audit over supplied metadata; ids masked, scope-enforced ledger)
 - `POST /source/s3-policy-lint` (offline S3 bucket-policy/ACL public-exposure lint over supplied metadata; policy bodies never echoed, scope-enforced ledger)
+- `POST /source/dns-mail-hygiene` (offline SPF/DKIM/DMARC/CAA audit over supplied records; record values never echoed, no resolver call, scope-enforced ledger)
 - `POST /source/iac-scan` (offline Terraform/HCL misconfiguration scan over supplied files; secret values never echoed, scope-enforced ledger)
 - `POST /source/ossfuzz`
 

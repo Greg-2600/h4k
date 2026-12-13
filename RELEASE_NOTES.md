@@ -1,5 +1,38 @@
 # h4k — Release Notes
 
+## Next up — DNS mail-record hygiene
+
+A domain can have a perfect web posture and still let anyone send mail as it.
+SPF/DKIM/DMARC/CAA records are the usual blind spot, and checking them normally
+means a resolver detour. `POST /api/source/dns-mail-hygiene` audits records the
+operator already has, offline:
+
+- **SPF**: a missing record, duplicate `v=spf1` rows, `+all`/bare `all`
+  (CRITICAL — anyone may send), `?all`, `~all` and a missing `all` mechanism,
+  an ignored `redirect=` next to `all`, the deprecated `ptr` mechanism and more
+  than ten DNS-querying mechanisms (RFC 7208 `permerror`).
+- **DMARC**: a missing/duplicated policy, `v=DMARC1` not first, missing or
+  invalid `p=`, `none`/`quarantine` strength, a weaker `sp`, `pct` below 100 or
+  malformed, and no `rua` reporting address.
+- **DKIM**: no selectors supplied, a revoked key (empty `p=`), undecodable
+  base64, RSA keys under 1024 bits, a missing `v=DKIM1` tag and `t=y` testing
+  mode. Ed25519 keys are not size-checked.
+- **CAA**: no record set, or a set with no `issue`/`issuewild` property. An
+  `issue ";"` forbiddance is correctly *not* flagged.
+
+Record material never leaves the audit: findings name the domain, the check,
+the DKIM selector and counts — SPF includes, DMARC report addresses, CA values
+and DKIM public keys are never echoed or ledgered. It is pure parsing: no
+resolver, socket, file read, wall clock or model. Sandbox returns a canned
+result. With `engagement_id`, findings are recorded on the labeled host only
+when it is in scope (out-of-scope hosts are skipped and reported).
+
+Tests: `tests/test_dns_mail_hygiene.py` covers each SPF/DMARC/DKIM/CAA variant,
+severity ordering and score, record-value non-echo, flexible input
+normalisation (string or list records, selector maps), validation caps, deduped
+ledger mapping, sandbox determinism, the HTTP contract (400/404) and scope
+enforcement.
+
 ## Next up — AFL++ persistent harness handoff
 
 A native target still wants AFL++'s coverage-guided engine, but moving between
