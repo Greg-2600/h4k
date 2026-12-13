@@ -351,7 +351,15 @@ where network/tooling is involved.
 43. **Impacket one-clicks** [risk] — secretsdump/GetNPUsers, explicit creds. *(was #32; in flight: PR #53)*
 44. **NTLM relay lab** [risk] — container-only, explicit. *(was #33; in flight: PR #54)*
 45. **Chisel/sshuttle pivot + SOCKS-aware scan** [risk] — one-click tunnel + proxied rescan. *(was #34, #35; in flight: PR #55)*
-46. **Container image scan** [risk] — trivy image → engagement vulns. *(was #36; in flight: PR #57)*
+46. **Container image scan** [risk] — trivy image → engagement vulns. *(was #36)*
+    (done: `services/image_scan.py` normalizes an operator-supplied
+    `trivy image --format json` report offline into deduped, severity-ranked
+    findings (CVE, package, installed/fixed version, CVSS, target, class) with
+    severity counts, fixable/omitted totals and honest offline limits;
+    `POST /api/source/container-image-scan` (400 empty/bad report, 404 unknown
+    engagement) ledgers findings on the labeled host scope-enforced, sandbox
+    canned; unit + API `test_image_scan*`. Offline only — no image pull,
+    registry, trivy run, socket, file, clock, model or dataset bundle.)
 47. **Docker socket guard** [risk] — detect + policy suggestion. *(was #38; in flight: PR #59)*
     (done: `services/docker_guard.py` audits a runtime exposure snapshot
     (supplied for another machine, or a read-only local probe that only stats

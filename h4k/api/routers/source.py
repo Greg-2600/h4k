@@ -25,6 +25,8 @@ from schemas import (
     CacheHostAuditResult,
     CiGateRequest,
     CiGateResult,
+    ContainerImageScanRequest,
+    ContainerImageScanResult,
     CustomRuleRequest,
     DisclosurePackRequest,
     DisclosurePackResult,
@@ -1214,6 +1216,53 @@ def os_package_audit(req: OsPackageAuditRequest) -> OsPackageAuditResult:
                 if entry["host"] not in skipped:
                     skipped.append(entry["host"])
     return OsPackageAuditResult(
+        **{
+            **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
+@router.post("/container-image-scan", response_model=ContainerImageScanResult)
+def container_image_scan(req: ContainerImageScanRequest) -> ContainerImageScanResult:
+    """Normalize a supplied trivy image report and ledger its findings (offline).
+
+    `report` is the decoded `trivy image --format json` document; `report_json`
+    accepts the raw text instead. Nothing is pulled, scanned or fetched.
+    Findings are ledgered on the labeled host when `engagement_id` is set
+    (scope-enforced). Sandbox returns canned data.
+    """
+    from services import sandbox as sandbox_mode
+    from services.image_scan import analyze, sandbox_result, to_ledger
+
+    if not req.report and not req.report_json.strip():
+        raise HTTPException(status_code=400, detail="report or report_json required")
+    payload = req.report if req.report else req.report_json
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        try:
+            result = analyze(payload, max_findings=req.max_findings)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return ContainerImageScanResult(
         **{
             **result,
             "ingested": ingested,
