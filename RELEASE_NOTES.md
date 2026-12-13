@@ -1,5 +1,25 @@
 # h4k — Release Notes
 
+## Next up — offline `nmap -oX` import into an engagement
+
+A scan you already ran should not need a second nmap run just to land in the
+engagement graph. This adds an offline import path:
+
+- `POST /api/engagement/{id}/nmap/import` takes `{xml}` and
+  `POST /api/engagement/{id}/nmap/import/upload` takes a multipart file. Both
+  parse with the stdlib XML parser: IPv4/IPv6 hosts, MAC/vendor, hostname,
+  `osmatch`/`osclass`, and per-port state/service/product/version/extrainfo.
+- The same store boundary applies as a live scan: down hosts are skipped and
+  reported, out-of-scope hosts are skipped and reported, and open services are
+  upserted idempotently — a second import of the same file adds nothing.
+- Input is bounded (8 MiB / 20k hosts) and entity declarations are refused
+  before parsing. No nmap process, socket, file read, clock or model runs.
+
+Tests: `tests/test_nmap_import.py` covers parsing (IPv4/IPv6, missing
+addresses, os fallback, non-numeric ports), malformed/oversized/entity input,
+scope skipping, down-host skipping, idempotency, and both HTTP entry points
+(including non-UTF-8 and oversized uploads).
+
 ## Tech debt TD-14 — `/api/health` readiness flag
 
 `/api/health` used to answer only "is the API process alive": it returned

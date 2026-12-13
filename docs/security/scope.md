@@ -52,6 +52,7 @@ Enforced on:
 | Path | Behaviour on violation |
 |---|---|
 | `ingest_scan` | The out-of-scope host is **skipped and reported** (`skipped_hosts`), not recorded |
+| `import_nmap_xml` | Out-of-scope (and down) hosts are skipped and reported (`skipped_out_of_scope` / `skipped_down`), not recorded |
 | `add_crown_jewel` | `400` — *"… is outside the authorized scope …"* |
 | `record_credential` | `ScopeError` |
 | `propagate` | The target service is skipped before any login attempt |

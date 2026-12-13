@@ -153,6 +153,7 @@ Engagement (persistent memory + cred propagation, engagement router):
 - `POST /api/engagement` (declare authorized scope), `GET /api/engagement`, `GET|DELETE /api/engagement/{id}`
 - `POST /api/engagement/parse-scope`
 - `POST /api/engagement/{id}/ingest` (raw report or `{job_id}`) → asset graph
+- `POST /api/engagement/{id}/nmap/import` (pasted `nmap -oX` XML) + `.../nmap/import/upload` (multipart file) → scope-enforced asset graph, idempotent upserts, skipped down/out-of-scope hosts
 - `GET /api/engagement/{id}/assets|credentials|graph`, `GET .../graph/canvas` (deterministic x/y layout for the interactive SVG canvas + PNG export)
 - `GET /api/engagement/{id}/propagate/plan` (dry run, spray policy: `max_per_user` + `jitter_max`), `POST /api/engagement/{id}/propagate` (opt-in, lockout ledgered as `locked`)
 - `GET /api/engagement/{id}/hygiene` (read-only reuse/weak/default summary + score)
