@@ -32,6 +32,7 @@ h4k/data/engagements.db
 *.db
 h4k/api/data/
 h4k/data/*.run
+h4k/data/passattack/
 
 # editor / OS noise
 *.swp

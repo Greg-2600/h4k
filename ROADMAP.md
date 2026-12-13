@@ -346,7 +346,18 @@ where network/tooling is involved.
     `POST /api/sqlmap/tamper|dump` (400 bad tamper, 404 unknown engagement,
     scope-enforced ledger with skipped out-of-scope hosts); Exploit card +
     palette; sandbox canned dump; unit + e2e `test_sqlmap*`.)
-41. **Hydra tune + resume** [risk] — parallel profile, checkpoint resume. *(was #30; in flight: PR #51)*
+41. **Hydra tune + resume** [risk] — parallel profile, checkpoint resume. *(was #30)*
+    (done: `services/hydra_tuning.py` three tuning profiles (polite/balanced/
+    aggressive: `-t` tasks, `-W` wait, chunk size, per-chunk timeout) + chunked
+    password lists with a 0600 checkpoint that records chunk indices, attempt
+    and hit **counts** and a wordlist-shape fingerprint — never a username,
+    password or found credential; `POST /api/passattack` takes `profile` +
+    `resume` and skips completed chunks, `GET /api/passattack/profiles` and
+    `POST /api/passattack/plan` (offline: counts/chunks/resume state, nothing
+    run) expose it, and a finished run deletes its candidate chunk files while
+    keeping the secret-free checkpoint. Exploit-tab profile select + resume
+    checkbox + plan log line; unit + API `test_hydra_tuning*`. hydra itself
+    stays opt-in and runs exactly as before, just tuned/resumable.)
 42. **ffuf/wpscan pack** [risk] — dir + plugin enum, explicit. *(was #31; in flight: PR #52)*
 43. **Impacket one-clicks** [risk] — secretsdump/GetNPUsers, explicit creds. *(was #32; in flight: PR #53)*
 44. **NTLM relay lab** [risk] — container-only, explicit. *(was #33; in flight: PR #54)*

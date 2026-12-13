@@ -545,6 +545,7 @@ async function pollAutopilot() {
 
 async function loadCredTargets() {
   try {
+    await loadPassProfiles();
     const res = await api('/api/passattack/targets');
     const targets = res.targets || [];
     $('cred-targets-count').textContent = `${targets.length} targets`;
@@ -554,9 +555,27 @@ async function loadCredTargets() {
   } catch (e) { log(`cred targets failed: ${e.message}`, 'error'); }
 }
 
+async function loadPassProfiles() {
+  const sel = $('pa-profile');
+  if (!sel || sel.dataset.loaded) return;
+  try {
+    const res = await api('/api/passattack/profiles');
+    sel.innerHTML = (res.profiles || []).map((p) => `<option value="${esc(p.name)}"${p.name === res.default ? ' selected' : ''}>${esc(p.label)}</option>`).join('');
+    sel.dataset.loaded = '1';
+  } catch (e) { log(`hydra profiles failed: ${e.message}`, 'error'); }
+}
+
 async function launchPassAttack(host, port, service) {
   try {
-    const res = await api('/api/passattack', { method: 'POST', body: { host: host || undefined, port: port ? parseInt(port, 10) : undefined, service: service || undefined } });
+    const profile = $('pa-profile')?.value || undefined;
+    const resume = !!$('pa-resume')?.checked;
+    if (host && service) {
+      try {
+        const plan = await api('/api/passattack/plan', { method: 'POST', body: { host, port: port ? parseInt(port, 10) : undefined, service, profile } });
+        log(`hydra plan: ${plan.profile.label} · ${plan.total_chunks} chunk(s) · resume ${plan.resume.state}`, 'info');
+      } catch { /* the launch below reports the real error */ }
+    }
+    const res = await api('/api/passattack', { method: 'POST', body: { host: host || undefined, port: port ? parseInt(port, 10) : undefined, service: service || undefined, profile, resume } });
     if (!jobIdOf(res)) { log(`password attack refused: ${res.detail || 'error'}`, 'error'); return; }
     log(`password attack ${jobIdOf(res)}`, 'warn');
     const jobId = jobIdOf(res);

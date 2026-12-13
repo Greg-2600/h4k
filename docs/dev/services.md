@@ -30,6 +30,7 @@ One line per service: what it does, what it touches, and how to test it.
 |---|---|---|---|
 | `attack.py` | opt-in Metasploit exploit execution | real exploitation | `AttackService.run` with a `FakeMsf` |
 | `toolkit.py` | opt-in hydra/nikto/sqlmap/… | shells out | `ToolkitRunner.run_tool`; sandbox mode returns canned output |
+| `hydra_tuning.py` | tuning profiles (tasks/wait/chunk size) + chunk checkpoint/resume for the opt-in password attack | none (pure; router writes the 0600 checkpoint) | pure: `plan()` / `save_state()` / `resume_view()` on a `tmp_path` |
 | `propagate.py` | replays **verified** credentials | real logins | `PropagationService` + `FakeMsf` |
 | `engagement.py` | scope-enforced persistent store | SQLite writes | `EngagementStore(tmp_path/"e.db")` |
 
