@@ -1,5 +1,36 @@
 # h4k — Release Notes
 
+## Backlog F-13 — attack-surface score per host
+
+An engagement graph answers "what exists", but an operator also needs "which
+host do I work next?". This adds one deterministic 0-100 score per host, built
+only from what the engagement store already knows:
+
+- **Findings** contribute by severity (critical 25 / high 15 / medium 8 /
+  low 3 / info 1), with a numeric CVSS used when present, capped at 40 so a
+  noisy host cannot drown the queue. Live suppressions are honoured and the
+  newest CVSS re-score is the severity that counts.
+- **Open services** contribute by class — remote-admin (SSH/RDP/SMB/WinRM/VNC/
+  LDAP), databases, web and other — with per-class caps and closed/filtered
+  services ignored.
+- **Verified logins** and **declared crown jewels** add the strongest boosts;
+  recorded SMB shares add a small one. An unverified credential has no host
+  association, so it adds nothing rather than pretending a login exists.
+- Every contribution is returned as a named factor (`findings`,
+  `open_services`, `verified_access`, `crown_jewel`, `exposed_shares`) with
+  points and a short detail, plus `raw_score`, the capped `score`, a severity
+  band and a summary (`hosts`, `scored`, `top`, `top_score`, per-band counts).
+  Hosts sort by score descending with a stable host-name tie-break.
+
+`GET /api/engagement/{id}/attack-surface` returns the ranking (404 for an
+unknown engagement). It is read-only and offline: no request, socket, tool run,
+clock or model, and no credential value is read or echoed.
+
+Tests: `tests/test_attack_surface.py` (unit, in-memory store) covers empty
+engagements, factor math, banding, CVSS/severity handling, suppressions,
+closed ports, score capping, assetless hosts and deterministic ordering;
+`tests/test_engagement_api.py` pins the endpoint contract and the 404.
+
 ## Backlog #41 — Hydra tuning profiles + chunked checkpoint resume
 
 A hydra sweep against a real wordlist is slow, and one process frequently

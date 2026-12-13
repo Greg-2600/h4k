@@ -947,6 +947,17 @@ def delete_flag(engagement_id: str, flag_id: str) -> dict[str, Any]:
     return {"deleted": flag_id, "total": fs.count(engagement_id)}
 
 
+@router.get("/{engagement_id}/attack-surface")
+def attack_surface_endpoint(engagement_id: str) -> dict[str, Any]:
+    """Rank hosts by a deterministic 0-100 attack-surface score."""
+    store = get_store()
+    if not store.get_engagement(engagement_id):
+        raise HTTPException(status_code=404, detail="engagement not found")
+    from services.attack_surface import build_attack_surface
+
+    return build_attack_surface(store, engagement_id)
+
+
 @router.get("/{engagement_id}/next-move")
 def next_move_endpoint(engagement_id: str) -> dict[str, Any]:
     """The ranked 'next move' queue for this engagement."""
