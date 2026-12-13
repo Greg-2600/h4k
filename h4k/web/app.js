@@ -932,6 +932,27 @@ async function corpusList() {
   } catch (e) { log(`corpus list failed: ${e.message}`, 'error'); }
 }
 
+async function corpusDiff() {
+  const raw = ($('corpus-baseline').value || '').trim();
+  if (!raw) { log('corpus diff needs a baseline manifest', 'warn'); return; }
+  let before;
+  try { before = JSON.parse(raw); } catch { log('corpus diff: baseline is not valid JSON', 'warn'); return; }
+  try {
+    const res = await api('/api/corpus/diff', { method: 'POST', body: { before } });
+    const sign = (n) => (n >= 0 ? `+${n}` : `${n}`);
+    const rows = [
+      ...(res.added || []).map((e) => `+ ${e.sha.slice(0, 12)} ${e.size}B ${e.name || ''}`),
+      ...(res.removed || []).map((e) => `- ${e.sha.slice(0, 12)} ${e.size}B ${e.name || ''}`),
+      ...(res.resized || []).map((e) => `~ ${e.sha.slice(0, 12)} ${e.before_size}B→${e.after_size}B ${e.name || ''}`),
+    ];
+    $('corpus-output').hidden = false;
+    $('corpus-output').textContent = `corpus diff: +${(res.added || []).length} -${(res.removed || []).length} `
+      + `~${(res.resized || []).length} (${sign(res.bytes_delta)} bytes, ${res.after.count} seed(s))\n`
+      + (rows.length ? rows.slice(0, 40).join('\n') : 'no seed changes');
+    $('corpus-status').textContent = `diff ${sign(res.bytes_delta)}B`;
+  } catch (e) { log(`corpus diff failed: ${e.message}`, 'error'); }
+}
+
 async function startFuzzing() {
   const btn = $('btn-fz-start');
   if (btn) btn.disabled = true;
@@ -3157,6 +3178,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-grpc-import').addEventListener('click', grpcImport);
   $('btn-corpus-add').addEventListener('click', corpusAdd);
   $('btn-corpus-list').addEventListener('click', corpusList);
+  $('btn-corpus-diff').addEventListener('click', corpusDiff);
   $('btn-fz-stop').addEventListener('click', async () => { $('btn-fz-stop').hidden = true; $('btn-fz-start').disabled = false; });
   $('btn-cred-targets-refresh').addEventListener('click', loadCredTargets);
   $('btn-launch-passattack').addEventListener('click', () => launchPassAttack());

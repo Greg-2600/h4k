@@ -637,10 +637,26 @@ sandboxed (D5/D24). None is claimed by an open PR.
       out-of-scope hosts, report both, and re-import adds nothing new; unit +
       API `test_nmap_import*`. Offline only — no nmap process, socket, file
       read, clock or model.)
-- [ ] **Corpus snapshot diff** [debt] — compare two corpus manifests
+- [x] **Corpus snapshot diff** [debt] — compare two corpus manifests
       (added/removed/grown entries, byte deltas, duplicate counts) so a
       campaign can show seed growth without reading seed bytes.
+      (done: `services/corpus_diff.py` pure diff of a `GET /api/corpus`
+      envelope or bare entry list — unique-SHA added/removed/resized rows,
+      before/after count+byte totals and deltas, per-side duplicate counts and
+      bounded row errors; `POST /api/corpus/diff` (400 no manifest/bad shape,
+      422 schema) defaults `after` to the live corpus and never reads a seed
+      blob; Fuzz-lab "Diff baseline" row + palette; unit + API
+      `test_corpus_diff*`. Offline only — no request, socket, file read, clock
+      or model.)
 - [ ] **Report template + branding pack** [wow] — operator-supplied title,
       client name, logo (validated image type/size) and accent colour for the
       Markdown/PDF exports; secrets never enter the template and defaults stay
       unchanged.
+- [ ] **sshuttle pivot + proxied rescan** [risk] — finish Backlog #45: an
+      explicit `sshuttle` tunnel alongside the existing SSH/chisel paths, plus
+      a scope-checked nmap rescan through the SOCKS-aware scan; sandbox canned
+      and off by default.
+- [ ] **Findings CSV export** [wow] — one read-only spreadsheet handoff of the
+      effective findings (severity, host, CWE, CVSS, suppression/override
+      state) so results open cleanly in Excel/Sheets; no passwords, clock or
+      network.
