@@ -87,10 +87,24 @@ Owned by `services/flags.py`. One row per distinct flag value:
 
 ## Migrations
 
-There is no migration runner yet — the schema is created with
-`CREATE TABLE IF NOT EXISTS`, so new tables are added by extending
-`SCHEMA` in `services/engagement.py`. Changing an existing table's columns
-still needs a manual migration; that is a known gap (see ROADMAP).
+New tables are added by extending `SCHEMA` in `services/engagement.py`
+(`CREATE TABLE IF NOT EXISTS`, so an existing database picks them up on open).
+Changing an existing table's columns or backfilling data is an ordered
+migration:
+
+1. Add `(version, name, apply)` to `MIGRATIONS` (append only) and bump
+   `SCHEMA_VERSION` — it is derived from the last entry.
+2. Make `apply(conn)` safe to replay: a legacy database reads as version 0
+   and runs every entry once, so the callable must tolerate its change already
+   being present.
+3. The store stamps the new version in `schema_version` after each one. A
+   database with a **higher** version than the running build is left untouched
+   (the store logs a warning), so an older image cannot corrupt a newer
+   engagement.
+
+The two historical upgrades (Lab Watch columns, `crown_jewels`
+`kind`/`criticality`) are migrations 1 and 2. See
+`tests/test_engagement_migrations.py` for the legacy-upgrade contract.
 
 ---
 

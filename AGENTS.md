@@ -400,7 +400,9 @@ Full documentation in `docs/` (see `docs/index.md`).
 - `services/sandbox.py` is origin's deterministic lab mode; `sandbox_exec.py`
   is the tool executor that talks to the sandbox-runner sidecar.
 - Objectives live in `crown_jewels` with `kind`/`criticality`; the coverage
-  ledger is `coverage`. Old databases migrate on first open.
+  ledger is `coverage`. Old databases migrate on first open through the
+  `MIGRATIONS` runner in `engagement.py` (append a `(version, name, apply)`
+  entry and bump `SCHEMA_VERSION`); `schema_version` records what ran.
 - `H4K_API_KEY` still works and maps to an admin principal; the richer
   `H4K_AUTH_ENABLED`/`H4K_API_KEYS`/OIDC path is the production surface.
 - Sidecars use service DNS (`sandbox-runner:9099`, `h4k:3137`,

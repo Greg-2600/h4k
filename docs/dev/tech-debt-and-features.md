@@ -19,7 +19,7 @@ The list this session worked through, and what is still open. Items marked
 | TD-8 | **`GET /api/graph` returned 500** whenever a scope was active (`in_scope()` called with one argument instead of two) | The Network Graph broke exactly when an engagement was armed | **[done]** |
 | TD-9 | **The Report page threw `ReferenceError: renderReportPreview`** on every visit (the function was called but never written) | Found by the new Selenium suite — the page was dead for everyone | **[done]** |
 | TD-10 | **The scope picker was only populated after a password attack** | The header said "scope: none" on a fresh load even with an engagement armed | **[done]** |
-| TD-11 | **No schema migrations** — `engagements.db` evolves by `CREATE TABLE IF NOT EXISTS` only | Column changes need a manual migration. Needs a `schema_version` table + runner | open |
+| TD-11 | **No schema migrations** — `engagements.db` evolves by `CREATE TABLE IF NOT EXISTS` only | Column changes need a manual migration | **[done]** (`EngagementStore._init_db` applies ordered `MIGRATIONS` and stamps the `schema_version` table; legacy DBs replay from v0, newer DBs are left untouched; `tests/test_engagement_migrations.py`) |
 | TD-12 | **Global mutable `app_state`** (module-level singletons) | Harder to run tests in parallel, awkward to reason about. Wants a small dependency container | open |
 | TD-13 | **The Docker build is slow** — an unpinned `semgrep` made pip backtrack through dozens of 70 MB wheels | Pinned `semgrep==1.182.0`; a base/app layer split would help more | partly **[done]** |
 | TD-14 | **`/api/health` is too thin** — it says "ok" while the Metasploit DB is dead | `GET /api/health` now also returns `ready` + `readiness:{database,reasons}` from a cheap probe (version + `db.workspaces`, no tool probes); `status` stays a liveness signal, sandbox mode is ready | **[done]** (`services/capabilities.readiness`, `tests/test_capabilities.py`, `tests/test_api.py`) |
@@ -57,7 +57,7 @@ The list this session worked through, and what is still open. Items marked
 
 1. **F-11 + TD-16** — make password attacks actually useful (wordlist picker)
    and stop one operator from queueing 50 scans.
-2. **TD-11 + TD-12** — schema migrations and a dependency container: the two
-   things that will hurt the most as the engagement store grows.
+2. **TD-12** — a dependency container: the remaining thing that will hurt the
+   most as the engagement store grows.
 3. **F-13** — an attack-surface score; it is the piece that turns a list of
    hosts into a work queue.
