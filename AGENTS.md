@@ -122,6 +122,7 @@ Host recon/scan:
 - `POST /spider` (opt-in same-origin DAST crawl: depth-bounded link/form map, auth header/cookie, scope-enforced asset ledger)
 - `POST /fuzz`, `GET /fuzz/{id}`, `POST /fuzz/minimize`, `POST /fuzz/bisect`
 - `POST /api/fuzz/shard` (N workers, merged registry)
+- `POST /api/fuzz/afl` (offline AFL++ handoff: persistent harness + compile/run argv, `fuzzer_stats` parse, crash-trace dedup; sandbox canned)
 - `POST /api/rate_fuzz` (polite throttle probe + ledger)
 - `POST /api/stateful_fuzz` (login → authed-flow fuzz + ledger)
 - `GET|POST /api/corpus`, `POST /api/corpus/import`, `GET|DELETE /api/corpus/{sha}`, `POST /api/corpus/diff` (shared seed store; diff two manifests without reading seed bytes)
@@ -241,6 +242,7 @@ Health/diagnostic:
 | `multilang_sast.py` | source→sink pack for Go + Rust services + scope-enforced ledger |
 | `sarif_exchange.py` | h4k↔SARIF 2.1.0 interchange (lossless h4k round-trip) |
 | `fuzz_shard.py` | N-worker disjoint-slice coordinator over one locked CrashRegistry |
+| `afl_runner.py` | offline AFL++ persistent harness + compile/run argv, `fuzzer_stats` parse, crash-trace dedup through `CrashRegistry`; nothing compiles or executes |
 | `ratefuzz.py` | polite 429/Retry-After backoff probe + throttle characterization |
 | `stateful_fuzz.py` | login → authed-flow fuzz with session harvest + ledger |
 | `sanitizer_diff.py` | pasted-report ASan/UBSan/MSan coverage compare + one confirming rebuild |

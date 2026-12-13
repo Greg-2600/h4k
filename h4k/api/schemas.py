@@ -1467,6 +1467,41 @@ class ShardFuzzResult(BaseModel):
     sandbox: bool = False
 
 
+# ---- AFL++ persistent harness handoff ----
+class AflRunRequest(BaseModel):
+    """Offline AFL++ handoff: harness render, stats parse, crash dedup.
+
+    `stats` is the text of an AFL++ `fuzzer_stats` file and `crashes` is a
+    list of `{repro, trace, signal?}` rows (a sanitizer trace makes a crash a
+    confirmed bug; without one it stays an unconfirmed lead). Nothing is
+    compiled, executed or read from disk.
+    """
+
+    target: str = ""
+    stats: str = ""
+    crashes: list[dict[str, Any]] = []
+    iterations: int = Field(default=10000, ge=1, le=1_000_000)
+    sanitizer: str = "address"
+    host: str = ""
+    service: str = "native"
+    port: int | None = Field(default=None, ge=1, le=65535)
+    vector: str = "afl-fuzz"
+
+
+class AflRunResult(BaseModel):
+    target: str = ""
+    harness: dict[str, Any] = {}
+    stats: dict[str, Any] | None = None
+    crashes: list[dict[str, Any]] = []
+    new_crashes: int = 0
+    duplicate_crashes: int = 0
+    registry: dict[str, Any] = {}
+    errors: list[str] = []
+    error_count: int = 0
+    errors_truncated: bool = False
+    sandbox: bool = False
+
+
 # ---- Rate-limit-aware fuzz ----
 class RateFuzzRequest(BaseModel):
     """LAB-ONLY: characterize one endpoint's throttling, politely.
