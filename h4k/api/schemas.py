@@ -1682,6 +1682,38 @@ class OsPackageAuditResult(BaseModel):
     skipped_out_of_scope: list[str] = []
 
 
+# ---- Container image vulnerability ingest ----
+class ContainerImageScanRequest(BaseModel):
+    """Normalize a supplied ``trivy image --format json`` report (offline).
+
+    `report` accepts the decoded JSON object/list; `report_json` accepts the
+    raw report text. Findings are ledgered on the labeled host when
+    `engagement_id` is set (scope-enforced).
+    """
+
+    report: Any = None
+    report_json: str = ""
+    max_findings: int = Field(default=500, ge=1, le=2000)
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class ContainerImageScanResult(BaseModel):
+    image: dict[str, Any] = {}
+    target_count: int = 0
+    targets: list[str] = []
+    package_count: int = 0
+    vulnerability_count: int = 0
+    fixable_count: int = 0
+    omitted: int = 0
+    severity_counts: dict[str, int] = {}
+    findings: list[dict[str, Any]] = []
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = []
+
+
 # ---- Rotation planner + patch-diff verifier + PoC capture ----
 class RemediationPackRequest(BaseModel):
     """Remediation inputs supplied by the operator, all offline.

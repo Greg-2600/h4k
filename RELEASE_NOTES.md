@@ -1,5 +1,29 @@
 # h4k — Release Notes
 
+## Backlog #46 — container image vulnerability ingest (offline trivy JSON)
+
+Container-image findings usually live in a one-off trivy report that never
+reaches the engagement graph. This adds a small offline ingest:
+
+- **Normalize, dedupe, rank.** `POST /api/source/container-image-scan` accepts
+  a decoded `trivy image --format json` report (or the raw text via
+  `report_json`) and returns findings keyed by CVE + package + installed
+  version + target, sorted CRITICAL→UNKNOWN and then by CVSS. Repeats collapse,
+  unknown severities stay `UNKNOWN`, and a `max_findings` cap reports how many
+  were omitted.
+- **Honest summary.** Image name/ID, repo tags, OS/arch, vulnerable targets,
+  package count, severity counts and fixable/total counts come from the report
+  itself. No image is pulled, no registry or advisory feed is contacted, trivy
+  is not run, and signatures are not verified.
+- **Ledger + sandbox.** With `engagement_id`, findings are ledgered on the
+  labeled host (`module=container-image`, CWE-1395, scope-enforced with
+  out-of-scope hosts reported). Sandbox returns a canned report through the
+  real parser. Unknown engagements are a 404; empty/invalid input is a 400.
+
+Tests: `tests/test_image_scan.py` covers parsing, dedupe, severity ranking and
+CVSS extraction, JSON-text/list inputs, caps and validation, ledger mapping,
+the sandbox path, the API 400/404 cases and scope skipping.
+
 ## Backlog #52 — WebSocket frame mutation + replay
 
 A WebSocket endpoint can accept an upgrade and still mishandle the frames

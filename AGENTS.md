@@ -289,6 +289,7 @@ Health/diagnostic:
 | `iam_key_hygiene.py` | offline IAM access-key hygiene: age/rotation + idle/never-used + inactive residue + root-account keys, masked ids, supplied-time clock, scope-enforced ledger |
 | `s3_policy_lint.py` | offline S3 bucket-policy/ACL public-exposure lint: anonymous + any-AWS-account Allow statements, public ACL groups, condition quality and public-access-block state; policy bodies never echoed, scope-enforced ledger |
 | `iac_scan.py` | offline Terraform/HCL misconfiguration scan: world-open ingress, public ACLs/databases, unencrypted storage, wildcard IAM, disabled deletion protection and literal secrets; secret values never echoed, scope-enforced ledger |
+| `image_scan.py` | offline container-image trivy JSON ingest: deduped, severity-ranked CVE/package findings scoped to an engagement; no image pull, registry or trivy run |
 | `docker_guard.py` | docker/containerd/podman socket exposure audit: supplied snapshot or read-only local probe (stat, groups, `DOCKER_HOST`), per-finding hardening policy; userinfo scrubbed, scope-enforced ledger, sandbox canned |
 | `engagement_timeline.py` | read-only engagement chronology from stored timestamps (phases, milestones, gaps, markdown export; passwords never copied) |
 | `rescan.py` | per-engagement scheduled recon passes (due-check + digest MD) |
