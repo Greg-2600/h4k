@@ -625,10 +625,18 @@ sandboxed (D5/D24). None is claimed by an open PR.
       stub as an offline, receipt-only plan (`mitm6` + `ntlmrelayx` +
       `secretsdump`) with explicit targets and cancellation, and no live
       execution unless the operator starts it; sandbox canned.
-- [ ] **Nmap XML import** [risk] — offline parser that folds a pasted or
+- [x] **Nmap XML import** [risk] — offline parser that folds a pasted or
       uploaded `nmap -oX` file into the engagement asset graph with the same
       scope enforcement, idempotent host/service upserts and a skipped-host
       report.
+      (done: `services/nmap_import.py` stdlib XML parse (IPv4/IPv6, MAC/vendor,
+      hostnames, `osmatch`/`osclass`, open/closed/unknown ports and
+      product/version/extrainfo) with entity-declaration refusal and
+      size/host caps; `POST /api/engagement/{id}/nmap/import` (pasted
+      `{xml}`) and `.../nmap/import/upload` (multipart file) skip down and
+      out-of-scope hosts, report both, and re-import adds nothing new; unit +
+      API `test_nmap_import*`. Offline only — no nmap process, socket, file
+      read, clock or model.)
 - [ ] **Corpus snapshot diff** [debt] — compare two corpus manifests
       (added/removed/grown entries, byte deltas, duplicate counts) so a
       campaign can show seed growth without reading seed bytes.

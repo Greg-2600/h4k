@@ -88,6 +88,8 @@ Conventions:
 | `DELETE` | `/api/engagement/{id}` | Delete (cascades) |
 | `POST` | `/api/engagement/parse-scope` | `{text}` → validated CIDR list |
 | `POST` | `/api/engagement/{id}/ingest` | Raw report or `{job_id}` → asset graph |
+| `POST` | `/api/engagement/{id}/nmap/import` | Pasted `{xml}` from `nmap -oX` → asset graph; down/out-of-scope hosts skipped and reported |
+| `POST` | `/api/engagement/{id}/nmap/import/upload` | Same as above for an uploaded XML file (multipart `file`) |
 | `GET` | `/api/engagement/{id}/assets` | Hosts + services |
 | `GET` | `/api/engagement/{id}/timeline` | Read-only chronology (`fmt=md` for markdown, `limit=` newest N); phases, milestones, gaps, no password values |
 | `GET` | `/api/engagement/{id}/compare/{other_id}` | Read-only two-run diff: hosts/services/vulns/verified credentials/objectives + attack-path count/score deltas; `fmt=md`; passwords never included |

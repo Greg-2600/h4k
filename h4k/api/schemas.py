@@ -563,6 +563,12 @@ class PropagateRequest(BaseModel):
     jitter_max: float = 0.0
 
 
+class NmapImportRequest(BaseModel):
+    """Pasted ``nmap -oX`` XML to fold into an engagement asset graph."""
+
+    xml: str
+
+
 # ---- CTF / lab toolkit schemas -------------------------------------------
 # These wrap the opt-in tools (ZAP, John, aircrack, tshark, NSE, container
 # escape, lateral, DB interrogation). They run only when explicitly called.

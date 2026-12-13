@@ -7,11 +7,12 @@
 import logging
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, File, HTTPException, UploadFile
 from schemas import (
     EngagementQueryRequest,
     EngagementQueryResult,
     EngagementRequest,
+    NmapImportRequest,
     PropagateRequest,
     SimilarBugRequest,
     SimilarBugResult,
@@ -24,6 +25,7 @@ from services.engagement import (
     ScopeError,
     parse_scope,
 )
+from services.nmap_import import MAX_XML_BYTES, NmapImportError, import_nmap_xml
 from services.propagate import MAX_ATTEMPTS, PropagationService
 
 logger = logging.getLogger("h4k.routers.engagement")
@@ -117,6 +119,44 @@ def ingest_scan(engagement_id: str, body: dict[str, Any]) -> dict[str, Any]:
         return store.ingest_scan(engagement_id, report)
     except ScopeError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _nmap_import(engagement_id: str, xml_text: str) -> dict[str, Any]:
+    store = get_store()
+    if not store.get_engagement(engagement_id):
+        raise HTTPException(status_code=404, detail="engagement not found")
+    try:
+        return import_nmap_xml(store, engagement_id, xml_text)
+    except NmapImportError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/{engagement_id}/nmap/import")
+def import_nmap(engagement_id: str, req: NmapImportRequest) -> dict[str, Any]:
+    """Fold a pasted ``nmap -oX`` export into the engagement asset graph.
+
+    Offline: the XML is parsed locally and upserted through the store, so
+    out-of-scope hosts are skipped and reported just like a live scan ingest.
+    """
+    return _nmap_import(engagement_id, req.xml)
+
+
+@router.post("/{engagement_id}/nmap/import/upload")
+async def import_nmap_upload(
+    engagement_id: str,
+    file: UploadFile = File(...),  # noqa: B008 - FastAPI idiom for a required upload
+) -> dict[str, Any]:
+    """Same as ``/nmap/import`` for an uploaded ``nmap -oX`` file."""
+    data = await file.read(MAX_XML_BYTES + 1)
+    if len(data) > MAX_XML_BYTES:
+        raise HTTPException(status_code=400, detail="nmap XML is too large")
+    try:
+        xml_text = data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise HTTPException(
+            status_code=400, detail="nmap XML must be UTF-8 text"
+        ) from exc
+    return _nmap_import(engagement_id, xml_text)
 
 
 @router.post("/{engagement_id}/watch/baseline")

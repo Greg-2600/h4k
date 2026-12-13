@@ -61,6 +61,7 @@ One line per service: what it does, what it touches, and how to test it.
 | module | does | side effects | test seam |
 |---|---|---|---|
 | `report.py` | scoring + recommendations + report model | none | pure |
+| `nmap_import.py` | offline `nmap -oX` XML → scope-enforced asset/service upserts | none | `import_nmap_xml(store, id, xml)` |
 | `attack_paths.py` | crown jewels → scored paths | reads the store | `compute_attack_paths(store, id)` |
 | `flag_paths.py` | foothold → captured-flag chains | reads the store + flag store | `compute_flag_paths(store, id)` |
 | `attck.py` | ATT&CK mapping + detection guidance | reads the store | `enrich_engagement(store, id)` |
