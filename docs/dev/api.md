@@ -17,7 +17,7 @@ Conventions:
 
 | Method | Path | Notes |
 |---|---|---|
-| `GET` | `/api/health` | `{status, msf:{reachable,version}, jobs, active_jobs, cache_entries}` |
+| `GET` | `/api/health` | `{status, ready, readiness:{ready,database,reasons}, msf:{reachable,version}, jobs, active_jobs, cache_entries}`. `status` is liveness; `ready` is true only when Metasploit is reachable **and** its database is loaded (or in sandbox mode). |
 | `GET` | `/api/capabilities` | What this instance can actually do: installed tools (+versions), Metasploit reachability **and database state**, data dir + wordlists, and `warnings` for anything that would silently fail (no Metasploit DB, missing nmap, sandbox mode). Cached for 60 s. |
 | `GET` | `/api/session` | Session id, counts, active scope |
 | `GET` | `/api/session/report?fmt=json\|md` | Full session writeup |

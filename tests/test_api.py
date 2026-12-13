@@ -41,6 +41,11 @@ class FakeMsf:
     def execute(self, *a, **k):
         return {}
 
+    def call(self, method, *a, **k):
+        if method == "db.workspaces":
+            return {"workspaces": [{"id": 1, "name": "default"}]}
+        return {}
+
     def analyze_host(self, *a, **k):
         return {"host": {"modules": []}}
 
@@ -79,6 +84,30 @@ def test_health_reachable(client):
     assert r.status_code == 200
     payload = r.json()
     assert payload["msf"]["reachable"] is True
+
+
+def test_health_reports_readiness(client):
+    r = client.get("/api/health")
+    assert r.status_code == 200
+    payload = r.json()
+    assert payload["status"] == "ok"  # liveness, unchanged
+    assert payload["ready"] is True  # msf reachable + database loaded
+    assert payload["readiness"]["database"] == "connected"
+    assert payload["readiness"]["reasons"] == []
+
+
+def test_health_readiness_is_false_without_a_database(client):
+    import app_state
+
+    msf = app_state.msf_client
+    msf.call = lambda method, *a, **k: {"error": True}
+    try:
+        payload = client.get("/api/health").json()
+    finally:
+        del msf.call
+    assert payload["status"] == "ok"
+    assert payload["ready"] is False
+    assert payload["readiness"]["database"] == "not connected"
 
 
 def test_scan_creates_job(client):

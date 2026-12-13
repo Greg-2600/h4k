@@ -10,6 +10,7 @@ from typing import ClassVar
 from services.capabilities import (
     build_report,
     metasploit_report,
+    readiness,
     storage_report,
     tool_report,
 )
@@ -80,6 +81,88 @@ def test_metasploit_report_survives_a_dead_daemon():
     report = metasploit_report(Dead())
     assert report["reachable"] is False
     assert "error" in report
+
+
+def test_readiness_is_true_only_with_msf_and_a_database():
+    check = readiness(FakeMsf(db_connected=True))
+    assert check["ready"] is True
+    assert check["database"] == "connected"
+    assert check["reasons"] == []
+
+
+def test_readiness_flags_an_unreachable_daemon():
+    check = readiness(None)
+    assert check["ready"] is False
+    assert check["database"] == "unknown"
+    assert "unreachable" in check["reasons"][0]
+
+    class Dead:
+        @property
+        def client(self):
+            raise RuntimeError("msfrpcd is down")
+
+    check = readiness(Dead())
+    assert check["ready"] is False
+    assert "unreachable" in check["reasons"][0]
+    assert "error" in check
+
+
+def test_readiness_flags_a_daemon_without_a_database():
+    check = readiness(FakeMsf(db_connected=False))
+    assert check["ready"] is False
+    assert check["database"] == "not connected"
+    assert any("database is not connected" in reason for reason in check["reasons"])
+
+
+def test_readiness_flags_a_database_call_that_raises():
+    class RaisingDb:
+        @property
+        def client(self):
+            class _Client:
+                core = FakeCore()
+
+                def call(self, method, args=None):
+                    raise RuntimeError("db gone")
+
+            return _Client()
+
+    check = readiness(RaisingDb())
+    assert check["ready"] is False
+    assert check["database"] == "not connected"
+    assert any("database is not connected" in reason for reason in check["reasons"])
+
+
+def test_readiness_calls_no_database_when_version_is_empty():
+    class NoVersion:
+        calls: ClassVar[list[str]] = []
+
+        @property
+        def client(self):
+            calls = self.calls
+
+            class _Client:
+                class _Core:
+                    version: ClassVar[dict] = {}
+
+                core = _Core()
+
+                def call(self, method, args=None):
+                    calls.append(method)
+                    return {"workspaces": [{"name": "default"}]}
+
+            return _Client()
+
+    probe = NoVersion()
+    check = readiness(probe)
+    assert check["ready"] is False
+    assert probe.calls == []
+
+
+def test_readiness_treats_sandbox_as_ready():
+    check = readiness(None, sandbox=True)
+    assert check["ready"] is True
+    assert check["database"] == "sandbox"
+    assert any("sandbox" in note for note in check["notes"])
 
 
 def test_storage_report_points_at_the_data_dir(monkeypatch, tmp_path):

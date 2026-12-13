@@ -129,6 +129,53 @@ def metasploit_report(msf: Any = None) -> dict[str, Any]:
     return out
 
 
+def readiness(msf: Any = None, sandbox: bool = False) -> dict[str, Any]:
+    """Can this instance do useful work right now?
+
+    `/api/health` already reports whether the API process is alive. That is not
+    the same thing: a reachable Metasploit with no database looks healthy while
+    every ``db_nmap`` scan comes back empty. This probe answers the question
+    automation actually needs, cheaply — one version call and one
+    ``db.workspaces`` call, with no tool probes or module-catalogue listing, so
+    polling it stays inexpensive.
+
+    ``status: ok`` remains a liveness signal; ``ready`` says the platform can
+    run a real scan.
+    """
+    out: dict[str, Any] = {"ready": False, "database": "unknown", "reasons": []}
+    if sandbox:
+        # Sandbox mode is a deliberate, deterministic mode: the stand-ins are
+        # the expected behaviour, not a degraded platform.
+        out.update({"ready": True, "database": "sandbox"})
+        out["notes"] = ["sandbox mode: tools are deterministic stand-ins"]
+        return out
+    if msf is None:
+        out["reasons"].append("Metasploit is unreachable")
+        return out
+    try:
+        version = msf.client.core.version
+    except Exception as exc:
+        out["reasons"].append("Metasploit is unreachable")
+        out["error"] = str(exc)[:160]
+        return out
+    if not version:
+        out["reasons"].append("Metasploit is unreachable")
+        return out
+    try:
+        workspaces = msf.client.call("db.workspaces", [])
+    except Exception:
+        workspaces = None
+    connected = isinstance(workspaces, dict) and bool(workspaces.get("workspaces"))
+    out["database"] = "connected" if connected else "not connected"
+    if not connected:
+        out["reasons"].append(
+            "Metasploit's database is not connected: db_nmap finds no hosts"
+        )
+        return out
+    out["ready"] = True
+    return out
+
+
 def storage_report() -> dict[str, Any]:
     """Where the data lives, whether we can write there, what is in it."""
     from paths import data_dir, external_wordlists, is_writable, wordlist_path

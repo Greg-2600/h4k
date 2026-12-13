@@ -1,5 +1,30 @@
 # h4k — Release Notes
 
+## Tech debt TD-14 — `/api/health` readiness flag
+
+`/api/health` used to answer only "is the API process alive": it returned
+`status: ok` even when Metasploit was reachable but its database was dead — the
+exact state where every `db_nmap` scan comes back empty. It now carries a
+truthful readiness signal:
+
+- **`ready`** is true only when Metasploit is reachable *and*
+  `db.workspaces` returns a workspace. `readiness.database` reports
+  `connected` / `not connected` / `sandbox`, and `readiness.reasons` explains a
+  false result in one sentence.
+- **`status: ok` stays liveness.** Existing monitors and container health
+  checks keep working; automation that cares about usefulness can gate on
+  `ready` instead of scraping `/api/capabilities`.
+- **Cheap by design.** The probe does one version call and one
+  `db.workspaces` call — no tool-version probes and no module-catalogue
+  listing — so a frequently polled health endpoint stays cheap. Sandbox mode is
+  reported ready because its deterministic stand-ins are the expected
+  behaviour, not a degraded platform.
+
+Tests: `tests/test_capabilities.py` covers ready / unreachable daemon /
+reachable-without-database / empty version (no DB call) / sandbox, and
+`tests/test_api.py` pins the endpoint contract (`ready: true` with a healthy
+backend, `ready: false` with a dead database while `status` stays `ok`).
+
 ## Backlog F-13 — attack-surface score per host
 
 An engagement graph answers "what exists", but an operator also needs "which
