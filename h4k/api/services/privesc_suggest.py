@@ -63,7 +63,8 @@ def _run(argv: list[str], timeout: int = 15) -> tuple[int | None, str, str]:
 
 def check_kernel() -> dict[str, Any]:
     rc, out, _ = _run(["uname", "-r"], timeout=5)
-    version = out.strip().split()[0] if rc == 0 else ""
+    parts = out.split()
+    version = parts[0] if rc == 0 and parts else ""
     return {
         "id": "kernel",
         "title": "Kernel version",
