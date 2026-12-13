@@ -5458,8 +5458,14 @@ def health() -> dict[str, Any]:
         from services import supervisor as supervisor_mod
 
         services = supervisor_mod.supervisor.status().get("services", {})
+    from services.capabilities import readiness
+    from services.sandbox import enabled as sandbox_enabled
+
+    check = readiness(msf, sandbox=sandbox_enabled())
     return {
         "status": "ok",
+        "ready": check["ready"],
+        "readiness": check,
         "msf": {"reachable": msf_ok, "version": msf_info},
         "services": services,
         "jobs": len(JOBS),

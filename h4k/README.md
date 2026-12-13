@@ -281,7 +281,7 @@ GET   /api/deepattack/{id}           poll toolkit results
 POST  /api/vulnleads                 flag EOL/beta/old service versions (research)
 POST  /api/fuzz                      lab-only: fuzz a service you own (bug hunt)
 GET   /api/fuzz/{job_id}             poll fuzz candidates
-GET   /api/health                    msfrpcd reachability + job + cache counts
+GET   /api/health                    liveness + ready flag (msf reachable and DB loaded)
 ```
 
 Scans are **cached for 5 minutes** per `target+mode`: re-scanning the same box
