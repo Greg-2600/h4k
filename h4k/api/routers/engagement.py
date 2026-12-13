@@ -548,6 +548,32 @@ def effective_vulns(
     return {"vulns": vulns, "count": len(vulns)}
 
 
+@router.get("/{engagement_id}/vulns/export")
+def export_findings_csv(
+    engagement_id: str, include_suppressed: bool = True
+) -> dict[str, Any]:
+    """One read-only spreadsheet handoff of the effective findings.
+
+    Each row is one finding with its effective severity, CWE, CVSS score and
+    vector, and explicit suppression/re-score state. Suppressed rows are kept
+    by default so the sheet shows what was hidden and why; pass
+    ``include_suppressed=false`` for an active-only export. No passwords,
+    unrelated engagement data or live calls are involved.
+    """
+    from services.findings_csv import csv_filename, render_findings_csv
+
+    store = get_store()
+    if not store.get_engagement(engagement_id):
+        raise HTTPException(status_code=404, detail="engagement not found")
+    result = render_findings_csv(
+        store.effective_vulns(engagement_id),
+        suppressions=store.list_suppressions(engagement_id),
+        include_suppressed=include_suppressed,
+    )
+    result["filename"] = csv_filename(engagement_id)
+    return result
+
+
 @router.get("/{engagement_id}/graph")
 def engagement_graph(engagement_id: str) -> dict[str, Any]:
     return get_store().graph(engagement_id)

@@ -1357,6 +1357,17 @@ async function listSuppressions() {
   } catch (e) { $('sup-body').textContent = `list failed: ${e.message}`; }
 }
 
+async function downloadFindingsCsv() {
+  const engId = await currentEngagementId();
+  if (!engId) { log('set an active scope first', 'warn'); return; }
+  try {
+    const res = await api(`/api/engagement/${engId}/vulns/export`);
+    downloadText(res.filename || 'h4k-findings.csv', res.content || '', 'text/csv');
+    $('sup-body').innerHTML = `<div data-testid="csv-done">exported ${res.count || 0} effective finding(s) to ${esc(res.filename || 'CSV')}</div>`;
+    log(`findings CSV: ${res.count || 0} row(s)`, 'success');
+  } catch (e) { $('sup-body').textContent = `CSV export failed: ${e.message}`; }
+}
+
 async function auditSnmp() {
   const host = $('snmp-host').value.trim() || '127.0.0.1';
   const observations = $('snmp-obs').value;
@@ -3124,6 +3135,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-nikto').addEventListener('click', runNikto);
   $('btn-suppress').addEventListener('click', runSuppress);
   $('btn-sup-list').addEventListener('click', listSuppressions);
+  $('btn-vulns-csv').addEventListener('click', downloadFindingsCsv);
   $('btn-kev').addEventListener('click', runKevCheck);
   $('btn-kev-refresh').addEventListener('click', runKevRefresh);
   $('btn-intel-import').addEventListener('click', runIntelImport);

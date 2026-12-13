@@ -656,7 +656,16 @@ sandboxed (D5/D24). None is claimed by an open PR.
       explicit `sshuttle` tunnel alongside the existing SSH/chisel paths, plus
       a scope-checked nmap rescan through the SOCKS-aware scan; sandbox canned
       and off by default.
-- [ ] **Findings CSV export** [wow] — one read-only spreadsheet handoff of the
+- [x] **Findings CSV export** [wow] — one read-only spreadsheet handoff of the
       effective findings (severity, host, CWE, CVSS, suppression/override
       state) so results open cleanly in Excel/Sheets; no passwords, clock or
       network.
+      (done: `services/findings_csv.py` renders one row per effective finding
+      — severity-first order, CWE, effective CVSS score/vector, live
+      suppression reason+expiry, re-score audit fields and stored
+      first_seen/module/reference — with CSV-formula injection neutralised and
+      embedded newlines flattened; `GET /api/engagement/{id}/vulns/export`
+      (`include_suppressed=false` for active-only) returns the CSV content +
+      filename, and Recon → Suppress gaining an "Export CSV" button + palette
+      entry; unit + API `test_findings_csv*`. Offline only — no store write,
+      password, clock or model.)

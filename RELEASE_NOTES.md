@@ -1,5 +1,31 @@
 # h4k — Release Notes
 
+## Next up — findings CSV export
+
+The engagement store already computes *effective* findings (live suppressions
+applied, newest CVSS re-score applied), but handing that to a client meant
+copying it out of the console. This adds one read-only spreadsheet export:
+
+- `GET /api/engagement/{id}/vulns/export` returns the CSV content, row count,
+  column list and a stable download filename. Each row carries host, finding,
+  effective severity, CWE, effective CVSS score/vector, live suppression
+  reason + expiry, re-score audit fields (original severity, actor, time),
+  module, reference and first-seen.
+- Rows are severity-first (critical → info), then host and finding.
+- `include_suppressed=false` returns active findings only; the default keeps
+  hidden rows so the sheet explains *why* something is not in scope.
+- Cells that begin `=`, `+`, `-`, `@`, tab or carriage return are prefixed
+  with an apostrophe, so a banner or finding name from a scanned target cannot
+  execute as a spreadsheet formula. Embedded newlines are flattened.
+
+It is read-only and offline: no store write, password, clock, network or
+model. Recon → Suppress gains an "Export CSV" button plus a palette entry.
+
+Tests: `tests/test_findings_csv.py` covers severity ordering, the header
+contract, suppression/re-score columns, active-only filtering, formula and
+newline safety, empty/malformed input, filename safety, the HTTP contract
+(including a password tripwire) and the UI wiring. Service coverage is 100%.
+
 ## Next up — corpus snapshot diff
 
 A fuzz campaign wants to show what it learned between runs without shipping
