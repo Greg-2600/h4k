@@ -64,6 +64,7 @@ One line per service: what it does, what it touches, and how to test it.
 | `nmap_import.py` | offline `nmap -oX` XML → scope-enforced asset/service upserts | none | `import_nmap_xml(store, id, xml)` |
 | `attack_paths.py` | crown jewels → scored paths | reads the store | `compute_attack_paths(store, id)` |
 | `flag_paths.py` | foothold → captured-flag chains | reads the store + flag store | `compute_flag_paths(store, id)` |
+| `findings_csv.py` | effective findings → severity-ordered CSV (CWE/CVSS/suppression/re-score state, formula-safe cells) | none (reads nothing) | `render_findings_csv(vulns, suppressions=…)` |
 | `attck.py` | ATT&CK mapping + detection guidance | reads the store | `enrich_engagement(store, id)` |
 | `merged_report.py` | merge scan+SAST+SCA+fuzz+triage+watch | none | pure |
 | `watch.py` | canonicalize + diff estate snapshots | none | pure (`canonicalize`, `diff_snapshots`) |

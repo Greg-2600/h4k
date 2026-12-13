@@ -188,6 +188,7 @@
               <input type="text" id="sup-reason" data-testid="sup-reason" class="grow" placeholder="reason (required — e.g. patched, verified false positive)" />
               <button class="btn primary" id="btn-suppress" data-testid="btn-suppress">Suppress</button>
               <button class="btn" id="btn-sup-list" data-testid="btn-sup-list">List</button>
+              <button class="btn" id="btn-vulns-csv" data-testid="btn-vulns-csv" title="Read-only spreadsheet of effective findings">Export CSV</button>
             </div>
             <div id="sup-body" data-testid="sup-body" class="muted">Suppressions hide findings until expiry — they never delete evidence.</div>
           </div>
@@ -985,6 +986,7 @@
         <div class="cmd-item" data-cmd="ssrfprobe" data-tab="recon" data-btn="btn-ssrf-probe"><span>Recon: SSRF metadata pack (opt-in)</span></div>
         <div class="cmd-item" data-cmd="jwttest" data-tab="recon" data-btn="btn-jwt-test"><span>Recon: JWT audit + alg-confusion</span></div>
         <div class="cmd-item" data-cmd="suppress" data-tab="recon" data-btn="btn-suppress"><span>Recon: suppress a finding</span></div>
+        <div class="cmd-item" data-cmd="vulnscsv" data-tab="recon" data-btn="btn-vulns-csv"><span>Recon: export effective findings CSV</span></div>
         <div class="cmd-item" data-cmd="kev" data-tab="recon" data-btn="btn-kev"><span>Recon: KEV/EPSS check</span></div>
         <div class="cmd-item" data-cmd="tls" data-tab="recon" data-btn="btn-tls-run"><span>Recon: TLS fingerprint + C2 leads</span></div>
         <div class="cmd-item" data-cmd="cfuzz" data-tab="exploit" data-btn="btn-cf-start"><span>Exploit: fuzz a container surface</span></div>
