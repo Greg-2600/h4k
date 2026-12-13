@@ -953,6 +953,32 @@ async function corpusDiff() {
   } catch (e) { log(`corpus diff failed: ${e.message}`, 'error'); }
 }
 
+async function aflHandoff() {
+  const target = $('afl-target').value.trim();
+  if (!target) { log('AFL++ handoff needs a target', 'warn'); return; }
+  const body = { target };
+  const stats = ($('afl-stats').value || '').trim();
+  if (stats) body.stats = stats;
+  const raw = ($('afl-crashes').value || '').trim();
+  if (raw) {
+    try { body.crashes = JSON.parse(raw); } catch { log('AFL++ crashes must be a JSON list', 'warn'); return; }
+    if (!Array.isArray(body.crashes)) { log('AFL++ crashes must be a JSON list', 'warn'); return; }
+  }
+  try {
+    const res = await api('/api/fuzz/afl', { method: 'POST', body });
+    const m = (res.stats && res.stats.metrics) || {};
+    const reg = res.registry || {};
+    $('afl-body').hidden = false;
+    $('afl-body').textContent = `AFL++ ${res.target}: ${m.unique_crashes ?? 0} crash file(s) → `
+      + `${reg.confirmed_bugs ?? 0} confirmed bug(s), ${reg.unconfirmed_leads ?? 0} lead(s)\n`
+      + `compile: ${(res.harness.compile_argv || []).join(' ')}\n`
+      + `run: ${(res.harness.run_argv || []).join(' ')}\n`
+      + `stats: ${m.execs_per_sec ?? 0} execs/s · ${m.paths_total ?? 0} paths · `
+      + `${m.cycles_done ?? 0} cycle(s)`;
+    $('afl-status').textContent = res.sandbox ? 'sandbox' : (res.error_count ? `${res.error_count} warning(s)` : 'ready');
+  } catch (e) { log(`AFL++ handoff failed: ${e.message}`, 'error'); }
+}
+
 async function startFuzzing() {
   const btn = $('btn-fz-start');
   if (btn) btn.disabled = true;
@@ -3191,6 +3217,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-corpus-add').addEventListener('click', corpusAdd);
   $('btn-corpus-list').addEventListener('click', corpusList);
   $('btn-corpus-diff').addEventListener('click', corpusDiff);
+  $('btn-afl-plan').addEventListener('click', aflHandoff);
   $('btn-fz-stop').addEventListener('click', async () => { $('btn-fz-stop').hidden = true; $('btn-fz-start').disabled = false; });
   $('btn-cred-targets-refresh').addEventListener('click', loadCredTargets);
   $('btn-launch-passattack').addEventListener('click', () => launchPassAttack());

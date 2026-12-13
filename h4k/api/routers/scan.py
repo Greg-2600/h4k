@@ -20,6 +20,8 @@ from schemas import (
     ADBloodhoundRequest,
     ADMitm6Request,
     ADResponderRequest,
+    AflRunRequest,
+    AflRunResult,
     AircrackRequest,
     AircrackResult,
     AttackRequest,
@@ -4504,6 +4506,46 @@ def run_shard_fuzz(req: ShardFuzzRequest) -> ShardFuzzResult:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return ShardFuzzResult(**result)
+
+
+@router.post("/fuzz/afl", response_model=AflRunResult)
+def run_afl_handoff(req: AflRunRequest) -> AflRunResult:
+    """Offline AFL++ handoff: harness plan, stats parse, crash dedup.
+
+    Renders a persistent-mode harness with compile/run argv, normalises a
+    pasted `fuzzer_stats` file and folds supplied crash traces through the
+    existing CrashRegistry. Nothing is compiled, executed, read from disk or
+    sent over the network; sandbox returns canned stats when none are given.
+    """
+    from services import sandbox as sandbox_mode
+    from services.afl_runner import plan, sandbox_result
+
+    target = (req.target or "").strip()
+    if not target:
+        raise HTTPException(status_code=400, detail="target required")
+    try:
+        stats_given = bool((req.stats or "").strip())
+        if sandbox_mode.enabled() and not stats_given and not req.crashes:
+            result = sandbox_result(
+                target,
+                iterations=req.iterations,
+                sanitizer=req.sanitizer,
+            )
+        else:
+            result = plan(
+                target,
+                stats=req.stats,
+                crashes=req.crashes,
+                iterations=req.iterations,
+                sanitizer=req.sanitizer,
+                host=req.host,
+                service=req.service,
+                port=req.port,
+                vector=req.vector,
+            )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return AflRunResult(**result)
 
 
 @router.get("/corpus")

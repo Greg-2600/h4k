@@ -546,6 +546,14 @@
               <button class="btn" id="btn-corpus-diff" data-testid="btn-corpus-diff">Diff baseline</button>
             </div>
             <div class="output" id="corpus-output" data-testid="corpus-output" hidden></div>
+            <div class="row">
+              <input type="text" id="afl-target" data-testid="afl-target" value="vulnlab" title="Target identifier — becomes the C function prefix" />
+              <button class="btn" id="btn-afl-plan" data-testid="btn-afl-plan">AFL++ handoff</button>
+              <span class="muted" id="afl-status" data-testid="afl-status"></span>
+            </div>
+            <textarea id="afl-stats" data-testid="afl-stats" rows="2" class="grow" placeholder="Optional fuzzer_stats (paste out/default/fuzzer_stats) — parsed offline, nothing runs"></textarea>
+            <textarea id="afl-crashes" data-testid="afl-crashes" rows="2" class="grow" placeholder='Optional crash traces JSON: [{"repro":"id:000000","trace":"==1==ERROR: AddressSanitizer: …"}]'></textarea>
+            <div id="afl-body" data-testid="afl-body" class="muted">Harness + compile/run argv in, deduped bug count out. Offline unless you run the printed commands.</div>
           </div>
         </div>
       </section>
@@ -994,6 +1002,7 @@
         <div class="cmd-item" data-cmd="corpus" data-tab="exploit" data-btn="btn-corpus-list"><span>Exploit: shared fuzz corpus</span></div>
         <div class="cmd-item" data-cmd="corpus-add" data-tab="exploit" data-btn="btn-corpus-add"><span>Exploit: share a fuzz seed</span></div>
         <div class="cmd-item" data-cmd="corpus-diff" data-tab="exploit" data-btn="btn-corpus-diff"><span>Exploit: diff corpus against a baseline</span></div>
+        <div class="cmd-item" data-cmd="afl-plan" data-tab="exploit" data-btn="btn-afl-plan"><span>Exploit: AFL++ harness + crash dedup</span></div>
         <div class="cmd-item" data-cmd="shardfuzz" data-tab="exploit" data-btn="btn-sh-start"><span>Exploit: shard fuzzing (N workers)</span></div>
         <div class="cmd-item" data-cmd="rateprobe" data-tab="exploit" data-btn="btn-rate-start"><span>Exploit: probe rate limits politely</span></div>
         <div class="cmd-item" data-cmd="stfuzz" data-tab="exploit" data-btn="btn-st-start"><span>Exploit: stateful login → fuzz</span></div>

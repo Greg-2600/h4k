@@ -183,6 +183,7 @@ Conventions:
 | `GET` | `/api/fuzz/{id}` | Progress + crash candidates (deduped) |
 | `POST` | `/api/fuzz/minimize` | Minimize a crash artifact (libFuzzer) |
 | `POST` | `/api/fuzz/bisect` | Delta-debug any pasted input to its minimal trigger: offline `marker` mode, or opt-in replay at the operator's own URL |
+| `POST` | `/api/fuzz/afl` | Offline AFL++ handoff: persistent-mode harness + compile/run argv, `fuzzer_stats` parse, crash-trace dedup via `CrashRegistry`; sandbox returns canned stats |
 | `POST` | `/api/container_surfaces` | Read-only inventory: docker/containerd/kubelet reachability |
 | `POST` | `/api/container_fuzz` | Fuzz a surface you own (`docker\|kubelet\|grpc\|http`); job-based |
 | `GET` | `/api/container_fuzz/{id}` | Job progress + candidates |

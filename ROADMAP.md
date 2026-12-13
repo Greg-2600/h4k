@@ -500,7 +500,16 @@ where network/tooling is involved.
     process, file, clock, model or dataset bundle; markers are never echoed.)
 57. **Corpus sync** [debt] — shared corpus dir across runs. *(was #51)*
   (done: `services/corpus.py` content-addressed store under `<data_dir>/corpus` (dedup, 1 MiB/entry, 500-entry cap with oldest-evict, sha validation, per-item-error batch import); `GET|POST /api/corpus`, `POST /api/corpus/import`, `GET|DELETE /api/corpus/{sha}` (400 bad data/sha, 404 missing); Fuzz-lab Share-seed row + Corpus list + palette; unit + e2e `test_corpus*`.)
-58. **AFL++ persistent runner** [wow] — harness + stats. *(was #52; open — no AFL++ persistent harness or stats parser ships; closed PR #73 did not land.)*
+58. **AFL++ persistent runner** [wow] — harness + stats. *(was #52)*
+  (done: `services/afl_runner.py` renders a validated persistent-mode harness
+  plus `afl-clang-fast`/`afl-fuzz` argv, normalises a pasted `fuzzer_stats` file
+  into typed metrics + percentages + extra keys (bounded line errors, over-cap
+  rejection), and dedups supplied crash traces through the existing
+  `CrashRegistry` (no trace → unconfirmed lead, never a claimed bug);
+  `POST /api/fuzz/afl` (400 bad target/sanitizer/stats, 422 bad shape) returns
+  canned stats in sandbox; Fuzz-lab AFL++ row + palette; unit + API
+  `test_afl_runner*`. Offline only — no compiler, fuzzer, process, file read,
+  clock or network.)
 59. **Crash bisection** [wow] — input halve to minimal trigger.
   (done: `services/bisect.py` generic delta-debugging (ddmin) over any pasted
   input — offline `marker` mode keeps the smallest substring containing the
@@ -617,14 +626,25 @@ sandboxed (D5/D24). None is claimed by an open PR.
       deepattack steps to explicit `POST /api/ffuf` + `POST /api/wpscan`
       endpoints with curated wordlists, a scope check and engagement-ledger
       output. Reuse `toolkit.py` argv builders; no new dependency.
-- [ ] **AFL++ persistent harness** [wow] — add `services/afl_runner.py` that
+- [x] **AFL++ persistent harness** [wow] — add `services/afl_runner.py` that
       renders a persistent harness, parses `afl-fuzz` stats (`execs/sec`,
       paths, crashes) and registers crashes through the existing
       `CrashRegistry`; sandbox returns canned stats.
+      (done: `services/afl_runner.py` — persistent `__AFL_LOOP` harness +
+      compile/run argv + sanitizer env, typed `fuzzer_stats` parse
+      (percentages, extra keys, bounded errors, over-cap rejection) and
+      crash-trace dedup via `CrashRegistry`; `POST /api/fuzz/afl` (400/422,
+      sandbox canned); Fuzz-lab AFL++ row + palette; unit + API
+      `test_afl_runner*`. Offline only — no compiler, fuzzer, process, file
+      read, clock or network.)
 - [ ] **NTLM relay lab plan** [risk] — complete the `ad_tools.relay_chain`
       stub as an offline, receipt-only plan (`mitm6` + `ntlmrelayx` +
       `secretsdump`) with explicit targets and cancellation, and no live
       execution unless the operator starts it; sandbox canned.
+- [ ] **DNS mail-record hygiene** [risk] — offline audit of operator-supplied
+      SPF/DKIM/DMARC/CAA records: missing or `+all` SPF, soft-fail or absent
+      DMARC policy, DKIM key/selector gaps and no CAA; pure parsing with no
+      resolver call, findings scope-checked when an engagement is supplied.
 - [x] **Nmap XML import** [risk] — offline parser that folds a pasted or
       uploaded `nmap -oX` file into the engagement asset graph with the same
       scope enforcement, idempotent host/service upserts and a skipped-host

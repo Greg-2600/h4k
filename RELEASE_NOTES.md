@@ -1,5 +1,38 @@
 # h4k — Release Notes
 
+## Next up — AFL++ persistent harness handoff
+
+A native target still wants AFL++'s coverage-guided engine, but moving between
+h4k's fuzzer and AFL++ meant hand-editing C and copying numbers out of a stats
+file. `POST /api/fuzz/afl` closes that gap offline:
+
+- **Harness**: renders a persistent-mode harness (`__AFL_FUZZ_INIT` /
+  `__AFL_INIT` / `__AFL_LOOP`) for a validated C identifier, plus the exact
+  `afl-clang-fast` compile argv and `afl-fuzz` run argv. Sanitizer is
+  `address` (default), `undefined` or `none`; env carries the matching
+  `AFL_USE_*` and abort-on-first-error runtime options. The notes are explicit
+  that the macros only exist under AFL++ and that `-m none` is there because
+  sanitizers reserve a large virtual address space.
+- **Stats**: parses a pasted AFL++ `fuzzer_stats` file into typed numbers
+  (execs done/sec, paths, unique crashes/hangs, cycles, run time), `bitmap_cvg`
+  and `stability` percentages, and verbatim extra keys. Malformed lines are
+  reported and bounded, never fatal; over-cap input is rejected. There is no
+  wall-clock read — AFL's own `run_time` is reported as given.
+- **Crash dedup**: folds supplied crash-file traces through the existing
+  `CrashRegistry`, so N crashing inputs become M distinct bugs. A trace makes a
+  confirmed bug; a row with only a signal stays an unconfirmed lead, exactly
+  like the built-in fuzzer. Rows are sorted by crash id for stable output.
+
+Nothing is compiled, executed, read from disk or sent over a network; sandbox
+returns canned stats when none are supplied. The Fuzz lab gains an "AFL++
+handoff" row (target, stats paste, crash-trace JSON) and a palette entry.
+
+Tests: `tests/test_afl_runner.py` covers harness rendering and validation,
+sanitizer variants, stats normalisation/percentage/extra keys, malformed and
+over-cap input, error capping, crash dedup vs distinct bugs, signal-only leads,
+bad rows, deterministic plans, the sandbox canned result, the HTTP contract
+(400/422) and the UI wiring.
+
 ## Next up — findings CSV export
 
 The engagement store already computes *effective* findings (live suppressions
