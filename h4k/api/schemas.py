@@ -1577,6 +1577,18 @@ class CorpusImportRequest(BaseModel):
     source: str = ""
 
 
+class CorpusDiffRequest(BaseModel):
+    """Two corpus manifests to diff offline (seed bytes are never read).
+
+    Each side is a `GET /api/corpus` envelope or a bare entry list. When
+    `after` is omitted the router diffs against the live corpus; when `before`
+    is omitted the baseline is treated as empty.
+    """
+
+    before: list[dict[str, Any]] | dict[str, Any] | None = None
+    after: list[dict[str, Any]] | dict[str, Any] | None = None
+
+
 # ---- PCAP → deterministic seeds + opt-in replay (#60) ----
 class PcapSeedRequest(BaseModel):
     """Paste a classic pcap as base64; replay is explicit and lab-only."""

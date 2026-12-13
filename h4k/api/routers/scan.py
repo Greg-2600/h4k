@@ -31,6 +31,7 @@ from schemas import (
     ContainerFuzzRequest,
     ContainerFuzzResult,
     CorpusAddRequest,
+    CorpusDiffRequest,
     CorpusEntry,
     CorpusImportRequest,
     CoverageImportRequest,
@@ -4547,6 +4548,25 @@ def corpus_import(req: CorpusImportRequest) -> dict[str, Any]:
     if not req.items:
         raise HTTPException(status_code=400, detail="items required")
     return import_bytes_batch(req.items, source=req.source)
+
+
+@router.post("/corpus/diff")
+def corpus_diff(req: CorpusDiffRequest) -> dict[str, Any]:
+    """Offline diff of two corpus manifests (seed bytes are never read).
+
+    `after` defaults to the live corpus manifest, so a saved baseline is
+    enough to show seed growth between campaign runs.
+    """
+    from services.corpus import list_entries
+    from services.corpus_diff import diff_manifests
+
+    if req.before is None and req.after is None:
+        raise HTTPException(status_code=400, detail="before or after manifest required")
+    after = req.after if req.after is not None else list_entries()
+    try:
+        return diff_manifests(req.before, after)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.get("/corpus/{sha}")

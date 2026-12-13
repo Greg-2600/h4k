@@ -105,6 +105,7 @@ One line per service: what it does, what it touches, and how to test it.
 | `fuzz_workbench.py` | offline fuzz workbench: dictionary merge/presets + b64/url/hex/html/unicode/json encoders + HMAC JWT builder + regex tester with highlight spans |
 | `pcap_seeds.py` | offline classic-pcap reader → sequence-reassembled, SHA-256 deduped per-flow fuzz seeds + opt-in verbatim TCP replay; no upload, sandbox canned |
 | `coverage_import.py` | offline llvm-cov HTML summary-table / lcov import → per-file + total coverage, shields.io-shaped badge and optional line-coverage gate; no llvm-cov/lcov run, file read or network |
+| `corpus_diff.py` | pure offline diff of two corpus manifests (added/removed/resized rows, byte deltas, duplicate counts); never reads seed bytes, the clock, the network or a model |
 | `openapi_import.py` | offline OpenAPI 3.x / Swagger 2.0 JSON or YAML → sorted fuzz targets (method, URL, parameters, type-shaped body, auth, mutation points); local refs only; no fetch, socket, file read or ledger |
 | `graphql_import.py` | offline GraphQL introspection JSON → sorted operation documents (nested type-shaped selections, typed variable defaults, argument/field mutation points, depth/target caps); no introspection query, fetch, socket, file read or ledger |
 | `grpc_import.py` | offline gRPC `FileDescriptorSet` JSON → sorted `/Service/Method` targets (streaming flags, type-shaped request templates, field/enum/map shapes, mutation points, depth/target caps); no reflection call, channel, socket, file read or ledger |

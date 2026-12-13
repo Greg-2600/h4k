@@ -1,5 +1,31 @@
 # h4k — Release Notes
 
+## Next up — corpus snapshot diff
+
+A fuzz campaign wants to show what it learned between runs without shipping
+the seeds themselves. `GET /api/corpus` already returns a manifest, so this
+adds a pure comparison:
+
+- `POST /api/corpus/diff` takes `before` and/or `after` — a `GET /api/corpus`
+  envelope or a bare entry list. `after` defaults to the live corpus, so a
+  saved baseline is enough to show seed growth.
+- The result reports unique-SHA **added**, **removed** and **resized** rows,
+  before/after seed counts and byte totals with `count_delta`/`bytes_delta`,
+  `added_bytes`/`removed_bytes`/`resized_bytes`, unchanged count, per-side
+  duplicate counts and SHA lists, and bounded per-row errors. A resized hash is
+  surfaced because a content-addressed store should never resize an entry.
+- Malformed rows are reported and skipped, never fatal; bad manifest shapes and
+  over-cap manifests (5000 entries) are rejected. Same input → same output.
+
+It is offline and pure: no seed blob is read, no store, socket, file, clock or
+model is touched. The Fuzz-lab corpus card gains a "Diff baseline" textarea +
+button (and a palette entry).
+
+Tests: `tests/test_corpus_diff.py` covers added/removed/resized/unchanged
+math, byte deltas, envelopes, duplicate rows, malformed input, error capping,
+over-cap manifests, deterministic sorting and the HTTP contract (including a
+`read_bytes` tripwire proving no seed bytes are read).
+
 ## Next up — offline `nmap -oX` import into an engagement
 
 A scan you already ran should not need a second nmap run just to land in the

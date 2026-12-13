@@ -186,6 +186,10 @@ Conventions:
 | `POST` | `/api/container_fuzz` | Fuzz a surface you own (`docker\|kubelet\|grpc\|http`); job-based |
 | `GET` | `/api/container_fuzz/{id}` | Job progress + candidates |
 | `POST` | `/api/pcap/seeds` | Classic pcap (base64) → deduped per-flow fuzz seeds; `replay: true` sends one chosen seed verbatim to an explicit lab target |
+| `GET\|POST` | `/api/corpus` | List the shared seed corpus / add one seed (identical bytes dedup) |
+| `POST` | `/api/corpus/import` | Import many seeds; per-item errors are reported, never fatal |
+| `GET\|DELETE` | `/api/corpus/{sha}` | Download or remove one seed by SHA-256 |
+| `POST` | `/api/corpus/diff` | Diff two corpus manifests (added/removed/resized, byte deltas, duplicate counts); `after` defaults to the live corpus; offline and never reads seed bytes |
 | `POST` | `/api/coverage/import` | llvm-cov HTML summary or lcov tracefile → totals + per-file coverage + shields.io-shaped badge; optional `threshold` gate; offline |
 | `POST` | `/api/openapi/import` | OpenAPI 3.x / Swagger 2.0 spec (JSON or YAML) → sorted fuzz targets with parameters, body template, auth and mutation points; offline, `max_targets` 1-500 |
 | `POST` | `/api/graphql/import` | GraphQL introspection JSON → sorted operation documents with nested selections, typed variables and argument/field mutation points; offline, `depth` 1-5, `max_targets` 1-500 |

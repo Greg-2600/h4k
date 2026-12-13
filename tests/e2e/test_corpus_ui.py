@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from .helpers import click, fill, go_to, wait_text, wait_visible
@@ -15,3 +16,18 @@ def test_corpus_share_and_list(page: Any, seeded: dict[str, Any]) -> None:
     wait_text(page, "corpus-status", "seed(s)", timeout=60)
     wait_visible(page, "corpus-output", timeout=60)
     wait_text(page, "corpus-output", "lab-seed", timeout=60)
+
+
+def test_corpus_diff_against_baseline(page: Any, seeded: dict[str, Any]) -> None:
+    go_to(page, "exploit")
+    fill(page, "corpus-name", "diff-seed")
+    fill(page, "corpus-text", "diff-seed-bytes")
+    click(page, "btn-corpus-add")
+    wait_text(page, "corpus-output", "diff-seed", timeout=60)
+    baseline = json.dumps(
+        {"entries": [{"sha": "e" * 64, "size": 7, "name": "old-seed"}]}
+    )
+    fill(page, "corpus-baseline", baseline)
+    click(page, "btn-corpus-diff")
+    wait_text(page, "corpus-output", "corpus diff: +", timeout=60)
+    wait_text(page, "corpus-output", "old-seed", timeout=60)
