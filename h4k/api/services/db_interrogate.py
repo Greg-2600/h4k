@@ -123,7 +123,10 @@ class DBInterrogate:
             for table in tables[:10]:
                 try:
                     # `table` comes from sqlite_master of a DB opened RO; no user input.
-                    cursor.execute(f"SELECT * FROM {table} LIMIT 100")  # nosec B608
+                    # Quote the identifier so names with spaces/reserved words work.
+                    safe_table = str(table).replace('"', '""')
+                    query = f'SELECT * FROM "{safe_table}" LIMIT 100'  # nosec B608
+                    cursor.execute(query)
                     cols = [desc[0] for desc in cursor.description or []]
                     rows = cursor.fetchall()
                     data[table] = [dict(zip(cols, row, strict=False)) for row in rows]
