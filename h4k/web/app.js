@@ -1407,6 +1407,17 @@ async function downloadFindingsCsv() {
   } catch (e) { $('sup-body').textContent = `CSV export failed: ${e.message}`; }
 }
 
+async function downloadFindingsJson() {
+  const engId = await currentEngagementId();
+  if (!engId) { log('set an active scope first', 'warn'); return; }
+  try {
+    const res = await api(`/api/engagement/${engId}/vulns/export?fmt=json`);
+    downloadText(res.filename || 'h4k-findings.json', res.content || '', 'application/json');
+    $('sup-body').innerHTML = `<div data-testid="json-done">exported ${res.count || 0} effective finding(s) to ${esc(res.filename || 'JSON')}</div>`;
+    log(`findings JSON: ${res.count || 0} finding(s)`, 'success');
+  } catch (e) { $('sup-body').textContent = `JSON export failed: ${e.message}`; }
+}
+
 const readFileText = (input) => new Promise((resolve, reject) => {
   const file = input && input.files && input.files[0];
   if (!file) { reject(new Error('choose a CSV for both sides')); return; }
@@ -3249,6 +3260,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-suppress').addEventListener('click', runSuppress);
   $('btn-sup-list').addEventListener('click', listSuppressions);
   $('btn-vulns-csv').addEventListener('click', downloadFindingsCsv);
+  $('btn-vulns-json').addEventListener('click', downloadFindingsJson);
   $('btn-vulns-delta').addEventListener('click', diffFindingsCsv);
   $('btn-assets-csv').addEventListener('click', downloadAssetInventoryCsv);
   $('btn-kev').addEventListener('click', runKevCheck);

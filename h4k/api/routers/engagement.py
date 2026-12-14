@@ -576,25 +576,44 @@ def effective_vulns(
 
 
 @router.get("/{engagement_id}/vulns/export")
-def export_findings_csv(
-    engagement_id: str, include_suppressed: bool = True
+def export_findings(
+    engagement_id: str,
+    include_suppressed: bool = True,
+    fmt: str = "csv",
 ) -> dict[str, Any]:
-    """One read-only spreadsheet handoff of the effective findings.
+    """One read-only handoff of the effective findings (CSV or JSON).
 
     Each row is one finding with its effective severity, CWE, CVSS score and
     vector, and explicit suppression/re-score state. Suppressed rows are kept
-    by default so the sheet shows what was hidden and why; pass
-    ``include_suppressed=false`` for an active-only export. No passwords,
-    unrelated engagement data or live calls are involved.
+    by default so the export shows what was hidden and why; pass
+    ``include_suppressed=false`` for an active-only export. ``fmt=json``
+    returns a schema-versioned, password-free JSON document (the default
+    ``fmt=csv`` is the spreadsheet handoff). No passwords, unrelated
+    engagement data or live calls are involved.
     """
     from services.findings_csv import csv_filename, render_findings_csv
 
     store = get_store()
     if not store.get_engagement(engagement_id):
         raise HTTPException(status_code=404, detail="engagement not found")
+    eff = store.effective_vulns(engagement_id)
+    suppressions = store.list_suppressions(engagement_id)
+    kind = (fmt or "csv").strip().lower()
+    if kind == "json":
+        from services.findings_json import json_filename, render_findings_json
+
+        result = render_findings_json(
+            eff,
+            suppressions=suppressions,
+            include_suppressed=include_suppressed,
+        )
+        result["filename"] = json_filename(engagement_id)
+        return result
+    if kind not in ("csv", "text/csv"):
+        raise HTTPException(status_code=400, detail="fmt must be csv or json")
     result = render_findings_csv(
-        store.effective_vulns(engagement_id),
-        suppressions=store.list_suppressions(engagement_id),
+        eff,
+        suppressions=suppressions,
         include_suppressed=include_suppressed,
     )
     result["filename"] = csv_filename(engagement_id)

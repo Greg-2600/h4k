@@ -747,10 +747,21 @@ sandboxed (D5/D24). None is claimed by an open PR.
       secretsdump / GetNPUsers endpoints that reuse the toolkit argv builders,
       require operator-supplied credentials, ledger scope-checked output and
       return sandbox canned results.
-- [ ] **Serialized findings JSON export** [debt] — add a read-only JSON export
+- [x] **Serialized findings JSON export** [debt] — add a read-only JSON export
       next to the CSV handoff (`GET /api/engagement/{id}/vulns/export?fmt=json`),
       preserving effective suppression/re-score fields, schema versioned and
       password-free so downstream tooling does not scrape CSV.
+      (done: `services/findings_json.py` renders a schema-versioned
+      (`schema_version: 1`, `kind: h4k.findings`) JSON document from the same
+      effective findings view, severity-first order, with suppression
+      reason/expiry and re-score audit fields (original severity, score,
+      vector, actor, rationale, time). The route keeps CSV as the default,
+      takes `fmt=json` and the same `include_suppressed` flag, whitelists
+      fields so credential material can never leak, and returns the parsed
+      findings plus deterministic `content` and a `.json` filename; Recon →
+      Suppress gains an "Export JSON" button + palette entry; unit + API
+      `test_findings_json*`. Offline only — no store write, network, clock or
+      model.)
 - [x] **Findings CSV export** [wow] — one read-only spreadsheet handoff of the
       effective findings (severity, host, CWE, CVSS, suppression/override
       state) so results open cleanly in Excel/Sheets; no passwords, clock or
