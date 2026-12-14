@@ -101,7 +101,12 @@ def _is_open(service: dict[str, Any]) -> bool:
     return str(service.get("state") or "open").strip().lower() == "open"
 
 
-def _service_class(service: dict[str, Any]) -> str:
+def service_class(service: dict[str, Any]) -> str:
+    """Coarse service class (remote_admin/database/web/other) for scoring.
+
+    Ports win over names because a banner can be wrong. Public so the asset
+    inventory export reuses exactly the same classification as the score.
+    """
     port = _as_int(service.get("port"))
     name = str(service.get("service") or "").strip().lower()
     if port in REMOTE_ADMIN_PORTS or any(k in name for k in REMOTE_ADMIN_HINTS):
@@ -148,7 +153,7 @@ def _service_factor(services: list[dict[str, Any]]) -> dict[str, Any] | None:
         return None
     counts: dict[str, int] = defaultdict(int)
     for service in open_services:
-        counts[_service_class(service)] += 1
+        counts[service_class(service)] += 1
 
     remote = min(REMOTE_ADMIN_CAP, counts["remote_admin"] * REMOTE_ADMIN_POINTS)
     database = min(DATABASE_CAP, counts["database"] * DATABASE_POINTS)

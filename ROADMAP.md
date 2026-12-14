@@ -687,11 +687,24 @@ sandboxed (D5/D24). None is claimed by an open PR.
       explicit `sshuttle` tunnel alongside the existing SSH/chisel paths, plus
       a scope-checked nmap rescan through the SOCKS-aware scan; sandbox canned
       and off by default.
-- [ ] **Asset inventory CSV export** [wow] — one read-only spreadsheet
+- [x] **Asset inventory CSV export** [wow] — one read-only spreadsheet
       handoff of the engagement asset graph (host, addresses, open
       services/ports, service class, verified-access flag, share count), with
       the same formula-safe cells as the findings export and no passwords,
       clock or network.
+      (done: `services/asset_inventory.py` renders one row per host — OS,
+      vendor, technology, sorted open services/ports with versions, coarse
+      service classes reused from `services.attack_surface`, verified-access
+      flag (never a user name or password) and SMB share count — verified hosts
+      first, then busiest, then alphabetical; `GET
+      /api/engagement/{id}/assets/export` (404 unknown) returns the CSV content
+      + `h4k-assets-<id>.csv` filename; Score-tab "Asset inventory" card +
+      palette; unit + API `test_asset_inventory*`. Offline only — no store
+      write, live call, clock or model.)
+- [ ] **Findings CSV delta** [debt] — compare two effective-findings CSV
+      exports and report new/fixed/changed rows, so a retest handoff shows
+      movement without opening both sheets. Pure diff, no store, clock or
+      network.
 - [ ] **Corpus growth digest** [debt] — render the existing corpus manifest
       diff as a short Markdown digest (per-side entries/bytes, added/removed/
       resized rows, duplicate counts) so a campaign can paste seed growth into
