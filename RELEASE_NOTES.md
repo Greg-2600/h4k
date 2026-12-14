@@ -1,5 +1,35 @@
 # h4k — Release Notes
 
+## Next up — retention plan Markdown digest
+
+A prune decision should be attachable to a report without pasting a JSON
+envelope. `POST /api/corpus/retention/digest` now renders the read-only
+retention plan as a short Markdown keep/drop digest entirely offline:
+
+- Same inputs as `POST /api/corpus/retention`: a `GET /api/corpus` manifest
+  envelope or bare entry list (omitting `manifest` plans against the live
+  corpus), `max_entries` / `max_bytes` caps and `order` (`oldest` drops oldest
+  first and keeps newest; `newest` the reverse). At least one cap is required
+  (400); bad caps/orders/manifest shapes are 400 and schema violations 422.
+- The digest carries eviction order and caps, before/kept/dropped seed+byte
+  totals, bytes freed, over-cap entry/byte totals, a read-only reminder,
+  bounded dropped rows (40 max, with SHA, size, reason, byte overflow and
+  name), duplicate counts and skipped-row errors. Names and errors are
+  Markdown-safe (pipes escaped, backticks replaced).
+- `changed`, `freed_bytes`, `dropped_count`, `kept_count` and the default
+  filename `h4k-corpus-retention.md` come back alongside the Markdown so a
+  caller can branch without parsing text. The endpoint never reads a seed
+  blob, deletes anything, writes the store or touches the network/clock/model,
+  and identical plans render byte-identical Markdown.
+- The Fuzz-lab corpus card gains a "Retention digest (.md)" button and palette
+  entry that render the digest into the output pane.
+
+Tests: `tests/test_corpus_retention.py` covers caps/totals/drop rows, unchanged
+plans, order/duplicates/skipped/truncated errors, row bounds, Markdown escaping,
+determinism and the HTTP contract (200/400/422) with `read_bytes`/
+`delete_entry` tripwires plus the UI wiring; `tests/e2e/test_corpus_ui.py`
+drives the button through the real browser.
+
 ## Next up — HAR import to redacted fuzz seeds
 
 A browser capture should be a fuzz campaign starting point, not a pile of

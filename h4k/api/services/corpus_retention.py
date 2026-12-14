@@ -17,10 +17,13 @@ reported in ``errors`` (bounded), never fatal.
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from typing import Any
 
 MAX_MANIFEST_ENTRIES = 5000
 MAX_REPORTED_ERRORS = 20
+MAX_DIGEST_ROWS = 40
+RETENTION_DIGEST_FILENAME = "h4k-corpus-retention.md"
 ORDERS = ("oldest", "newest")
 
 
@@ -168,3 +171,95 @@ def plan_retention(
         "error_count": len(errors),
         "errors_truncated": len(errors) > MAX_REPORTED_ERRORS,
     }
+
+
+def _cell(value: Any, limit: int = 120) -> str:
+    """One Markdown table cell: whitespace collapsed, pipes/backticks tamed."""
+    text = " ".join(str(value or "").split())
+    return text.replace("|", "\\|").replace("`", "'")[:limit]
+
+
+def render_digest(report: Mapping[str, Any]) -> str:
+    """Render a ``plan_retention`` report as a short pastable Markdown digest.
+
+    The digest is intentionally compact: eviction order + caps, before/kept/
+    dropped totals, bytes freed, over-cap totals, bounded dropped rows,
+    duplicate counts and skipped-row errors. It is pure — the report it reads
+    is already computed from the manifest, so no seed bytes are opened and
+    identical input always renders identical Markdown.
+    """
+    caps = report.get("caps") or {}
+    before = report.get("before") or {}
+    kept = report.get("kept") or {}
+    dropped = report.get("dropped") or {}
+    over_cap = report.get("over_cap") or {}
+    drop = report.get("drop") or []
+    duplicates = report.get("duplicates") or {}
+
+    max_entries = caps.get("max_entries")
+    max_bytes = caps.get("max_bytes")
+    entries_text = "none" if max_entries is None else str(int(max_entries))
+    bytes_text = "none" if max_bytes is None else f"{int(max_bytes)} B"
+    order = str(caps.get("order") or "oldest")
+    order_note = "keeps newest" if order == "oldest" else "keeps oldest"
+
+    lines = [
+        "# Corpus retention plan",
+        "",
+        f"- Order: {order} ({order_note})",
+        f"- Caps: max_entries={entries_text}, max_bytes={bytes_text}",
+        f"- Before: {int(before.get('count', 0))} seed(s), "
+        f"{int(before.get('bytes', 0))} B",
+        f"- Kept: {int(kept.get('count', 0))} seed(s), "
+        f"{int(kept.get('bytes', 0))} B",
+        f"- Dropped: {int(dropped.get('count', 0))} seed(s), "
+        f"{int(dropped.get('bytes', 0))} B",
+        f"- Freed: {int(report.get('freed_bytes', 0))} B",
+        f"- Over cap: {int(over_cap.get('entries', 0))} entry(s), "
+        f"{int(over_cap.get('bytes', 0))} B",
+        f"- Changed: {'yes' if report.get('changed') else 'no'}",
+        "- Read-only: yes — nothing is deleted",
+        "",
+        f"## Dropped ({len(drop)})",
+        "",
+    ]
+    if drop:
+        lines += [
+            "| SHA-256 | Size | Reason | Overflow | Name |",
+            "| --- | --- | --- | --- | --- |",
+        ]
+        for row in drop[:MAX_DIGEST_ROWS]:
+            overflow = row.get("overflow_bytes")
+            overflow_text = "-" if overflow is None else f"{int(overflow)} B"
+            lines.append(
+                f"| `{_cell(row.get('sha'))[:12]}` | "
+                f"{int(row.get('size', 0))} B | "
+                f"{_cell(row.get('reason'))} | {overflow_text} | "
+                f"{_cell(row.get('name'))} |"
+            )
+        if len(drop) > MAX_DIGEST_ROWS:
+            lines.append(
+                f"| … | {len(drop) - MAX_DIGEST_ROWS} more row(s) omitted | | | |"
+            )
+    else:
+        lines.append("No seeds dropped.")
+
+    dup_shas = duplicates.get("shas") or []
+    lines += [
+        "",
+        "## Duplicates",
+        "",
+        f"- Entries: {int(duplicates.get('entries', 0))} duplicate row(s)",
+        f"- SHAs: {len(dup_shas)}",
+    ]
+
+    error_count = int(report.get("error_count", 0))
+    lines += ["", f"## Skipped rows ({error_count})", ""]
+    if error_count:
+        for error in (report.get("errors") or [])[:MAX_REPORTED_ERRORS]:
+            lines.append(f"- {_cell(error)}")
+        if report.get("errors_truncated"):
+            lines.append(f"- … {error_count - MAX_REPORTED_ERRORS} more omitted")
+    else:
+        lines.append("No malformed rows.")
+    return "\n".join(lines) + "\n"

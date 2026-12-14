@@ -4803,6 +4803,44 @@ def corpus_retention(req: CorpusRetentionRequest) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+@router.post("/corpus/retention/digest")
+def corpus_retention_digest(req: CorpusRetentionRequest) -> dict[str, Any]:
+    """Offline Markdown digest of a corpus retention plan (no seed bytes read).
+
+    Same inputs as ``POST /api/corpus/retention``, but returns a short Markdown
+    keep/drop report (caps, overage, bytes freed and bounded drop rows) so a
+    prune decision can be attached to a write-up without re-reading the JSON
+    envelope. Nothing is deleted and no seed bytes are read.
+    """
+    from services.corpus import list_entries
+    from services.corpus_retention import (
+        RETENTION_DIGEST_FILENAME,
+        plan_retention,
+        render_digest,
+    )
+
+    if req.max_entries is None and req.max_bytes is None:
+        raise HTTPException(status_code=400, detail="max_entries or max_bytes required")
+    manifest = req.manifest if req.manifest is not None else list_entries()
+    try:
+        plan = plan_retention(
+            manifest,
+            max_entries=req.max_entries,
+            max_bytes=req.max_bytes,
+            order=req.order,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "markdown": render_digest(plan),
+        "filename": RETENTION_DIGEST_FILENAME,
+        "changed": plan["changed"],
+        "freed_bytes": plan["freed_bytes"],
+        "dropped_count": plan["dropped"]["count"],
+        "kept_count": plan["kept"]["count"],
+    }
+
+
 @router.get("/corpus/{sha}")
 def corpus_get(sha: str) -> Any:
     """Download one raw seed by SHA-256."""

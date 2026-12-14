@@ -774,10 +774,22 @@ sandboxed (D5/D24). None is claimed by an open PR.
       "HAR seeds" row + palette (`harspec`); unit + API `test_har_import*` +
       e2e `test_har_ui`. Offline only — no request, socket, process, file,
       clock, model or dataset bundle.)
-- [ ] **Retention plan Markdown digest** [debt] — render the corpus retention
+- [x] **Retention plan Markdown digest** [debt] — render the corpus retention
       plan as a short Markdown keep/drop report (caps, overage, bytes freed,
       bounded drop rows) so a prune decision can be attached to a report
       without re-reading the JSON envelope.
+      (done: `services/corpus_retention.py` `render_digest` renders a bounded
+      Markdown report (40 drop rows) from the computed plan — eviction order
+      note, caps, before/kept/dropped totals, freed and over-cap bytes,
+      read-only reminder, dropped-row table with reason/overflow, duplicate
+      counts, skipped rows — with pipes/backticks escaped and byte-identical
+      output for identical input; `POST /api/corpus/retention/digest` takes the
+      same manifest/caps body (400 missing caps/bad shape, 422 schema), returns
+      `markdown` + `h4k-corpus-retention.md` + `changed`/`freed_bytes`/
+      `dropped_count`/`kept_count`, and still never reads a seed blob or deletes
+      anything; Fuzz-lab "Retention digest (.md)" button + palette; unit + API
+      + e2e `test_corpus_retention*`/`test_corpus_retention_digest`. Offline
+      only — no store write, request, socket, file, clock or model.)
 - [x] **Serialized findings JSON export** [debt] — add a read-only JSON export
       next to the CSV handoff (`GET /api/engagement/{id}/vulns/export?fmt=json`),
       preserving effective suppression/re-score fields, schema versioned and
@@ -806,3 +818,11 @@ sandboxed (D5/D24). None is claimed by an open PR.
       filename, and Recon → Suppress gaining an "Export CSV" button + palette
       entry; unit + API `test_findings_csv*`. Offline only — no store write,
       password, clock or model.)
+- [ ] **Asset inventory delta** [debt] — compare two asset-inventory CSV
+      exports offline into added, removed and changed hosts (open
+      services/ports, service class, verified access, share count) keyed by
+      host, with bounded rows and no store, clock or network.
+- [ ] **Findings JSON delta** [debt] — compare two schema-versioned findings
+      JSON exports offline into added, fixed and changed findings, preserving
+      suppression and re-score fields, with bounded rows and no store, clock or
+      network.
