@@ -1,5 +1,35 @@
 # h4k — Release Notes
 
+## Next up — serialized findings JSON export
+
+Downstream tooling should not have to scrape the CSV handoff to read effective
+findings. `GET /api/engagement/{id}/vulns/export?fmt=json` now returns the same
+effective findings view (live suppressions and newest CVSS re-score applied)
+as a schema-versioned JSON document:
+
+- The envelope and saved document carry `schema_version: 1`, `kind:
+  "h4k.findings"`, `include_suppressed`, `count` and a severity-first
+  `findings` list (critical → info, then host and finding). CSV stays the
+  default (`fmt=csv`); an unknown format is a 400.
+- Each row preserves the effective fields as native types: host, finding,
+  severity, CWE, numeric CVSS score + vector, boolean `suppressed` with live
+  suppression reason/expiry, boolean `rescored` with original severity, actor,
+  rationale and timestamp, plus module, reference and first-seen.
+- Rows are a fixed whitelist, not a raw store dump, so password or arbitrary
+  credential fields can never enter the export; `include_suppressed=false`
+  gives an active-only document just like the CSV. The returned `content` is
+  deterministic pretty-printed JSON and the filename is
+  `h4k-findings-<id>.json`.
+
+Recon → Suppress gains an "Export JSON" button and palette entry. The export
+remains read-only and offline: no store write, password, clock, network or
+model.
+
+Tests: `tests/test_findings_json.py` covers schema versioning, severity
+ordering and deterministic content, suppression/re-score fields, active-only
+filtering, whitelist/password non-leak, empty/malformed rows and odd scores,
+filename safety, the HTTP contract (200/400/404) and the UI wiring.
+
 ## Next up — dedicated ffuf + WPScan endpoints
 
 ffuf and WPScan previously only ran inside the opt-in deepattack sweep. They

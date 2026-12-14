@@ -189,6 +189,7 @@
               <button class="btn primary" id="btn-suppress" data-testid="btn-suppress">Suppress</button>
               <button class="btn" id="btn-sup-list" data-testid="btn-sup-list">List</button>
               <button class="btn" id="btn-vulns-csv" data-testid="btn-vulns-csv" title="Read-only spreadsheet of effective findings">Export CSV</button>
+              <button class="btn" id="btn-vulns-json" data-testid="btn-vulns-json" title="Schema-versioned JSON of effective findings">Export JSON</button>
             </div>
             <div class="row">
               <input type="file" id="csv-delta-before" data-testid="csv-delta-before" accept=".csv,text/csv" title="Older findings CSV export" />
@@ -1013,6 +1014,7 @@
         <div class="cmd-item" data-cmd="suppress" data-tab="recon" data-btn="btn-suppress"><span>Recon: suppress a finding</span></div>
         <div class="cmd-item" data-cmd="findingsdelta" data-tab="recon" data-btn="btn-vulns-delta"><span>Recon: diff two findings CSV exports</span></div>
         <div class="cmd-item" data-cmd="vulnscsv" data-tab="recon" data-btn="btn-vulns-csv"><span>Recon: export effective findings CSV</span></div>
+        <div class="cmd-item" data-cmd="vulnsjson" data-tab="recon" data-btn="btn-vulns-json"><span>Recon: export effective findings JSON</span></div>
         <div class="cmd-item" data-cmd="kev" data-tab="recon" data-btn="btn-kev"><span>Recon: KEV/EPSS check</span></div>
         <div class="cmd-item" data-cmd="tls" data-tab="recon" data-btn="btn-tls-run"><span>Recon: TLS fingerprint + C2 leads</span></div>
         <div class="cmd-item" data-cmd="cfuzz" data-tab="exploit" data-btn="btn-cf-start"><span>Exploit: fuzz a container surface</span></div>
