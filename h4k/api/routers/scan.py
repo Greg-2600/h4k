@@ -42,6 +42,8 @@ from schemas import (
     DeepAttackRequest,
     DockerGuardRequest,
     DockerGuardResult,
+    FfufRequest,
+    FfufResult,
     FireTVRequest,
     FireTVResult,
     FuzzProfile,
@@ -117,6 +119,8 @@ from schemas import (
     VulnLeadsRequest,
     WebSocketFuzzRequest,
     WebSocketFuzzResult,
+    WpscanRequest,
+    WpscanResult,
     ZapRequest,
     ZapResult,
 )
@@ -3732,6 +3736,118 @@ def gobuster_scan_api(req: GobusterRequest) -> GobusterResult:
         argv += ["-x", req.extensions.strip()]
     out = ToolkitRunner().run_tool("gobuster", argv, timeout=900)
     return GobusterResult(target=req.target, tool=out)
+
+
+def _web_enum_scope(engagement_id: str | None, host: str) -> Any:
+    """Resolve an engagement and refuse an out-of-scope target before running."""
+    if not engagement_id:
+        return None
+    from routers.engagement import get_store
+
+    store = get_store()
+    if not store.get_engagement(engagement_id):
+        raise HTTPException(status_code=404, detail="engagement not found")
+    if not store.in_scope(engagement_id, host):
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                f"{host} is outside the authorized scope of engagement "
+                f"{engagement_id}"
+            ),
+        )
+    return store
+
+
+@router.post("/ffuf", response_model=FfufResult)
+def ffuf_api(req: FfufRequest) -> FfufResult:
+    """Standalone ffuf content discovery (opt-in, scope-checked).
+
+    Uses the curated bundled wordlist by default. With `engagement_id` the
+    target host must be in scope *before* ffuf runs, and discovered paths are
+    ledgered as findings (scope-enforced). Sandbox returns canned results.
+    """
+    from services import sandbox as sandbox_mode
+    from services.engagement import ScopeError
+    from services.web_enum import (
+        normalize_target,
+        run_ffuf,
+        sandbox_ffuf,
+        to_ledger_ffuf,
+    )
+
+    try:
+        base, host = normalize_target(req.target)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    store = _web_enum_scope(req.engagement_id, host)
+    if sandbox_mode.enabled():
+        result = sandbox_ffuf(base)
+    else:
+        result = run_ffuf(
+            base,
+            wordlist=req.wordlist,
+            extensions=req.extensions,
+            match_codes=req.match_codes,
+            threads=req.threads,
+        )
+    ingested = 0
+    skipped: list[str] = []
+    if store is not None and req.engagement_id:
+        for entry in to_ledger_ffuf(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except (ScopeError, ValueError):
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return FfufResult(
+        **{**result, "ingested": ingested, "skipped_out_of_scope": skipped}
+    )
+
+
+@router.post("/wpscan", response_model=WpscanResult)
+def wpscan_api(req: WpscanRequest) -> WpscanResult:
+    """Standalone WPScan WordPress assessment (opt-in, scope-checked).
+
+    Curated default enumeration (vulnerable plugins/themes + users), JSON
+    output parsed into structured plugins/themes/users/findings. With
+    `engagement_id` the target host must be in scope *before* WPScan runs,
+    and findings are ledgered (scope-enforced). Sandbox returns canned results.
+    """
+    from services import sandbox as sandbox_mode
+    from services.engagement import ScopeError
+    from services.web_enum import (
+        normalize_target,
+        run_wpscan,
+        sandbox_wpscan,
+        to_ledger_wpscan,
+    )
+
+    try:
+        base, host = normalize_target(req.target)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    store = _web_enum_scope(req.engagement_id, host)
+    if sandbox_mode.enabled():
+        result = sandbox_wpscan(base)
+    else:
+        result = run_wpscan(
+            base,
+            enumerate_categories=req.enumerate,
+            threads=req.threads,
+            plugins_detection=req.plugins_detection,
+        )
+    ingested = 0
+    skipped: list[str] = []
+    if store is not None and req.engagement_id:
+        for entry in to_ledger_wpscan(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except (ScopeError, ValueError):
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return WpscanResult(
+        **{**result, "ingested": ingested, "skipped_out_of_scope": skipped}
+    )
 
 
 @router.post("/container_escape", response_model=ContainerEscapeResult)

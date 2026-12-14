@@ -60,6 +60,8 @@ Conventions:
 | `POST` | `/api/nmap/nse` | NSE scripts |
 | `POST` | `/api/nikto` | Standalone nikto web scan |
 | `POST` | `/api/gobuster` | Standalone gobuster content discovery |
+| `POST` | `/api/ffuf` | Standalone ffuf content discovery with the curated bundled wordlist; optional `engagement_id` refuses out-of-scope targets before running and ledgers discovered paths |
+| `POST` | `/api/wpscan` | Standalone WPScan WordPress assessment (JSON parse, curated `vp,vt,u` enumeration); optional `engagement_id` pre-run scope check + ledger |
 | `POST` | `/api/container_escape` | Escape **detection** (read-only) + explicit helpers |
 | `POST` | `/api/docker/guard` | Runtime socket exposure audit (supplied snapshot or read-only local stat/groups/env probe) + per-finding hardening policy, scope-enforced ledger |
 | `POST` | `/api/snmp/audit` | Offline SNMP community + numeric-walk hygiene (factory names reported, other communities and walk values dropped), scope-enforced ledger |
@@ -236,7 +238,7 @@ testing, no exploitation) on a cadence (`H4K_AUTO_SCAN_INTERVAL`, default
 | Method | Path |
 |---|---|
 | `POST` | `/api/zap` · `/api/john` · `/api/aircrack` · `/api/tshark/pcap` · `/api/tshark/live` |
-| `POST` | `/api/nikto` · `/api/gobuster` · `/api/sqlmap` · `/api/nmap/nse` |
+| `POST` | `/api/nikto` · `/api/gobuster` · `/api/ffuf` · `/api/wpscan` · `/api/sqlmap` · `/api/nmap/nse` |
 | `POST` | `/api/net/sniff` (quick capture) · `/api/net/sniff/deep` (capture + full analysis, folds into the engagement) · `/api/net/sniff/pcap` (analyse a pcap file) |
 | `GET` | `/api/net/interfaces` |
 

@@ -802,6 +802,65 @@ class GobusterResult(BaseModel):
     tool: dict[str, Any] = {}
 
 
+class FfufRequest(BaseModel):
+    """Standalone ffuf content discovery (opt-in, scope-checked)."""
+
+    target: str  # base URL or host
+    wordlist: str | None = None  # defaults to the curated ffuf wordlist
+    extensions: str | None = None  # e.g. "php,html"
+    match_codes: str | None = None  # defaults to curated 200,204,301,302,307,401,403
+    threads: int = 10
+    engagement_id: str | None = None
+
+
+class FfufResult(BaseModel):
+    target: str = ""
+    host: str = ""
+    wordlist: str = ""
+    extensions: str = ""
+    match_codes: str = ""
+    discoveries: list[dict[str, Any]] = Field(default_factory=list)
+    discovery_count: int = 0
+    tool: dict[str, Any] = Field(default_factory=dict)
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = Field(default_factory=list)
+
+
+class WpscanRequest(BaseModel):
+    """Standalone WPScan WordPress assessment (opt-in, scope-checked)."""
+
+    target: str  # base URL or host
+    enumerate: str | None = None  # wpscan --enumerate, defaults to vp,vt,u
+    threads: int = 5
+    plugins_detection: str | None = None  # passive | mixed | aggressive
+    engagement_id: str | None = None
+
+
+class WpscanResult(BaseModel):
+    target: str = ""
+    host: str = ""
+    enumerate: str = ""
+    plugins_detection: str = "passive"
+    version: str | None = None
+    plugins: list[dict[str, Any]] = Field(default_factory=list)
+    themes: list[dict[str, Any]] = Field(default_factory=list)
+    users: list[str] = Field(default_factory=list)
+    interesting_findings: list[dict[str, Any]] = Field(default_factory=list)
+    vulnerabilities: list[dict[str, Any]] = Field(default_factory=list)
+    plugin_count: int = 0
+    theme_count: int = 0
+    user_count: int = 0
+    interesting_count: int = 0
+    vulnerability_count: int = 0
+    tool: dict[str, Any] = Field(default_factory=dict)
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = Field(default_factory=list)
+
+
 class ContainerEscapeResult(BaseModel):
     capabilities: list[str] = []
     dangerous_caps: list[str] = []

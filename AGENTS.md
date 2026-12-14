@@ -137,7 +137,7 @@ Host recon/scan:
 CTF / lab toolkit (opt-in, each explicit):
 
 - `POST /zap`, `POST /john`, `POST /aircrack`, `POST /tshark/pcap`, `POST /tshark/live`
-- `POST /nmap/nse`, `GET /api/nse/suggest` (offline script picker) + `GET /api/nse/services`, `POST /tls/fingerprint` (handshake inventory + C2 leads) + `POST /tls/inventory` (cert inventory + ledger), `GET /api/intel/formats` + `POST /api/intel/import` (BYO Shodan/Censys JSON, no keys), `POST /nikto`, `POST /ssrf/probe` (metadata SSRF pack + ledger), `POST /nuclei` (+ `GET /nuclei/templates` offline bundle), `POST /gobuster`, `GET /api/sqlmap/tampers` + `POST /api/sqlmap/tamper|dump` (explicit tamper checklist, dump → flag/UNVERIFIED-cred ledger), `POST /jwt/test` (JWT audit + alg-confusion + ledger), `POST /kubelet/audit` (read-only kubelet exposure audit + ledger), `POST /rbac/audit` (offline K8s RBAC audit + ledger), `POST /docker/guard` (socket exposure detect + policy + ledger), `POST /api/bloodhound/ingest` (offline SharpHound JSON → graph overlay + ledger), `POST /container_escape`, `POST /lateral`, `POST /db_interrogate`
+- `POST /nmap/nse`, `GET /api/nse/suggest` (offline script picker) + `GET /api/nse/services`, `POST /tls/fingerprint` (handshake inventory + C2 leads) + `POST /tls/inventory` (cert inventory + ledger), `GET /api/intel/formats` + `POST /api/intel/import` (BYO Shodan/Censys JSON, no keys), `POST /nikto`, `POST /ssrf/probe` (metadata SSRF pack + ledger), `POST /nuclei` (+ `GET /nuclei/templates` offline bundle), `POST /gobuster`, `POST /ffuf` + `POST /wpscan` (explicit opt-in web enumeration with curated wordlists, pre-run scope check + ledger), `GET /api/sqlmap/tampers` + `POST /api/sqlmap/tamper|dump` (explicit tamper checklist, dump → flag/UNVERIFIED-cred ledger), `POST /jwt/test` (JWT audit + alg-confusion + ledger), `POST /kubelet/audit` (read-only kubelet exposure audit + ledger), `POST /rbac/audit` (offline K8s RBAC audit + ledger), `POST /docker/guard` (socket exposure detect + policy + ledger), `POST /api/bloodhound/ingest` (offline SharpHound JSON → graph overlay + ledger), `POST /container_escape`, `POST /lateral`, `POST /db_interrogate`
 - `POST /kerberos/asrep`, `POST /kerberos/kerberoast` (explicit roast, optional John crack)
 - `POST /firetv/*` (recon, mdns, ssdp, connect, pair, state, shell, keyevent,
   apps, pull, screenshot, logcat, install, disconnect — Fire TV / Android TV via adb;
@@ -220,7 +220,8 @@ Health/diagnostic:
 | `cpe.py` | banner fields → CPE 2.3 identity + version-aware CVE correlation |
 | `creds.py` | default-credential archive matching |
 | `attack.py` | opt-in Metasploit exploit execution (per-module option validation) |
-| `toolkit.py` | opt-in non-Metasploit toolkit (hydra/nikto/sqlmap/...) |
+| `toolkit.py` | opt-in non-Metasploit toolkit (hydra/nikto/sqlmap/ffuf/wpscan/...) |
+| `web_enum.py` | explicit ffuf/WPScan endpoints: curated wordlists, output parsing, scope-checked ledger mapping, sandbox canned |
 | `hydra_tuning.py` | hydra tuning profiles + chunked checkpoint/resume for the opt-in password attack (counts only, no candidates stored) |
 | `sqlmap_flow.py` | explicit SQLmap tamper checklist + dump-table parsing → flag ledger + UNVERIFIED credentials, sandbox canned |
 | `nuclei.py` | opt-in Nuclei CVE-template scan: offline bundle (`data/nuclei-templates`), finding→vuln ledger (`to_ledger`), sandbox stand-in |

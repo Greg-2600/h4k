@@ -25,6 +25,17 @@ def test_web_assessment_card_runs_gobuster(page):
     wait_text(page, "web-body", "sandbox")
 
 
+def test_web_assessment_card_runs_ffuf_and_wpscan(page):
+    go_to(page, "recon")
+    assert find(page, "btn-ffuf").is_displayed()
+    assert find(page, "btn-wpscan").is_displayed()
+    fill(page, "web-target", "http://127.0.0.1:8080")
+    click(page, "btn-ffuf")
+    wait_text(page, "web-body", "path(s)")
+    click(page, "btn-wpscan")
+    wait_text(page, "web-body", "WP 6.4.2")
+
+
 def test_firetv_card_recon_and_state(page):
     go_to(page, "pivot")
     for testid in (

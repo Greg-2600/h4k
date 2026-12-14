@@ -622,10 +622,20 @@ Ordered by demo value × risk. Each is self-contained, offline where possible,
 and small enough for one focused PR. Aggressive actions stay opt-in and
 sandboxed (D5/D24). None is claimed by an open PR.
 
-- [ ] **Dedicated ffuf/wpscan endpoints** [risk] — promote the opt-in
+- [x] **Dedicated ffuf/wpscan endpoints** [risk] — promote the opt-in
       deepattack steps to explicit `POST /api/ffuf` + `POST /api/wpscan`
       endpoints with curated wordlists, a scope check and engagement-ledger
       output. Reuse `toolkit.py` argv builders; no new dependency.
+      (done: `toolkit.py` now exposes shared `ffuf_argv` / `wpscan_argv`
+      builders (curated `h4k/data/ffuf-words.txt` + default `vp,vt,u` WPScan
+      enumeration) reused by both the deepattack plan and the new endpoints;
+      `services/web_enum.py` validates/normalises the target, parses ffuf
+      text/JSON and WPScan JSON findings into deterministic rows, maps
+      notable paths/vulnerabilities to scope-checked ledger findings and
+      returns canned sandbox results. With `engagement_id` an out-of-scope
+      target is refused with 403 *before* the tool runs, unknown engagement
+      is 404 and bad targets are 400. Recon Web assessment gains ffuf/WPScan
+      buttons + palette entries; unit + API `test_web_enum*`.)
 - [x] **AFL++ persistent harness** [wow] — add `services/afl_runner.py` that
       renders a persistent harness, parses `afl-fuzz` stats (`execs/sec`,
       paths, crashes) and registers crashes through the existing
@@ -733,6 +743,14 @@ sandboxed (D5/D24). None is claimed by an open PR.
       `max_entries`/`max_bytes` caps into a deterministic, read-only keep/drop
       plan (newest-first or oldest-first, with the byte overflow named), so a
       campaign can prune without guessing and nothing is ever deleted here.
+- [ ] **Impacket one-click wrappers** [risk] — finish Backlog #43: explicit
+      secretsdump / GetNPUsers endpoints that reuse the toolkit argv builders,
+      require operator-supplied credentials, ledger scope-checked output and
+      return sandbox canned results.
+- [ ] **Serialized findings JSON export** [debt] — add a read-only JSON export
+      next to the CSV handoff (`GET /api/engagement/{id}/vulns/export?fmt=json`),
+      preserving effective suppression/re-score fields, schema versioned and
+      password-free so downstream tooling does not scrape CSV.
 - [x] **Findings CSV export** [wow] — one read-only spreadsheet handoff of the
       effective findings (severity, host, CWE, CVSS, suppression/override
       state) so results open cleanly in Excel/Sheets; no passwords, clock or
