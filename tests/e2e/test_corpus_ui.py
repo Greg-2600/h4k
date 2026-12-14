@@ -31,3 +31,22 @@ def test_corpus_diff_against_baseline(page: Any, seeded: dict[str, Any]) -> None
     click(page, "btn-corpus-diff")
     wait_text(page, "corpus-output", "corpus diff: +", timeout=60)
     wait_text(page, "corpus-output", "old-seed", timeout=60)
+
+
+def test_corpus_growth_digest(page: Any, seeded: dict[str, Any], api: Any) -> None:
+    # The corpus is shared across the session, so take the live manifest as
+    # the baseline: adding one seed must then show exactly one added row.
+    status, before = api.get("/api/corpus")
+    assert status == 200, before
+    go_to(page, "exploit")
+    fill(page, "corpus-name", "digest-seed")
+    fill(page, "corpus-text", "digest-seed-bytes")
+    click(page, "btn-corpus-add")
+    wait_text(page, "corpus-output", "digest-seed", timeout=60)
+    baseline = json.dumps({"entries": before.get("entries", [])})
+    fill(page, "corpus-baseline", baseline)
+    click(page, "btn-corpus-digest")
+    wait_visible(page, "corpus-output", timeout=60)
+    wait_text(page, "corpus-output", "# Corpus growth digest", timeout=60)
+    wait_text(page, "corpus-output", "## Added (1)", timeout=60)
+    wait_text(page, "corpus-output", "digest-seed", timeout=60)

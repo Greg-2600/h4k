@@ -4611,6 +4611,33 @@ def corpus_diff(req: CorpusDiffRequest) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+@router.post("/corpus/diff/digest")
+def corpus_diff_digest(req: CorpusDiffRequest) -> dict[str, Any]:
+    """Offline Markdown digest of a corpus manifest diff (no seed bytes read).
+
+    Same inputs as ``POST /api/corpus/diff``, but returns a short Markdown
+    report (per-side entries/bytes, added/removed/resized rows, duplicates and
+    skipped rows) so seed growth can be pasted straight into a write-up.
+    """
+    from services.corpus import list_entries
+    from services.corpus_diff import DIGEST_FILENAME, diff_manifests, render_digest
+
+    if req.before is None and req.after is None:
+        raise HTTPException(status_code=400, detail="before or after manifest required")
+    after = req.after if req.after is not None else list_entries()
+    try:
+        report = diff_manifests(req.before, after)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "markdown": render_digest(report),
+        "filename": DIGEST_FILENAME,
+        "changed": report["changed"],
+        "count_delta": report["count_delta"],
+        "bytes_delta": report["bytes_delta"],
+    }
+
+
 @router.get("/corpus/{sha}")
 def corpus_get(sha: str) -> Any:
     """Download one raw seed by SHA-256."""

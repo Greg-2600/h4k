@@ -715,10 +715,24 @@ sandboxed (D5/D24). None is claimed by an open PR.
       `POST /api/findings/csv-delta` is fully offline with no store, clock,
       network or model; Recon → Suppress gains two file pickers + a "Diff
       exports" button and a palette entry; unit + API `test_findings_delta*`.)
-- [ ] **Corpus growth digest** [debt] — render the existing corpus manifest
+- [x] **Corpus growth digest** [debt] — render the existing corpus manifest
       diff as a short Markdown digest (per-side entries/bytes, added/removed/
       resized rows, duplicate counts) so a campaign can paste seed growth into
       a report without reading seed bytes.
+      (done: `services/corpus_diff.py` `render_digest` renders a bounded
+      Markdown report (40 rows/section) from the computed diff — totals and
+      deltas, added/removed/resized tables, duplicate counts, skipped rows —
+      with pipes/backticks escaped and byte-identical output for identical
+      input; `POST /api/corpus/diff/digest` takes the same `before`/`after`
+      bodies (400 missing/bad shape, 422 schema), returns
+      `markdown` + `h4k-corpus-digest.md` + `changed`/`count_delta`/
+      `bytes_delta`, and still never reads a seed blob; Fuzz-lab "Digest (.md)"
+      button + palette; unit + API `test_corpus_diff*`. Offline only — no
+      store read, request, socket, file, clock or model.)
+- [ ] **Corpus retention plan** [debt] — turn a corpus manifest plus
+      `max_entries`/`max_bytes` caps into a deterministic, read-only keep/drop
+      plan (newest-first or oldest-first, with the byte overflow named), so a
+      campaign can prune without guessing and nothing is ever deleted here.
 - [x] **Findings CSV export** [wow] — one read-only spreadsheet handoff of the
       effective findings (severity, host, CWE, CVSS, suppression/override
       state) so results open cleanly in Excel/Sheets; no passwords, clock or

@@ -1,5 +1,32 @@
 # h4k — Release Notes
 
+## Next up — corpus growth digest
+
+A campaign can already diff two corpus manifests, but a write-up wants prose,
+not a JSON envelope. `POST /api/corpus/diff/digest` renders the same offline
+comparison as a short Markdown report:
+
+- Same inputs as `POST /api/corpus/diff`: `before` and/or `after` as a
+  `GET /api/corpus` envelope or a bare entry list; `after` defaults to the live
+  corpus manifest.
+- The digest carries per-side seed/byte totals and the deltas, bounded
+  added/removed/resized tables (40 rows per section), duplicate-row counts and
+  skipped-row errors — ready to paste into a report. Names and errors are
+  Markdown-safe (pipes escaped, backticks replaced).
+- `changed`, `count_delta` and `bytes_delta` come back alongside the Markdown
+  so a caller can branch without parsing the text. The default filename is
+  `h4k-corpus-digest.md`.
+- It reads only the computed diff: no seed blob, store, socket, file, clock or
+  model is touched, and identical manifests render byte-identical Markdown.
+
+The Fuzz-lab corpus card gains a "Digest (.md)" button (and a palette entry)
+that renders the digest into the output pane.
+
+Tests: `tests/test_corpus_diff.py` covers digest totals, added/removed/resized
+rows, unchanged/duplicate/error rendering, row bounds, Markdown escaping,
+determinism and the HTTP contract (200/400/422), including a `read_bytes`
+tripwire proving no seed bytes are read.
+
 ## Next up — findings CSV delta
 
 Two exported findings CSVs are hard to compare by eye, and a retest handoff
