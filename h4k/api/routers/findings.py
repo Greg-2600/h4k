@@ -9,6 +9,7 @@ import logging
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
+from schemas import FindingsCsvDeltaRequest
 from services.findings import FindingError, FindingNotFound, FindingStore
 
 logger = logging.getLogger("h4k.routers.findings")
@@ -111,6 +112,23 @@ def create_finding(body: dict[str, Any] | None = None) -> dict[str, Any]:
 @router.get("/summary")
 def findings_summary(engagement_id: str = "") -> dict[str, Any]:
     return get_store().summary(engagement_id)
+
+
+@router.post("/csv-delta")
+def findings_csv_delta(req: FindingsCsvDeltaRequest) -> dict[str, Any]:
+    """Offline diff of two findings CSV exports (nothing is stored).
+
+    Rows only in `after` are new, rows only in `before` are fixed (the retest
+    convention — the supplied exports are the only evidence) and rows in both
+    with any changed column are reported with per-column before/after values.
+    No engagement store, clock, network or password is involved.
+    """
+    from services.findings_delta import diff_findings_csv
+
+    try:
+        return diff_findings_csv(req.before, req.after)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.get("/report")

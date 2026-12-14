@@ -1,5 +1,35 @@
 # h4k — Release Notes
 
+## Next up — findings CSV delta
+
+Two exported findings CSVs are hard to compare by eye, and a retest handoff
+should show movement, not two spreadsheets. `POST /api/findings/csv-delta`
+compares them offline:
+
+- Accepts raw CSV text or the `GET /api/engagement/{id}/vulns/export` envelope
+  (`{"content": "..."}`) on each side; `None` is an empty export.
+- Rows are keyed by `(host, finding)`. Rows only in `after` are **new**, rows
+  only in `before` are **fixed** (the retest convention — the supplied exports
+  are the only evidence), and rows in both with any non-key column difference
+  are **changed** with per-column before/after values. A separate
+  `severity_changes` list calls out score movement.
+- Column sets do not have to match: the diff compares the union of non-key
+  columns, so a newer export gaining a column reports a change instead of
+  failing.
+- Counts (`added_count`, `fixed_count`, `changed_count`, `unchanged_count`,
+  `count_delta`), per-side duplicate keys and bounded per-row errors make the
+  result auditable. Duplicate and malformed rows are reported, never fatal;
+  an unusable side or over-cap input (2 MiB or 5000 rows) is a 400.
+
+It is pure and offline: no engagement store read, clock, network, model or
+password. Recon → Suppress gains two CSV file pickers and a "Diff exports"
+button plus a palette entry.
+
+Tests: `tests/test_findings_delta.py` covers added/fixed/changed/unchanged
+classification, envelopes, empty sides, column unions, severity movement,
+malformed and duplicate rows, error capping, byte/row caps, deterministic
+sorting and the HTTP contract (200/400/422), plus the UI wiring.
+
 ## Next up — DNS mail-record hygiene
 
 A domain can have a perfect web posture and still let anyone send mail as it.

@@ -1394,6 +1394,29 @@ async function downloadFindingsCsv() {
   } catch (e) { $('sup-body').textContent = `CSV export failed: ${e.message}`; }
 }
 
+const readFileText = (input) => new Promise((resolve, reject) => {
+  const file = input && input.files && input.files[0];
+  if (!file) { reject(new Error('choose a CSV for both sides')); return; }
+  const reader = new FileReader();
+  reader.onload = () => resolve(String(reader.result || ''));
+  reader.onerror = () => reject(new Error(`could not read ${file.name}`));
+  reader.readAsText(file);
+});
+
+async function diffFindingsCsv() {
+  try {
+    const [before, after] = await Promise.all([
+      readFileText($('csv-delta-before')), readFileText($('csv-delta-after')),
+    ]);
+    const res = await apiOrThrow('/api/findings/csv-delta', { method: 'POST', body: { before, after } });
+    const counts = `+${res.added_count || 0} new · ${res.fixed_count || 0} fixed · ${res.changed_count || 0} changed`;
+    const rows = [...(res.added || []), ...(res.fixed || [])].slice(0, 6)
+      .map((r) => `${r.finding} @ ${r.host}`).join(', ');
+    $('csv-delta-body').innerHTML = `<div data-testid="delta-done">${esc(counts)}${rows ? ` — ${esc(rows)}` : ''}${res.errors_truncated ? ' · errors truncated' : ''}</div>`;
+    log(`findings CSV delta: ${counts}`, 'success');
+  } catch (e) { $('csv-delta-body').textContent = `CSV diff failed: ${e.message}`; }
+}
+
 async function downloadAssetInventoryCsv() {
   const engId = await currentEngagementId();
   if (!engId) { log('set an active scope first', 'warn'); return; }
@@ -3173,6 +3196,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-suppress').addEventListener('click', runSuppress);
   $('btn-sup-list').addEventListener('click', listSuppressions);
   $('btn-vulns-csv').addEventListener('click', downloadFindingsCsv);
+  $('btn-vulns-delta').addEventListener('click', diffFindingsCsv);
   $('btn-assets-csv').addEventListener('click', downloadAssetInventoryCsv);
   $('btn-kev').addEventListener('click', runKevCheck);
   $('btn-kev-refresh').addEventListener('click', runKevRefresh);

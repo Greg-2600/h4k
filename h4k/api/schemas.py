@@ -1624,6 +1624,18 @@ class CorpusDiffRequest(BaseModel):
     after: list[dict[str, Any]] | dict[str, Any] | None = None
 
 
+class FindingsCsvDeltaRequest(BaseModel):
+    """Two findings CSV exports to diff offline (nothing is stored).
+
+    Each side is the `GET /api/engagement/{id}/vulns/export` envelope
+    (`{"content": "..."}`) or raw CSV text; `None` is an empty export. A row is
+    keyed by `(host, finding)`, so the exports must carry those columns.
+    """
+
+    before: str | dict[str, Any] | None = None
+    after: str | dict[str, Any] | None = None
+
+
 # ---- PCAP → deterministic seeds + opt-in replay (#60) ----
 class PcapSeedRequest(BaseModel):
     """Paste a classic pcap as base64; replay is explicit and lab-only."""

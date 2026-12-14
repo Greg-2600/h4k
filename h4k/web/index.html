@@ -190,7 +190,13 @@
               <button class="btn" id="btn-sup-list" data-testid="btn-sup-list">List</button>
               <button class="btn" id="btn-vulns-csv" data-testid="btn-vulns-csv" title="Read-only spreadsheet of effective findings">Export CSV</button>
             </div>
+            <div class="row">
+              <input type="file" id="csv-delta-before" data-testid="csv-delta-before" accept=".csv,text/csv" title="Older findings CSV export" />
+              <input type="file" id="csv-delta-after" data-testid="csv-delta-after" accept=".csv,text/csv" title="Newer findings CSV export" />
+              <button class="btn" id="btn-vulns-delta" data-testid="btn-vulns-delta" title="Offline diff of two findings CSV exports">Diff exports</button>
+            </div>
             <div id="sup-body" data-testid="sup-body" class="muted">Suppressions hide findings until expiry — they never delete evidence.</div>
+            <div id="csv-delta-body" data-testid="csv-delta-body" class="muted">Compare two findings CSV exports: new, fixed and changed rows (read-only).</div>
           </div>
         </div>
         <div class="card">
@@ -1000,6 +1006,7 @@
         <div class="cmd-item" data-cmd="ssrfprobe" data-tab="recon" data-btn="btn-ssrf-probe"><span>Recon: SSRF metadata pack (opt-in)</span></div>
         <div class="cmd-item" data-cmd="jwttest" data-tab="recon" data-btn="btn-jwt-test"><span>Recon: JWT audit + alg-confusion</span></div>
         <div class="cmd-item" data-cmd="suppress" data-tab="recon" data-btn="btn-suppress"><span>Recon: suppress a finding</span></div>
+        <div class="cmd-item" data-cmd="findingsdelta" data-tab="recon" data-btn="btn-vulns-delta"><span>Recon: diff two findings CSV exports</span></div>
         <div class="cmd-item" data-cmd="vulnscsv" data-tab="recon" data-btn="btn-vulns-csv"><span>Recon: export effective findings CSV</span></div>
         <div class="cmd-item" data-cmd="kev" data-tab="recon" data-btn="btn-kev"><span>Recon: KEV/EPSS check</span></div>
         <div class="cmd-item" data-cmd="tls" data-tab="recon" data-btn="btn-tls-run"><span>Recon: TLS fingerprint + C2 leads</span></div>
