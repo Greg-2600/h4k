@@ -160,6 +160,7 @@ Engagement (persistent memory + cred propagation, engagement router):
 - `GET /api/engagement/{id}/hygiene` (read-only reuse/weak/default summary + score)
 - `GET /api/engagement/{id}/timeline` (read-only chronology from stored timestamps: hosts/services → credentials/access → attempts → findings → objectives; phases, milestones, gaps; `fmt=md`, credentials never include passwords)
 - `GET /api/engagement/{id}/vulns/export` (read-only CSV of effective findings: severity/host/CWE/CVSS + suppression/re-score state, formula-safe cells; `include_suppressed=false` for active-only, passwords never included)
+- `POST /api/findings/csv-delta` (offline diff of two findings CSV exports: new/fixed/changed rows, per-column before/after, severity movement; nothing stored)
 - `GET /api/engagement/{id}/compare/{other_id}` (read-only two-run diff: hosts/services/vulns/verified credentials/objectives added-cleared-changed + attack-path count/score deltas; `fmt=md`; passwords never copied)
 - `POST /api/engagement/{id}/vulns/suppress` (reason + expiry, audit-trailed) + `DELETE .../vulns/suppress` + `GET .../vulns/suppressions|effective`
 - `POST /api/engagement/{id}/vulns/override` (CVSS v3.1/v4.0 re-score, append-only audit trail) + `GET .../vulns/overrides` (history; `effective` applies the newest)
@@ -302,6 +303,7 @@ Health/diagnostic:
 | `docker_guard.py` | docker/containerd/podman socket exposure audit: supplied snapshot or read-only local probe (stat, groups, `DOCKER_HOST`), per-finding hardening policy; userinfo scrubbed, scope-enforced ledger, sandbox canned |
 | `engagement_timeline.py` | read-only engagement chronology from stored timestamps (phases, milestones, gaps, markdown export; passwords never copied) |
 | `findings_csv.py` | pure effective-findings CSV renderer (severity-first order, CWE/CVSS + suppression/re-score state, formula-safe cells; no store read, clock or model) |
+| `findings_delta.py` | pure offline diff of two findings CSV exports (added/fixed/changed/unchanged, per-column before/after, severity movement, bounded duplicate/error reporting; no store, clock or model) |
 | `attack_surface.py` | deterministic per-host 0-100 attack-surface score from open service classes, live findings, verified logins, shares and crown jewels; named factors + severity bands; no network, tool, clock or model |
 | `rescan.py` | per-engagement scheduled recon passes (due-check + digest MD) |
 | `demo_seed.py` | one-click 5-minute talk seed: sandbox-only canned engagement + deterministic UI-backed run sheet (counts only, no credential values) |

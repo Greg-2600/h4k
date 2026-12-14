@@ -701,10 +701,20 @@ sandboxed (D5/D24). None is claimed by an open PR.
       + `h4k-assets-<id>.csv` filename; Score-tab "Asset inventory" card +
       palette; unit + API `test_asset_inventory*`. Offline only — no store
       write, live call, clock or model.)
-- [ ] **Findings CSV delta** [debt] — compare two effective-findings CSV
+- [x] **Findings CSV delta** [debt] — compare two effective-findings CSV
       exports and report new/fixed/changed rows, so a retest handoff shows
       movement without opening both sheets. Pure diff, no store, clock or
       network.
+      (done: `services/findings_delta.py` diffs raw CSV text or the
+      `GET .../vulns/export` envelope keyed by `(host, finding)`: rows only in
+      `after` are new, rows only in `before` are fixed (the retest convention —
+      the exports are the only evidence) and rows in both with any non-key
+      column difference are changed with per-column before/after values, plus a
+      severity-movement summary, count deltas, per-side duplicates and bounded
+      row errors; byte (2 MiB) and row (5000) caps reject over-cap input.
+      `POST /api/findings/csv-delta` is fully offline with no store, clock,
+      network or model; Recon → Suppress gains two file pickers + a "Diff
+      exports" button and a palette entry; unit + API `test_findings_delta*`.)
 - [ ] **Corpus growth digest** [debt] — render the existing corpus manifest
       diff as a short Markdown digest (per-side entries/bytes, added/removed/
       resized rows, duplicate counts) so a campaign can paste seed growth into

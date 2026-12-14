@@ -1,5 +1,6 @@
 const browserGlobals = [
   'Blob',
+  'FileReader',
   'URL',
   'clearInterval',
   'clearTimeout',
