@@ -822,7 +822,20 @@ sandboxed (D5/D24). None is claimed by an open PR.
       exports offline into added, removed and changed hosts (open
       services/ports, service class, verified access, share count) keyed by
       host, with bounded rows and no store, clock or network.
-- [ ] **Findings JSON delta** [debt] — compare two schema-versioned findings
+- [x] **Findings JSON delta** [debt] — compare two schema-versioned findings
       JSON exports offline into added, fixed and changed findings, preserving
       suppression and re-score fields, with bounded rows and no store, clock or
       network.
+      (done: `services/findings_json_delta.py` diffs raw JSON text, the saved
+      `GET /api/engagement/{id}/vulns/export?fmt=json` document/envelope or a
+      `{"content": "..."}` envelope keyed by `(host, finding)`: rows only in
+      `after` are added, rows only in `before` are fixed (the retest
+      convention) and rows in both are changed with per-field before/after
+      native JSON values (suppression and re-score fields preserved), field
+      unions tolerated, severity movement called out, duplicate keys and
+      malformed rows reported/bounded; wrong schema/kind, malformed JSON,
+      bad shapes and over-cap input (2 MiB / 5000 rows) are rejected;
+      `POST /api/findings/json-delta` is fully offline with no store, clock,
+      network or model; Recon → Suppress gains two JSON file pickers + a
+      "Diff JSON" button + palette entry; unit + API
+      `test_findings_json_delta*`.)

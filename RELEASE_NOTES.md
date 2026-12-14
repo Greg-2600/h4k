@@ -1,5 +1,37 @@
 # h4k — Release Notes
 
+## Next up — findings JSON delta
+
+The serialized findings JSON export is now diffable for retest handoffs.
+`POST /api/findings/json-delta` compares two saved exports entirely offline:
+
+- Accepted sides are raw findings JSON text, the saved
+  `GET /api/engagement/{id}/vulns/export?fmt=json` document/result envelope, an
+  object carrying the saved `content` string, or `None` for an empty export.
+  Documents must declare `schema_version: 1`, `kind: "h4k.findings"` and a
+  `findings` list; malformed JSON, wrong schema/kind and bad shapes are 400.
+- Rows are keyed by `(host, finding)`. Rows only in `after` are **added**, rows
+  only in `before` are **fixed** (the retest convention — the supplied exports
+  are the only evidence), and rows in both with any changed field are
+  **changed** with per-field before/after values as native JSON types. Field
+  unions are compared, so a newer export gaining the suppression or re-score
+  fields reports a change; a separate `severity_changes` list calls out score
+  movement.
+- Counts (`added_count`, `fixed_count`, `changed_count`, `unchanged_count`,
+  `count_delta`), per-side duplicates and bounded per-row errors keep the
+  result auditable. Malformed and duplicate rows are reported, never fatal;
+  2 MiB / 5000-row caps are rejected.
+
+It is pure and offline: no engagement store, clock, network, model or password.
+Recon → Suppress gains two JSON file pickers, a "Diff JSON" button and a palette
+entry.
+
+Tests: `tests/test_findings_json_delta.py` covers added/fixed/changed/unchanged
+classification, native suppression/re-score preservation, envelopes and raw
+text, empty sides, schema/kind/shape rejection, field unions, severity
+movement, duplicates, malformed rows, error capping, byte/row caps,
+deterministic sorted output, the HTTP contract (200/400/422) and UI wiring.
+
 ## Next up — retention plan Markdown digest
 
 A prune decision should be attachable to a report without pasting a JSON

@@ -196,8 +196,14 @@
               <input type="file" id="csv-delta-after" data-testid="csv-delta-after" accept=".csv,text/csv" title="Newer findings CSV export" />
               <button class="btn" id="btn-vulns-delta" data-testid="btn-vulns-delta" title="Offline diff of two findings CSV exports">Diff exports</button>
             </div>
+            <div class="row">
+              <input type="file" id="json-delta-before" data-testid="json-delta-before" accept=".json,application/json" title="Older findings JSON export" />
+              <input type="file" id="json-delta-after" data-testid="json-delta-after" accept=".json,application/json" title="Newer findings JSON export" />
+              <button class="btn" id="btn-vulns-json-delta" data-testid="btn-vulns-json-delta" title="Offline diff of two findings JSON exports">Diff JSON</button>
+            </div>
             <div id="sup-body" data-testid="sup-body" class="muted">Suppressions hide findings until expiry — they never delete evidence.</div>
             <div id="csv-delta-body" data-testid="csv-delta-body" class="muted">Compare two findings CSV exports: new, fixed and changed rows (read-only).</div>
+            <div id="json-delta-body" data-testid="json-delta-body" class="muted">Compare two findings JSON exports: new, fixed and changed rows (read-only).</div>
           </div>
         </div>
         <div class="card">
@@ -1030,6 +1036,7 @@
         <div class="cmd-item" data-cmd="jwttest" data-tab="recon" data-btn="btn-jwt-test"><span>Recon: JWT audit + alg-confusion</span></div>
         <div class="cmd-item" data-cmd="suppress" data-tab="recon" data-btn="btn-suppress"><span>Recon: suppress a finding</span></div>
         <div class="cmd-item" data-cmd="findingsdelta" data-tab="recon" data-btn="btn-vulns-delta"><span>Recon: diff two findings CSV exports</span></div>
+        <div class="cmd-item" data-cmd="findingsjsondelta" data-tab="recon" data-btn="btn-vulns-json-delta"><span>Recon: diff two findings JSON exports</span></div>
         <div class="cmd-item" data-cmd="vulnscsv" data-tab="recon" data-btn="btn-vulns-csv"><span>Recon: export effective findings CSV</span></div>
         <div class="cmd-item" data-cmd="vulnsjson" data-tab="recon" data-btn="btn-vulns-json"><span>Recon: export effective findings JSON</span></div>
         <div class="cmd-item" data-cmd="kev" data-tab="recon" data-btn="btn-kev"><span>Recon: KEV/EPSS check</span></div>
