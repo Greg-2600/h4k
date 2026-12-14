@@ -1,5 +1,34 @@
 # h4k — Release Notes
 
+## Next up — asset inventory delta
+
+The asset inventory CSV export is now diffable for retest handoffs.
+`POST /api/assets/csv-delta` compares two saved exports entirely offline:
+
+- Accepted sides are raw asset-inventory CSV text, the
+  `GET /api/engagement/{id}/assets/export` envelope (`{"content": "..."}`) or
+  `None` for an empty export. A row is keyed by `host`; missing key columns,
+  malformed CSV, bad side shapes, over-cap input (2 MiB / 5000 rows) and schema
+  violations are 400/422.
+- Hosts only in `after` are **added**, hosts only in `before` are **removed**
+  and hosts in both with any changed column (open services/ports, service
+  class, verified access, share count, …) are **changed** with per-column
+  before/after values. A separate `verified_access_changes` list calls out
+  access gains/losses.
+- Counts (`added_count`, `removed_count`, `changed_count`, `unchanged_count`,
+  `count_delta`), per-side duplicate hosts and bounded per-row errors keep the
+  result auditable. Malformed and duplicate rows are reported, never fatal.
+
+It is pure and offline: no engagement store, clock, network, password or model.
+Score → Asset inventory gains two CSV file pickers, a "Diff exports" button and
+a palette entry (`assetsdelta`).
+
+Tests: `tests/test_asset_inventory_delta.py` covers added/removed/changed/
+unchanged classification, export envelopes and raw text, empty sides, missing
+host/malformed/shape rejection, BOM handling, field unions, verified-access
+movement, duplicates, malformed rows, error capping, byte/row caps,
+deterministic sorted output, the HTTP contract (200/400/422) and UI wiring.
+
 ## Next up — findings JSON delta
 
 The serialized findings JSON export is now diffable for retest handoffs.

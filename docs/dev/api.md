@@ -94,6 +94,7 @@ Conventions:
 | `POST` | `/api/engagement/{id}/nmap/import/upload` | Same as above for an uploaded XML file (multipart `file`) |
 | `GET` | `/api/engagement/{id}/assets` | Hosts + services |
 | `GET` | `/api/engagement/{id}/assets/export` | Read-only CSV handoff of the asset inventory: host, OS/vendor/technology, open services/ports, service class, verified access flag, share count; no passwords or user names |
+| `POST` | `/api/assets/csv-delta` | Offline diff of two asset-inventory CSV exports (`{before, after}`, raw CSV or export envelope): added/removed/changed hosts, per-column before/after, verified-access movement; nothing stored |
 | `GET` | `/api/engagement/{id}/timeline` | Read-only chronology (`fmt=md` for markdown, `limit=` newest N); phases, milestones, gaps, no password values |
 | `GET` | `/api/engagement/{id}/vulns/export` | Read-only handoff of effective findings (severity, host, CWE, CVSS, suppression + re-score state); `fmt=json` for schema-versioned JSON (`schema_version: 1`), default CSV; `include_suppressed=false` for active-only; no passwords |
 | `POST` | `/api/findings/csv-delta` | Offline diff of two findings CSV exports (`{before, after}`, raw CSV or export envelope): added/fixed/changed rows, per-column before/after, severity movement; nothing stored |

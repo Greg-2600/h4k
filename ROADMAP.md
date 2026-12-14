@@ -818,10 +818,27 @@ sandboxed (D5/D24). None is claimed by an open PR.
       filename, and Recon → Suppress gaining an "Export CSV" button + palette
       entry; unit + API `test_findings_csv*`. Offline only — no store write,
       password, clock or model.)
-- [ ] **Asset inventory delta** [debt] — compare two asset-inventory CSV
+- [x] **Asset inventory delta** [debt] — compare two asset-inventory CSV
       exports offline into added, removed and changed hosts (open
       services/ports, service class, verified access, share count) keyed by
       host, with bounded rows and no store, clock or network.
+      (done: `services/asset_inventory_delta.py` diffs raw CSV text, the
+      `GET /api/engagement/{id}/assets/export` envelope or `None` keyed by
+      `host`: hosts only in `after` are added, hosts only in `before` are
+      removed and hosts in both with any changed column are changed with
+      per-column before/after values plus a `verified_access_changes` summary;
+      count deltas, per-side duplicate hosts and bounded malformed-row errors
+      (2 MiB / 5000-row caps, 20-error cap) keep it auditable;
+      `POST /api/assets/csv-delta` (400 bad CSV/missing host column, 422 bad
+      shape) is pure offline with no store, clock, network, password or model;
+      Score → Asset inventory gains two CSV file pickers + a "Diff exports"
+      button + palette (`assetsdelta`); unit + API `test_asset_inventory_delta*`.
+      Offline only — no store read/write, live call, clock or model.)
+- [ ] **Findings delta Markdown digest** [debt] — render the existing
+      findings CSV delta as a short Markdown retest handoff (counts, severity
+      movement, bounded added/fixed/changed tables) so movement can be pasted
+      into a report without opening both sheets; pure offline, no store, clock
+      or network.
 - [x] **Findings JSON delta** [debt] — compare two schema-versioned findings
       JSON exports offline into added, fixed and changed findings, preserving
       suppression and re-score fields, with bounded rows and no store, clock or
