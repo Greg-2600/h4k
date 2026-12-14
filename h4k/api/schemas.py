@@ -1722,6 +1722,18 @@ class FindingsJsonDeltaRequest(BaseModel):
     after: str | dict[str, Any] | None = None
 
 
+class AssetInventoryDeltaRequest(BaseModel):
+    """Two asset-inventory CSV exports to diff offline (nothing is stored).
+
+    Each side is the `GET /api/engagement/{id}/assets/export` envelope
+    (`{"content": "..."}`) or raw CSV text; `None` is an empty export. A row
+    is keyed by `host`, so the exports must carry that column.
+    """
+
+    before: str | dict[str, Any] | None = None
+    after: str | dict[str, Any] | None = None
+
+
 # ---- PCAP → deterministic seeds + opt-in replay (#60) ----
 class PcapSeedRequest(BaseModel):
     """Paste a classic pcap as base64; replay is explicit and lab-only."""
