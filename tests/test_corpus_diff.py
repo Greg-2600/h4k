@@ -7,9 +7,11 @@ from typing import Any
 import pytest
 from services import corpus
 from services.corpus_diff import (
+    MAX_DIGEST_ROWS,
     MAX_MANIFEST_ENTRIES,
     MAX_REPORTED_ERRORS,
     diff_manifests,
+    render_digest,
 )
 
 A = "a" * 64
@@ -187,3 +189,114 @@ def test_corpus_diff_router(tmp_path: Any, monkeypatch: Any) -> None:
     )
     # A string is not a manifest shape at all: the schema rejects it.
     assert c.post("/api/corpus/diff", json={"before": "bad"}).status_code == 422
+
+
+def test_digest_reports_growth_and_shrinkage() -> None:
+    before = [_entry(B, 20, "gone"), _entry(C, 30, "resize")]
+    after = [_entry(C, 45, "resize"), _entry(D, 5, "new")]
+    report = diff_manifests(before, after)
+    digest = render_digest(report)
+
+    assert digest.startswith("# Corpus growth digest\n")
+    assert "- Before: 2 seed(s), 50 B" in digest
+    assert "- After: 2 seed(s), 50 B" in digest
+    assert "- Delta: 0 seed(s), 0 B" in digest
+    assert "- Changed: yes" in digest
+    assert "## Added (1)" in digest
+    assert f"`{D[:12]}`" in digest and "new" in digest
+    assert "## Removed (1)" in digest
+    assert f"`{B[:12]}`" in digest and "gone" in digest
+    assert "## Resized (1)" in digest
+    assert "| 30 B | 45 B | 15 B | resize |" in digest
+    assert "## Duplicates" in digest
+    assert "- Before: 0 duplicate row(s)" in digest
+    assert "No malformed rows." in digest
+
+
+def test_digest_for_an_unchanged_manifest() -> None:
+    digest = render_digest(
+        diff_manifests([_entry(A, 10, "keep")], [_entry(A, 10, "keep")])
+    )
+    assert "- Changed: no" in digest
+    assert "No seeds added." in digest
+    assert "No seeds removed." in digest
+    assert "No resized seeds." in digest
+
+
+def test_digest_counts_duplicates_and_skipped_rows() -> None:
+    report = diff_manifests(
+        {"entries": [_entry(A, 1), _entry(A, 1), "bad", {"sha": "zz"}]},
+        {"entries": [_entry(A, 1)] * 3},
+    )
+    digest = render_digest(report)
+    assert "- Before: 1 duplicate row(s)" in digest
+    assert "- After: 2 duplicate row(s)" in digest
+    assert "## Skipped rows (2)" in digest
+    assert "- before[2]: not an object" in digest
+    assert "- before[3]: sha must be a 64-char hex digest" in digest
+
+
+def test_digest_bounds_rows_and_neutralises_names() -> None:
+    added = [
+        _entry(f"{i:064x}", 1, f"pipe|name`{i}") for i in range(MAX_DIGEST_ROWS + 3)
+    ]
+    digest = render_digest(diff_manifests(None, added))
+    assert "… | 3 more row(s) omitted |" in digest
+    assert "pipe\\|name'0" in digest
+    # Deterministic: the same report always renders byte-identical Markdown.
+    assert digest == render_digest(diff_manifests(None, added))
+
+    resized_shas = [f"{i:064x}" for i in range(MAX_DIGEST_ROWS + 2)]
+    resized = render_digest(
+        diff_manifests(
+            [_entry(sha, 1) for sha in resized_shas],
+            [_entry(sha, 2) for sha in resized_shas],
+        )
+    )
+    assert "… | 2 more row(s) omitted | | | |" in resized
+    assert "2 more row(s) omitted" in resized
+
+
+def test_digest_reports_truncated_errors() -> None:
+    report = diff_manifests([{"sha": "bad"}] * (MAX_REPORTED_ERRORS + 2), None)
+    digest = render_digest(report)
+    assert f"## Skipped rows ({MAX_REPORTED_ERRORS + 2})" in digest
+    assert "- … 2 more omitted" in digest
+
+
+def test_corpus_digest_router(tmp_path: Any, monkeypatch: Any) -> None:
+    c = _client(tmp_path, monkeypatch)
+    assert c.post("/api/corpus/diff/digest", json={}).status_code == 400
+
+    seed = c.post("/api/corpus", json={"data": "BBBB", "name": "b"}).json()
+    sha = seed["sha"]
+
+    def _no_reads(_sha: str) -> bytes | None:
+        raise AssertionError("corpus digest must never read seed bytes")
+
+    monkeypatch.setattr(corpus, "read_bytes", _no_reads)
+    r = c.post("/api/corpus/diff/digest", json={"before": {"entries": []}})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["filename"] == "h4k-corpus-digest.md"
+    assert body["changed"] is True
+    assert body["count_delta"] == 1 and body["bytes_delta"] == 4
+    assert "## Added (1)" in body["markdown"]
+    assert sha[:12] in body["markdown"]
+
+    # No changes at all is a valid digest, not an error.
+    r = c.post(
+        "/api/corpus/diff/digest",
+        json={"before": {"entries": []}, "after": {"entries": []}},
+    )
+    assert r.status_code == 200
+    assert r.json()["changed"] is False
+    assert "No seeds added." in r.json()["markdown"]
+
+    assert (
+        c.post(
+            "/api/corpus/diff/digest", json={"before": {"entries": "bad"}}
+        ).status_code
+        == 400
+    )
+    assert c.post("/api/corpus/diff/digest", json={"before": "bad"}).status_code == 422

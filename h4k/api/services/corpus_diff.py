@@ -16,10 +16,13 @@ resized hash is a corrupt/stale-manifest signal worth surfacing.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 MAX_MANIFEST_ENTRIES = 5000
 MAX_REPORTED_ERRORS = 20
+MAX_DIGEST_ROWS = 40
+DIGEST_FILENAME = "h4k-corpus-digest.md"
 
 
 def _manifest_entries(manifest: Any, label: str) -> list[Any]:
@@ -150,3 +153,103 @@ def diff_manifests(before: Any, after: Any) -> dict[str, Any]:
         "error_count": len(errors),
         "errors_truncated": len(errors) > MAX_REPORTED_ERRORS,
     }
+
+
+def _cell(value: Any, limit: int = 120) -> str:
+    """One Markdown table cell: whitespace collapsed, pipes/backticks tamed."""
+    text = " ".join(str(value or "").split())
+    return text.replace("|", "\\|").replace("`", "'")[:limit]
+
+
+def _rows(entries: list[dict[str, Any]], extra: tuple[str, ...] = ()) -> list[str]:
+    """Render entry rows (bounded) as Markdown table lines."""
+    lines = []
+    for entry in entries[:MAX_DIGEST_ROWS]:
+        cells = [f"`{_cell(entry.get('sha'))[:12]}`"]
+        cells.extend(_cell(entry.get(key, "")) for key in extra)
+        lines.append("| " + " | ".join(cells) + " |")
+    if len(entries) > MAX_DIGEST_ROWS:
+        lines.append(f"| … | {len(entries) - MAX_DIGEST_ROWS} more row(s) omitted |")
+    return lines
+
+
+def render_digest(report: Mapping[str, Any]) -> str:
+    """Render a ``diff_manifests`` report as a short pastable Markdown digest.
+
+    The digest is intentionally compact: per-side entry/byte totals, the delta,
+    bounded added/removed/resized rows, duplicate counts and skipped-row
+    errors. It is pure — the report it reads is already computed from
+    manifests, so no seed bytes are opened and identical input always renders
+    identical Markdown.
+    """
+    before = report.get("before") or {}
+    after = report.get("after") or {}
+    added = report.get("added") or []
+    removed = report.get("removed") or []
+    resized = report.get("resized") or []
+    duplicates = report.get("duplicates") or {}
+
+    lines = [
+        "# Corpus growth digest",
+        "",
+        f"- Before: {int(before.get('count', 0))} seed(s), "
+        f"{int(before.get('bytes', 0))} B",
+        f"- After: {int(after.get('count', 0))} seed(s), "
+        f"{int(after.get('bytes', 0))} B",
+        f"- Delta: {int(report.get('count_delta', 0))} seed(s), "
+        f"{int(report.get('bytes_delta', 0))} B",
+        f"- Changed: {'yes' if report.get('changed') else 'no'}",
+        "",
+        f"## Added ({len(added)})",
+        "",
+    ]
+    if added:
+        lines += ["| SHA-256 | Size | Name |", "| --- | --- | --- |"]
+        lines += _rows(added, ("size", "name"))
+    else:
+        lines.append("No seeds added.")
+    lines += ["", f"## Removed ({len(removed)})", ""]
+    if removed:
+        lines += ["| SHA-256 | Size | Name |", "| --- | --- | --- |"]
+        lines += _rows(removed, ("size", "name"))
+    else:
+        lines.append("No seeds removed.")
+    lines += ["", f"## Resized ({len(resized)})", ""]
+    if resized:
+        lines += [
+            "| SHA-256 | Before | After | Delta | Name |",
+            "| --- | --- | --- | --- | --- |",
+        ]
+        for row in resized[:MAX_DIGEST_ROWS]:
+            lines.append(
+                f"| `{_cell(row.get('sha'))[:12]}` | "
+                f"{int(row.get('before_size', 0))} B | "
+                f"{int(row.get('after_size', 0))} B | "
+                f"{int(row.get('delta', 0))} B | "
+                f"{_cell(row.get('name'))} |"
+            )
+        if len(resized) > MAX_DIGEST_ROWS:
+            lines.append(
+                f"| … | {len(resized) - MAX_DIGEST_ROWS} more row(s) omitted | | | |"
+            )
+    else:
+        lines.append("No resized seeds.")
+    dup_before = duplicates.get("before") or {}
+    dup_after = duplicates.get("after") or {}
+    lines += [
+        "",
+        "## Duplicates",
+        "",
+        f"- Before: {int(dup_before.get('entries', 0))} duplicate row(s)",
+        f"- After: {int(dup_after.get('entries', 0))} duplicate row(s)",
+    ]
+    error_count = int(report.get("error_count", 0))
+    lines += ["", f"## Skipped rows ({error_count})", ""]
+    if error_count:
+        for error in (report.get("errors") or [])[:MAX_REPORTED_ERRORS]:
+            lines.append(f"- {_cell(error)}")
+        if report.get("errors_truncated"):
+            lines.append(f"- … {error_count - MAX_REPORTED_ERRORS} more omitted")
+    else:
+        lines.append("No malformed rows.")
+    return "\n".join(lines) + "\n"

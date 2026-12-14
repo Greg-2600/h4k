@@ -953,6 +953,19 @@ async function corpusDiff() {
   } catch (e) { log(`corpus diff failed: ${e.message}`, 'error'); }
 }
 
+async function corpusDigest() {
+  const raw = ($('corpus-baseline').value || '').trim();
+  if (!raw) { log('corpus digest needs a baseline manifest', 'warn'); return; }
+  let before;
+  try { before = JSON.parse(raw); } catch { log('corpus digest: baseline is not valid JSON', 'warn'); return; }
+  try {
+    const res = await api('/api/corpus/diff/digest', { method: 'POST', body: { before } });
+    $('corpus-output').hidden = false;
+    $('corpus-output').textContent = res.markdown || '';
+    log(`corpus digest: ${res.changed ? 'changes' : 'no changes'}`, 'success');
+  } catch (e) { log(`corpus digest failed: ${e.message}`, 'error'); }
+}
+
 async function aflHandoff() {
   const target = $('afl-target').value.trim();
   if (!target) { log('AFL++ handoff needs a target', 'warn'); return; }
@@ -3253,6 +3266,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-corpus-add').addEventListener('click', corpusAdd);
   $('btn-corpus-list').addEventListener('click', corpusList);
   $('btn-corpus-diff').addEventListener('click', corpusDiff);
+  $('btn-corpus-digest').addEventListener('click', corpusDigest);
   $('btn-afl-plan').addEventListener('click', aflHandoff);
   $('btn-fz-stop').addEventListener('click', async () => { $('btn-fz-stop').hidden = true; $('btn-fz-start').disabled = false; });
   $('btn-cred-targets-refresh').addEventListener('click', loadCredTargets);
