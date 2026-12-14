@@ -57,14 +57,21 @@ _UNKNOWN_RANK = 6
 _FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 
 
-def _text(value: Any) -> str:
-    """One safe, single-line, spreadsheet-inert cell."""
+def safe_cell(value: Any) -> str:
+    """One safe, single-line, spreadsheet-inert cell.
+
+    Shared with the other CSV handoffs (asset inventory) so a scanned host or
+    banner can never become a live spreadsheet formula in any export.
+    """
     if value is None:
         return ""
     text = str(value).replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
     if text.startswith(_FORMULA_PREFIXES):
         return "'" + text
     return text
+
+
+_text = safe_cell
 
 
 def _score(value: Any) -> str:

@@ -1394,6 +1394,17 @@ async function downloadFindingsCsv() {
   } catch (e) { $('sup-body').textContent = `CSV export failed: ${e.message}`; }
 }
 
+async function downloadAssetInventoryCsv() {
+  const engId = await currentEngagementId();
+  if (!engId) { log('set an active scope first', 'warn'); return; }
+  try {
+    const res = await api(`/api/engagement/${engId}/assets/export`);
+    downloadText(res.filename || 'h4k-assets.csv', res.content || '', 'text/csv');
+    $('assets-body').innerHTML = `<div data-testid="assets-csv-done">exported ${res.count || 0} host(s) to ${esc(res.filename || 'CSV')}</div>`;
+    log(`asset inventory CSV: ${res.count || 0} row(s)`, 'success');
+  } catch (e) { $('assets-body').textContent = `asset CSV failed: ${e.message}`; }
+}
+
 async function auditSnmp() {
   const host = $('snmp-host').value.trim() || '127.0.0.1';
   const observations = $('snmp-obs').value;
@@ -3162,6 +3173,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-suppress').addEventListener('click', runSuppress);
   $('btn-sup-list').addEventListener('click', listSuppressions);
   $('btn-vulns-csv').addEventListener('click', downloadFindingsCsv);
+  $('btn-assets-csv').addEventListener('click', downloadAssetInventoryCsv);
   $('btn-kev').addEventListener('click', runKevCheck);
   $('btn-kev-refresh').addEventListener('click', runKevRefresh);
   $('btn-intel-import').addEventListener('click', runIntelImport);

@@ -332,6 +332,33 @@ def list_assets(engagement_id: str) -> dict[str, Any]:
     return {"assets": get_store().assets(engagement_id)}
 
 
+@router.get("/{engagement_id}/assets/export")
+def export_asset_inventory_csv(engagement_id: str) -> dict[str, Any]:
+    """One read-only spreadsheet handoff of the engagement asset graph.
+
+    One row per host with its recorded OS/vendor/technology, open services and
+    ports, coarse service classes, whether a verified login exists and how many
+    SMB shares were enumerated. Credential material never enters a row — only
+    the verified-access flag. No live calls, no clock.
+    """
+    from services.asset_inventory import (
+        asset_inventory_filename,
+        render_asset_inventory_csv,
+    )
+
+    store = get_store()
+    if not store.get_engagement(engagement_id):
+        raise HTTPException(status_code=404, detail="engagement not found")
+    result = render_asset_inventory_csv(
+        store.assets(engagement_id),
+        services=store.services(engagement_id),
+        credentials=store.credentials(engagement_id),
+        shares=store.shares(engagement_id),
+    )
+    result["filename"] = asset_inventory_filename(engagement_id)
+    return result
+
+
 @router.get("/{engagement_id}/credentials")
 def list_credentials(engagement_id: str) -> dict[str, Any]:
     """Credentials with every host each one was verified against — the
