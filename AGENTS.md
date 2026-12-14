@@ -125,7 +125,7 @@ Host recon/scan:
 - `POST /api/fuzz/afl` (offline AFL++ handoff: persistent harness + compile/run argv, `fuzzer_stats` parse, crash-trace dedup; sandbox canned)
 - `POST /api/rate_fuzz` (polite throttle probe + ledger)
 - `POST /api/stateful_fuzz` (login → authed-flow fuzz + ledger)
-- `GET|POST /api/corpus`, `POST /api/corpus/import`, `GET|DELETE /api/corpus/{sha}`, `POST /api/corpus/diff`, `POST /api/corpus/diff/digest` (shared seed store; diff two manifests or render a Markdown growth digest without reading seed bytes)
+- `GET|POST /api/corpus`, `POST /api/corpus/import`, `GET|DELETE /api/corpus/{sha}`, `POST /api/corpus/diff`, `POST /api/corpus/diff/digest`, `POST /api/corpus/retention` (shared seed store; diff two manifests, render a Markdown growth digest, or plan a read-only retention keep/drop without reading seed bytes)
 - `POST /api/pcap/seeds` (classic pcap → deduped per-flow seeds; opt-in verbatim TCP replay)
 - `POST /api/coverage/import` (llvm-cov HTML or lcov → totals + badge + optional threshold gate; offline)
 - `POST /api/openapi/import` (OpenAPI 3.x / Swagger 2.0 JSON or YAML → sorted fuzz targets; offline)
@@ -252,6 +252,7 @@ Health/diagnostic:
 | `jwt_tester.py` | offline JWT audit + capped HMAC crack + live alg-confusion vs marker, ledgered, sandbox canned |
 | `corpus.py` | persistent content-addressed shared seed store (dedup, caps, sidecars) |
 | `corpus_diff.py` | pure offline diff of two corpus manifests (added/removed/resized, byte deltas, duplicate counts; never reads seed bytes) + bounded Markdown growth digest |
+| `corpus_retention.py` | pure offline deterministic retain/drop plan for a corpus manifest under entry/byte caps (`oldest`/`newest` eviction, per-row byte overflow, never deletes or reads seed bytes) |
 | `pcap_seeds.py` | offline classic-pcap → per-flow deterministic fuzz seeds + opt-in verbatim TCP replay |
 | `ssrf_pack.py` | opt-in metadata SSRF probe pack (AWS/GCP/Azure + encoding bypasses) + scope-enforced ledger, sandbox canned |
 | `sca.py` | SBOM (trivy) + osv-scanner SCA + scan_secrets + scan_licenses |

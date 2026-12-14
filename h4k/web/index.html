@@ -555,6 +555,16 @@
               <button class="btn" id="btn-corpus-diff" data-testid="btn-corpus-diff">Diff baseline</button>
               <button class="btn" id="btn-corpus-digest" data-testid="btn-corpus-digest">Digest (.md)</button>
             </div>
+            <div class="row">
+              <input type="number" id="corpus-max-entries" data-testid="corpus-max-entries" min="0" step="1" placeholder="Max entries" title="Entry cap for a read-only retention plan" />
+              <input type="number" id="corpus-max-bytes" data-testid="corpus-max-bytes" min="0" step="1" placeholder="Max bytes" title="Byte cap for a read-only retention plan" />
+              <select id="corpus-order" data-testid="corpus-order" title="Eviction order: oldest drops oldest first (keeps newest); newest drops newest first">
+                <option value="oldest">Drop oldest first</option>
+                <option value="newest">Drop newest first</option>
+              </select>
+              <button class="btn" id="btn-corpus-retention" data-testid="btn-corpus-retention">Retention plan</button>
+              <span class="muted">read-only — nothing is deleted</span>
+            </div>
             <div class="output" id="corpus-output" data-testid="corpus-output" hidden></div>
             <div class="row">
               <input type="text" id="afl-target" data-testid="afl-target" value="vulnlab" title="Target identifier — becomes the C function prefix" />
@@ -1023,6 +1033,7 @@
         <div class="cmd-item" data-cmd="corpus-add" data-tab="exploit" data-btn="btn-corpus-add"><span>Exploit: share a fuzz seed</span></div>
         <div class="cmd-item" data-cmd="corpus-diff" data-tab="exploit" data-btn="btn-corpus-diff"><span>Exploit: diff corpus against a baseline</span></div>
         <div class="cmd-item" data-cmd="corpus-digest" data-tab="exploit" data-btn="btn-corpus-digest"><span>Exploit: corpus growth digest as Markdown</span></div>
+        <div class="cmd-item" data-cmd="corpus-retention" data-tab="exploit" data-btn="btn-corpus-retention"><span>Exploit: corpus retention keep/drop plan</span></div>
         <div class="cmd-item" data-cmd="afl-plan" data-tab="exploit" data-btn="btn-afl-plan"><span>Exploit: AFL++ harness + crash dedup</span></div>
         <div class="cmd-item" data-cmd="shardfuzz" data-tab="exploit" data-btn="btn-sh-start"><span>Exploit: shard fuzzing (N workers)</span></div>
         <div class="cmd-item" data-cmd="rateprobe" data-tab="exploit" data-btn="btn-rate-start"><span>Exploit: probe rate limits politely</span></div>

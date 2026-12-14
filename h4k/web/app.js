@@ -966,6 +966,34 @@ async function corpusDigest() {
   } catch (e) { log(`corpus digest failed: ${e.message}`, 'error'); }
 }
 
+async function corpusRetention() {
+  const raw = ($('corpus-baseline').value || '').trim();
+  const body = { order: $('corpus-order').value || 'oldest' };
+  if (raw) {
+    try { body.manifest = JSON.parse(raw); } catch { log('corpus retention: baseline is not valid JSON', 'warn'); return; }
+  }
+  const maxEntries = ($('corpus-max-entries').value || '').trim();
+  const maxBytes = ($('corpus-max-bytes').value || '').trim();
+  if (maxEntries !== '') body.max_entries = Number(maxEntries);
+  if (maxBytes !== '') body.max_bytes = Number(maxBytes);
+  if (body.max_entries === undefined && body.max_bytes === undefined) {
+    log('corpus retention needs max entries or max bytes', 'warn'); return;
+  }
+  try {
+    const res = await api('/api/corpus/retention', { method: 'POST', body });
+    const rows = [
+      ...(res.drop || []).map((e) => `- ${e.sha.slice(0, 12)} ${e.size}B ${e.name || ''} [${e.reason}${e.overflow_bytes !== undefined ? `, over ${e.overflow_bytes}B` : ''}]`),
+      ...(res.keep || []).map((e) => `  ${e.sha.slice(0, 12)} ${e.size}B ${e.name || ''}`),
+    ];
+    $('corpus-output').hidden = false;
+    $('corpus-output').textContent = `corpus retention (${res.caps.order}): keep ${res.kept.count} (${res.kept.bytes}B), `
+      + `drop ${res.dropped.count} (${res.dropped.bytes}B, freed ${res.freed_bytes}B); `
+      + `over cap ${res.over_cap.entries} entry(s) / ${res.over_cap.bytes}B — read-only, nothing deleted\n`
+      + (rows.length ? rows.slice(0, 60).join('\n') : 'nothing planned');
+    $('corpus-status').textContent = `retention drop ${res.dropped.count}`;
+  } catch (e) { log(`corpus retention failed: ${e.message}`, 'error'); }
+}
+
 async function aflHandoff() {
   const target = $('afl-target').value.trim();
   if (!target) { log('AFL++ handoff needs a target', 'warn'); return; }
@@ -3321,6 +3349,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-corpus-list').addEventListener('click', corpusList);
   $('btn-corpus-diff').addEventListener('click', corpusDiff);
   $('btn-corpus-digest').addEventListener('click', corpusDigest);
+  $('btn-corpus-retention').addEventListener('click', corpusRetention);
   $('btn-afl-plan').addEventListener('click', aflHandoff);
   $('btn-fz-stop').addEventListener('click', async () => { $('btn-fz-stop').hidden = true; $('btn-fz-start').disabled = false; });
   $('btn-cred-targets-refresh').addEventListener('click', loadCredTargets);

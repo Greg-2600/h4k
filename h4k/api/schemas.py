@@ -1683,6 +1683,21 @@ class CorpusDiffRequest(BaseModel):
     after: list[dict[str, Any]] | dict[str, Any] | None = None
 
 
+class CorpusRetentionRequest(BaseModel):
+    """A corpus manifest plus caps for a read-only keep/drop plan.
+
+    `manifest` is a `GET /api/corpus` envelope or a bare entry list; when
+    omitted the plan uses the live corpus. `order` is the eviction order
+    (`oldest` drops oldest first, `newest` drops newest first). Nothing is
+    deleted and no seed bytes are read.
+    """
+
+    manifest: list[dict[str, Any]] | dict[str, Any] | None = None
+    max_entries: int | None = None
+    max_bytes: int | None = None
+    order: str = "oldest"
+
+
 class FindingsCsvDeltaRequest(BaseModel):
     """Two findings CSV exports to diff offline (nothing is stored).
 
