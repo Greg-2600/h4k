@@ -8,9 +8,12 @@ from typing import Any
 import pytest
 from services import corpus
 from services.corpus_retention import (
+    MAX_DIGEST_ROWS,
     MAX_MANIFEST_ENTRIES,
     MAX_REPORTED_ERRORS,
+    RETENTION_DIGEST_FILENAME,
     plan_retention,
+    render_digest,
 )
 
 A = "a" * 64
@@ -206,6 +209,77 @@ def test_empty_manifest_is_unchanged_plan() -> None:
     assert out["changed"] is False and out["freed_bytes"] == 0
 
 
+def test_digest_reports_caps_totals_drops_and_overflow() -> None:
+    manifest = [
+        _entry(A, 10, created=100, name="old"),
+        _entry(B, 20, created=200, name="mid"),
+        _entry(C, 30, created=300, name="new"),
+    ]
+    digest = render_digest(plan_retention(manifest, max_bytes=35))
+
+    assert digest.startswith("# Corpus retention plan\n")
+    assert "- Order: oldest (keeps newest)" in digest
+    assert "- Caps: max_entries=none, max_bytes=35 B" in digest
+    assert "- Before: 3 seed(s), 60 B" in digest
+    assert "- Kept: 1 seed(s), 30 B" in digest
+    assert "- Dropped: 2 seed(s), 30 B" in digest
+    assert "- Freed: 30 B" in digest
+    assert "- Over cap: 0 entry(s), 25 B" in digest
+    assert "- Changed: yes" in digest
+    assert "- Read-only: yes — nothing is deleted" in digest
+    assert "## Dropped (2)" in digest
+    assert f"`{B[:12]}`" in digest and "| 20 B | max_bytes | 15 B | mid |" in digest
+    assert f"`{A[:12]}`" in digest and "| 10 B | max_bytes | 5 B | old |" in digest
+    assert "No malformed rows." in digest
+
+
+def test_digest_for_an_unchanged_plan() -> None:
+    digest = render_digest(plan_retention({"entries": []}, max_entries=5))
+    assert "- Caps: max_entries=5, max_bytes=none" in digest
+    assert "- Changed: no" in digest
+    assert "## Dropped (0)" in digest
+    assert "No seeds dropped." in digest
+    assert "- Entries: 0 duplicate row(s)" in digest
+    assert "- SHAs: 0" in digest
+
+
+def test_digest_reports_order_duplicates_skipped_rows_and_truncated_errors() -> None:
+    plan = plan_retention(
+        {"entries": [_entry(A, 1, created=1), _entry(A, 1, created=1)]},
+        max_entries=0,
+        order="newest",
+    )
+    digest = render_digest(plan)
+    assert "- Order: newest (keeps oldest)" in digest
+    assert "## Duplicates" in digest
+    assert "- Entries: 1 duplicate row(s)" in digest
+    assert "- SHAs: 1" in digest
+
+    bad = plan_retention([{"sha": "bad"}] * (MAX_REPORTED_ERRORS + 2), max_entries=1)
+    digest = render_digest(bad)
+    assert f"## Skipped rows ({MAX_REPORTED_ERRORS + 2})" in digest
+    assert "- manifest[0]: sha must be a 64-char hex digest" in digest
+    assert "- … 2 more omitted" in digest
+
+
+def test_digest_bounds_rows_neutralises_names_and_is_deterministic() -> None:
+    manifest = [
+        _entry(f"{i:064x}", 1, created=i, name=f"pipe|name`{i}")
+        for i in range(MAX_DIGEST_ROWS + 3)
+    ]
+    plan = plan_retention(manifest, max_entries=0)
+    digest = render_digest(plan)
+    assert f"## Dropped ({MAX_DIGEST_ROWS + 3})" in digest
+    assert "… | 3 more row(s) omitted | | | |" in digest
+    assert "pipe\\|name'42" in digest
+    assert "pipe|name" not in digest
+    assert digest == render_digest(plan)
+    # Re-rendering an equal plan from a different input order is byte-identical.
+    assert digest == render_digest(
+        plan_retention(list(reversed(manifest)), max_entries=0)
+    )
+
+
 def _client(tmp_path: Any, monkeypatch: Any) -> Any:
     from contextlib import asynccontextmanager
 
@@ -288,6 +362,78 @@ def test_corpus_retention_router(tmp_path: Any, monkeypatch: Any) -> None:
     assert c.get("/api/corpus").json()["count"] == 1
 
 
+def test_corpus_retention_digest_router(tmp_path: Any, monkeypatch: Any) -> None:
+    c = _client(tmp_path, monkeypatch)
+    assert c.post("/api/corpus/retention/digest", json={}).status_code == 400
+    assert (
+        c.post("/api/corpus/retention/digest", json={"max_entries": -1}).status_code
+        == 400
+    )
+    assert (
+        c.post(
+            "/api/corpus/retention/digest",
+            json={"max_entries": 1, "order": "bad"},
+        ).status_code
+        == 400
+    )
+    assert (
+        c.post(
+            "/api/corpus/retention/digest",
+            json={"manifest": {"x": 1}, "max_entries": 1},
+        ).status_code
+        == 400
+    )
+    assert (
+        c.post(
+            "/api/corpus/retention/digest",
+            json={"manifest": "bad", "max_entries": 1},
+        ).status_code
+        == 422
+    )
+
+    seed = c.post("/api/corpus", json={"data": "CCCC", "name": "c"}).json()
+    sha = seed["sha"]
+
+    def _no_reads(_sha: str) -> bytes | None:
+        raise AssertionError("corpus retention digest must never read seed bytes")
+
+    def _no_deletes(_sha: str) -> bool:
+        raise AssertionError("corpus retention digest must never delete entries")
+
+    monkeypatch.setattr(corpus, "read_bytes", _no_reads)
+    monkeypatch.setattr(corpus, "delete_entry", _no_deletes)
+
+    # No manifest supplied -> plan against the live corpus, rendered as Markdown.
+    r = c.post("/api/corpus/retention/digest", json={"max_entries": 0})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["filename"] == RETENTION_DIGEST_FILENAME
+    assert body["changed"] is True
+    assert body["freed_bytes"] == 4
+    assert body["dropped_count"] == 1 and body["kept_count"] == 0
+    assert "# Corpus retention plan" in body["markdown"]
+    assert f"`{sha[:12]}`" in body["markdown"]
+    assert "max_entries" in body["markdown"]
+    assert c.get("/api/corpus").json()["count"] == 1
+
+    other = "e" * 64
+    r = c.post(
+        "/api/corpus/retention/digest",
+        json={
+            "manifest": {"entries": [_entry(other, 8, created=10, name="old")]},
+            "max_bytes": 4,
+            "order": "newest",
+        },
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert "- Order: newest (keeps oldest)" in body["markdown"]
+    assert "| 8 B | max_bytes | 4 B | old |" in body["markdown"]
+    assert body["freed_bytes"] == 8
+    assert body["dropped_count"] == 1
+    assert c.get("/api/corpus").json()["count"] == 1
+
+
 def test_corpus_retention_ui_contract() -> None:
     web = Path(__file__).resolve().parent.parent / "h4k" / "web"
     html = (web / "index.html").read_text()
@@ -297,9 +443,13 @@ def test_corpus_retention_ui_contract() -> None:
         "corpus-max-bytes",
         "corpus-order",
         "btn-corpus-retention",
+        "btn-corpus-retention-digest",
     ):
         assert f'id="{ident}"' in html
     assert 'data-cmd="corpus-retention"' in html
+    assert 'data-cmd="corpus-retention-digest"' in html
     assert "/api/corpus/retention" in app
+    assert "/api/corpus/retention/digest" in app
     assert "corpusRetention" in app
+    assert "corpusRetentionDigest" in app
     assert "read-only" in html

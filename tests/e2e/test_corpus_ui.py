@@ -64,3 +64,18 @@ def test_corpus_retention_plan(page: Any, seeded: dict[str, Any]) -> None:
     wait_text(page, "corpus-output", "corpus retention", timeout=60)
     wait_text(page, "corpus-output", "old-seed", timeout=60)
     wait_text(page, "corpus-output", "read-only", timeout=60)
+
+
+def test_corpus_retention_digest(page: Any, seeded: dict[str, Any]) -> None:
+    go_to(page, "exploit")
+    baseline = json.dumps(
+        {"entries": [{"sha": "e" * 64, "size": 7, "created": 10, "name": "old-seed"}]}
+    )
+    fill(page, "corpus-baseline", baseline)
+    fill(page, "corpus-max-entries", "0")
+    click(page, "btn-corpus-retention-digest")
+    wait_visible(page, "corpus-output", timeout=60)
+    wait_text(page, "corpus-output", "# Corpus retention plan", timeout=60)
+    wait_text(page, "corpus-output", "## Dropped (1)", timeout=60)
+    wait_text(page, "corpus-output", "old-seed", timeout=60)
+    wait_text(page, "corpus-output", "nothing is deleted", timeout=60)

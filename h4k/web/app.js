@@ -1019,6 +1019,27 @@ async function corpusRetention() {
   } catch (e) { log(`corpus retention failed: ${e.message}`, 'error'); }
 }
 
+async function corpusRetentionDigest() {
+  const raw = ($('corpus-baseline').value || '').trim();
+  const body = { order: $('corpus-order').value || 'oldest' };
+  if (raw) {
+    try { body.manifest = JSON.parse(raw); } catch { log('corpus retention digest: baseline is not valid JSON', 'warn'); return; }
+  }
+  const maxEntries = ($('corpus-max-entries').value || '').trim();
+  const maxBytes = ($('corpus-max-bytes').value || '').trim();
+  if (maxEntries !== '') body.max_entries = Number(maxEntries);
+  if (maxBytes !== '') body.max_bytes = Number(maxBytes);
+  if (body.max_entries === undefined && body.max_bytes === undefined) {
+    log('corpus retention digest needs max entries or max bytes', 'warn'); return;
+  }
+  try {
+    const res = await api('/api/corpus/retention/digest', { method: 'POST', body });
+    $('corpus-output').hidden = false;
+    $('corpus-output').textContent = res.markdown || '';
+    log(`corpus retention digest: ${res.changed ? `drop ${res.dropped_count}` : 'nothing to drop'}`, 'success');
+  } catch (e) { log(`corpus retention digest failed: ${e.message}`, 'error'); }
+}
+
 async function aflHandoff() {
   const target = $('afl-target').value.trim();
   if (!target) { log('AFL++ handoff needs a target', 'warn'); return; }
@@ -3376,6 +3397,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-corpus-diff').addEventListener('click', corpusDiff);
   $('btn-corpus-digest').addEventListener('click', corpusDigest);
   $('btn-corpus-retention').addEventListener('click', corpusRetention);
+  $('btn-corpus-retention-digest').addEventListener('click', corpusRetentionDigest);
   $('btn-afl-plan').addEventListener('click', aflHandoff);
   $('btn-fz-stop').addEventListener('click', async () => { $('btn-fz-stop').hidden = true; $('btn-fz-start').disabled = false; });
   $('btn-cred-targets-refresh').addEventListener('click', loadCredTargets);
