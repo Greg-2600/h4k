@@ -739,14 +739,33 @@ sandboxed (D5/D24). None is claimed by an open PR.
       `bytes_delta`, and still never reads a seed blob; Fuzz-lab "Digest (.md)"
       button + palette; unit + API `test_corpus_diff*`. Offline only — no
       store read, request, socket, file, clock or model.)
-- [ ] **Corpus retention plan** [debt] — turn a corpus manifest plus
+- [x] **Corpus retention plan** [debt] — turn a corpus manifest plus
       `max_entries`/`max_bytes` caps into a deterministic, read-only keep/drop
       plan (newest-first or oldest-first, with the byte overflow named), so a
       campaign can prune without guessing and nothing is ever deleted here.
+      (done: `services/corpus_retention.py` plans keep/drop from a
+      `GET /api/corpus` envelope or bare entry list — unique-SHA rows,
+      deterministic chronological order with a SHA tie-break, `oldest` keeps
+      newest / `newest` keeps oldest, entry cap then byte cap with per-row
+      `overflow_bytes` + `over_cap` totals, `freed_bytes`, duplicate/error
+      reporting and `read_only: true`; `POST /api/corpus/retention`
+      (400 missing caps/bad order/bad shape, 422 schema) defaults the manifest
+      to the live corpus and never reads a seed blob or deletes anything;
+      Fuzz-lab corpus "Retention plan" inputs + button + palette; unit + API +
+      e2e `test_corpus_retention*`/`test_corpus_retention_plan`. Offline only —
+      no store write, file read, socket, clock or model.)
 - [ ] **Impacket one-click wrappers** [risk] — finish Backlog #43: explicit
       secretsdump / GetNPUsers endpoints that reuse the toolkit argv builders,
       require operator-supplied credentials, ledger scope-checked output and
       return sandbox canned results.
+- [ ] **HAR import → fuzz seeds** [wow] — parse an operator-supplied browser
+      HAR export offline into deterministic, deduped HTTP request seeds
+      (method, URL, selected headers, body template) for the fuzzer; no
+      request is replayed and credential/cookie values are redacted.
+- [ ] **Retention plan Markdown digest** [debt] — render the corpus retention
+      plan as a short Markdown keep/drop report (caps, overage, bytes freed,
+      bounded drop rows) so a prune decision can be attached to a report
+      without re-reading the JSON envelope.
 - [x] **Serialized findings JSON export** [debt] — add a read-only JSON export
       next to the CSV handoff (`GET /api/engagement/{id}/vulns/export?fmt=json`),
       preserving effective suppression/re-score fields, schema versioned and

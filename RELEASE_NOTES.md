@@ -1,5 +1,35 @@
 # h4k — Release Notes
 
+## Next up — corpus retention plan
+
+A growing fuzz campaign needs to know what a prune *would* do before deleting
+anything. `POST /api/corpus/retention` now turns a corpus manifest plus
+`max_entries` / `max_bytes` caps into a deterministic, read-only keep/drop
+plan:
+
+- Accepts the `GET /api/corpus` envelope or a bare entry list (same shapes as
+  `/api/corpus/diff`); omitting `manifest` plans against the live corpus.
+  Entries are deduplicated by SHA (duplicates counted separately), ordered
+  chronologically by `created` with a SHA tie-break, and malformed rows are
+  skipped with bounded `errors`.
+- `order="oldest"` (default) evicts the oldest entries first and keeps the
+  newest; `order="newest"` keeps the oldest. The entry cap is applied first,
+  then the byte cap in the same keep-priority order. Each dropped row carries
+  its `reason` (`max_entries` / `max_bytes`) and, for byte drops, the
+  `overflow_bytes` it would have caused; the plan also reports `kept`,
+  `dropped`, `freed_bytes`, `over_cap` entry/byte totals and `read_only: true`.
+- The route requires at least one cap (400) and rejects bad caps, orders or
+  manifest shapes (400, schema 422). It never reads a seed blob and never
+  deletes anything.
+- The Fuzz-lab corpus card gains cap inputs, an eviction-order select, a
+  "Retention plan" button and a palette entry that renders the plan text.
+
+Tests: `tests/test_corpus_retention.py` covers both eviction orders,
+same-timestamp determinism, entry/byte/combined caps, zero caps, overflow
+naming, duplicate/skipped rows, validation, the HTTP contract (200/400/422)
+with `read_bytes`/`delete_entry` tripwires, and the UI wiring;
+`tests/e2e/test_corpus_ui.py` drives the button through the real browser.
+
 ## Next up — serialized findings JSON export
 
 Downstream tooling should not have to scrape the CSV handoff to read effective

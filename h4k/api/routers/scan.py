@@ -36,6 +36,7 @@ from schemas import (
     CorpusDiffRequest,
     CorpusEntry,
     CorpusImportRequest,
+    CorpusRetentionRequest,
     CoverageImportRequest,
     CoverageImportResult,
     DBInterrogateRequest,
@@ -4752,6 +4753,33 @@ def corpus_diff_digest(req: CorpusDiffRequest) -> dict[str, Any]:
         "count_delta": report["count_delta"],
         "bytes_delta": report["bytes_delta"],
     }
+
+
+@router.post("/corpus/retention")
+def corpus_retention(req: CorpusRetentionRequest) -> dict[str, Any]:
+    """Offline, read-only keep/drop plan for a corpus manifest (no deletes).
+
+    Takes a `GET /api/corpus` manifest (defaults to the live corpus) plus
+    `max_entries`/`max_bytes` caps and returns the deterministic keep/drop plan
+    in the requested eviction order (`oldest` keeps newest; `newest` keeps
+    oldest). Byte overflow is named per dropped row and in `over_cap`. Seed
+    bytes are never read and nothing is removed.
+    """
+    from services.corpus import list_entries
+    from services.corpus_retention import plan_retention
+
+    if req.max_entries is None and req.max_bytes is None:
+        raise HTTPException(status_code=400, detail="max_entries or max_bytes required")
+    manifest = req.manifest if req.manifest is not None else list_entries()
+    try:
+        return plan_retention(
+            manifest,
+            max_entries=req.max_entries,
+            max_bytes=req.max_bytes,
+            order=req.order,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.get("/corpus/{sha}")
