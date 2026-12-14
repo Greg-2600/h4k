@@ -1553,6 +1553,46 @@ async function runGobuster() {
   }
 }
 
+async function runFfuf() {
+  const target = $('web-target').value.trim();
+  if (!target) { log('ffuf needs a target', 'warn'); return; }
+  $('web-body').textContent = 'ffuf enumerating…';
+  try {
+    const engId = await currentEngagementId();
+    const res = await apiOrThrow('/api/ffuf', {
+      method: 'POST',
+      body: { target, engagement_id: engId || null },
+    });
+    const names = (res.discoveries || []).map((d) => `${d.path} [${d.status || '?'}]`).slice(0, 8).join(', ');
+    const ledger = res.ingested ? ` · ${res.ingested} in ledger` : '';
+    $('web-body').innerHTML = `<div data-testid="ffuf-result">${esc(`${res.discovery_count || 0} path(s)${ledger}${names ? `: ${names}` : ''}`)}</div>`;
+    log(`ffuf done: ${res.discovery_count || 0} path(s)`, 'success');
+  } catch (e) {
+    $('web-body').textContent = `ffuf failed: ${e.message}`;
+    log(`ffuf failed: ${e.message}`, 'error');
+  }
+}
+
+async function runWpscan() {
+  const target = $('web-target').value.trim();
+  if (!target) { log('wpscan needs a target', 'warn'); return; }
+  $('web-body').textContent = 'wpscan scanning…';
+  try {
+    const engId = await currentEngagementId();
+    const res = await apiOrThrow('/api/wpscan', {
+      method: 'POST',
+      body: { target, engagement_id: engId || null },
+    });
+    const ledger = res.ingested ? ` · ${res.ingested} in ledger` : '';
+    const summary = `WP ${res.version || '?'} · ${res.plugin_count || 0} plugin(s) · ${res.vulnerability_count || 0} vuln(s) · ${res.interesting_count || 0} finding(s)${ledger}`;
+    $('web-body').innerHTML = `<div data-testid="wpscan-result">${esc(summary)}</div>`;
+    log(`wpscan done: ${res.vulnerability_count || 0} vuln(s)`, 'success');
+  } catch (e) {
+    $('web-body').textContent = `wpscan failed: ${e.message}`;
+    log(`wpscan failed: ${e.message}`, 'error');
+  }
+}
+
 async function runSsrfProbe() {
   const target = $('web-target').value.trim();
   if (!target) { log('SSRF probe needs a target', 'warn'); return; }
@@ -3224,6 +3264,8 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-smb-enum').addEventListener('click', runSmbEnum);
   $('btn-snmp-audit').addEventListener('click', auditSnmp);
   $('btn-gobuster').addEventListener('click', runGobuster);
+  $('btn-ffuf').addEventListener('click', runFfuf);
+  $('btn-wpscan').addEventListener('click', runWpscan);
   $('btn-nuclei').addEventListener('click', runNuclei);
   $('btn-ssrf-probe').addEventListener('click', runSsrfProbe);
   $('btn-jwt-test').addEventListener('click', runJwtTest);

@@ -246,6 +246,8 @@
               <input type="text" id="webgob-ext" data-testid="webgob-ext" placeholder="exts: php,html" title="Gobuster extensions (comma-separated)" />
               <button class="btn" id="btn-nikto" data-testid="btn-nikto">Nikto scan</button>
               <button class="btn" id="btn-gobuster" data-testid="btn-gobuster">Gobuster</button>
+              <button class="btn" id="btn-ffuf" data-testid="btn-ffuf">ffuf</button>
+              <button class="btn" id="btn-wpscan" data-testid="btn-wpscan">WPScan</button>
             </div>
             <div class="row">
               <select id="nuclei-sev" data-testid="nuclei-sev" title="Nuclei severity filter">
@@ -1000,6 +1002,8 @@
         <div class="cmd-item" data-cmd="nikto" data-tab="recon" data-btn="btn-nikto"><span>Recon: nikto web scan</span></div>
         <div class="cmd-item" data-cmd="nuclei" data-tab="recon" data-btn="btn-nuclei"><span>Recon: nuclei CVE scan (offline bundle)</span></div>
         <div class="cmd-item" data-cmd="gobuster" data-tab="recon" data-btn="btn-gobuster"><span>Recon: gobuster content discovery</span></div>
+        <div class="cmd-item" data-cmd="ffuf" data-tab="recon" data-btn="btn-ffuf"><span>Recon: ffuf content discovery (curated list)</span></div>
+        <div class="cmd-item" data-cmd="wpscan" data-tab="recon" data-btn="btn-wpscan"><span>Recon: WPScan WordPress assessment</span></div>
         <div class="cmd-item" data-cmd="smb" data-tab="recon" data-btn="btn-smb-enum"><span>Recon: enumerate SMB shares (read-only)</span></div>
         <div class="cmd-item" data-cmd="snmpaudit" data-tab="recon" data-btn="btn-snmp-audit"><span>Recon: SNMP community + walk hygiene</span></div>
         <div class="cmd-item" data-cmd="intel" data-tab="recon" data-btn="btn-intel-import"><span>Recon: intel import (BYO Shodan/Censys JSON)</span></div>

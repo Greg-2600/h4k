@@ -125,6 +125,7 @@ One line per service: what it does, what it touches, and how to test it.
 | `snmp_audit.py` | offline SNMP community + numeric-walk hygiene: factory communities named, other secrets dropped, cleartext/writable/v3/sensitive-MIB findings; scope-enforced ledger, sandbox canned |
 | `session_fuzz.py` | offline header/cookie session-fuzz triage: strip/empty/swap/role/case/duplicate mutations → auth-bypass + privilege-escalation leads (markers never echoed); scope-enforced ledger, sandbox canned |
 | `dns_mail_hygiene.py` | offline SPF/DKIM/DMARC/CAA audit over supplied records: permissive/missing SPF, revoked/weak DKIM keys, absent/weak DMARC policy and missing CAA; record values never echoed, no resolver call, scope-enforced ledger, sandbox canned |
+| `web_enum.py` | explicit ffuf/WPScan endpoints: target validation, curated wordlists/enumeration via `toolkit.py` argv builders, text/JSON parsing, pre-run scope check + ledger mapping, sandbox canned |
 
 ## Infrastructure
 

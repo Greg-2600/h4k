@@ -1,5 +1,31 @@
 # h4k — Release Notes
 
+## Next up — dedicated ffuf + WPScan endpoints
+
+ffuf and WPScan previously only ran inside the opt-in deepattack sweep. They
+are now explicit endpoints with curated defaults, scope enforcement and ledger
+output:
+
+- `POST /api/ffuf` and `POST /api/wpscan` reuse shared `ffuf_argv` / `wpscan_argv`
+  builders in `services/toolkit.py` (also used by the deepattack plan, so the
+  command lines cannot drift). ffuf defaults to the bundled `ffuf-words.txt`
+  curated list and a broad match-code set; WPScan defaults to JSON output and
+  curated `vp,vt,u` enumeration with passive plugin detection.
+- Targets are normalised/validated (http/https URL or bare host, no embedded
+  credentials). With `engagement_id`, the host must be in the engagement's
+  authorized CIDR scope **before** the tool runs (403 out-of-scope, 404 unknown
+  engagement); bad targets return 400. Discovered paths, plugin/theme
+  vulnerabilities, interesting findings and user enumeration are mapped to
+  deduped findings and ledgered on the target host.
+- Sandbox mode returns deterministic canned results without spawning a
+  process. The Recon Web assessment card gains ffuf and WPScan buttons with
+  palette entries.
+
+Tests: `tests/test_web_enum.py` covers argv builders, target normalisation,
+ffuf text/JSON and WPScan JSON/text parsing, ledger severity mapping, sandbox
+determinism, the HTTP contract (400/403/404/200), live-path parsing with a
+patched runner and the pre-run scope gate.
+
 ## Next up — corpus growth digest
 
 A campaign can already diff two corpus manifests, but a write-up wants prose,
