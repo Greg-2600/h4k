@@ -909,6 +909,31 @@ async function listPresets() {
   } catch (e) { log(`preset list failed: ${e.message}`, 'error'); }
 }
 
+async function harImport() {
+  const har = $('har-paste').value.trim();
+  if (!har) { log('HAR import needs a HAR export (JSON)', 'warn'); return; }
+  $('har-body').textContent = 'parsing HAR (offline, redacting credentials)…';
+  $('har-status').textContent = '';
+  try {
+    const res = await api('/api/har/import', { method: 'POST', body: { har } });
+    if (!Array.isArray(res.seeds)) throw new Error(typeof res.detail === 'string' ? res.detail : 'HAR import failed');
+    const s = res.summary || {};
+    const methods = Object.entries(s.methods || {}).map(([m, n]) => `${m} ${n}`).join(' · ');
+    const head = `${s.seeds || 0} seed(s) · ${s.duplicates || 0} duplicate(s) · ${s.skipped || 0} skipped`
+      + (s.omitted ? ` · ${s.omitted} omitted` : '') + (methods ? ` · ${methods}` : '');
+    const sample = (res.seeds || []).slice(0, 3).map((seed) => `${seed.method} ${seed.url}${seed.has_body ? ` [${seed.body.length}B body]` : ''}`);
+    const issues = (res.issues || []).slice(0, 3);
+    $('har-body').innerHTML = `<div data-testid="har-summary">${esc(head)}</div>`
+      + (sample.length ? `<div data-testid="har-seeds">${sample.map(esc).join('<br>')}</div>` : '')
+      + (issues.length ? `<div class="muted" data-testid="har-issues">${issues.map(esc).join('<br>')}</div>` : '');
+    $('har-status').textContent = `${s.seeds || 0} seed(s)`;
+    log(`HAR import: ${s.seeds || 0} redacted fuzz seed(s) ready (offline)`, 'success');
+  } catch (e) {
+    $('har-body').textContent = `HAR import failed: ${e.message}`;
+    log(`HAR import failed: ${e.message}`, 'error');
+  }
+}
+
 async function corpusAdd() {
   const raw = $('corpus-text').value;
   if (!raw.trim()) { log('corpus needs seed bytes', 'warn'); return; }
@@ -3345,6 +3370,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-gql-import').addEventListener('click', graphqlImport);
   $('btn-ws-fuzz').addEventListener('click', websocketFuzz);
   $('btn-grpc-import').addEventListener('click', grpcImport);
+  $('btn-har-import').addEventListener('click', harImport);
   $('btn-corpus-add').addEventListener('click', corpusAdd);
   $('btn-corpus-list').addEventListener('click', corpusList);
   $('btn-corpus-diff').addEventListener('click', corpusDiff);

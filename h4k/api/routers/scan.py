@@ -65,6 +65,8 @@ from schemas import (
     GraphQLImportResult,
     GrpcImportRequest,
     GrpcImportResult,
+    HarImportRequest,
+    HarImportResult,
     Job,
     JohnRequest,
     JohnResult,
@@ -3112,6 +3114,25 @@ def openapi_import(req: OpenApiImportRequest) -> OpenApiImportResult:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return OpenApiImportResult(**result)
+
+
+@router.post("/har/import", response_model=HarImportResult)
+def har_import(req: HarImportRequest) -> HarImportResult:
+    """Turn an operator-supplied HAR export into redacted fuzz seeds.
+
+    The HAR JSON is parsed offline into sorted, deduped HTTP request seeds
+    (method, URL, selected safe headers, redacted body template). Cookie and
+    authorization values, URL userinfo, sensitive query/body fields and common
+    token shapes are scrubbed. Nothing is fetched, replayed or called; the
+    operator chooses a seed and runs the fuzzer explicitly.
+    """
+    from services.har_import import analyze
+
+    try:
+        result = analyze(har=req.har, max_seeds=req.max_seeds)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return HarImportResult(**result)
 
 
 @router.post("/graphql/import", response_model=GraphQLImportResult)

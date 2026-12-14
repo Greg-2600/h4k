@@ -1,5 +1,36 @@
 # h4k — Release Notes
 
+## Next up — HAR import to redacted fuzz seeds
+
+A browser capture should be a fuzz campaign starting point, not a pile of
+requests to hand-copy — and never a credential leak. `POST /api/har/import` now
+turns an operator-supplied HAR export into deterministic, deduped HTTP request
+seeds entirely offline:
+
+- Parses HAR 1.2 JSON entries into sorted seeds with `method`, redacted `url`,
+  `host`, `path`, `content_type`, a safe `headers` allowlist (`accept`,
+  `accept-language`, `cache-control`, `content-type`, `origin`, `pragma`,
+  `user-agent`, `x-requested-with`), a redacted `body` template and a stable
+  `sha256` dedup key. Identical requests collapse and are counted in
+  `duplicates`; malformed/non-http(s) entries are skipped with bounded,
+  index-only `issues` that never echo URLs or values.
+- Credential material is scrubbed before return: `Cookie`/`Authorization` and
+  other sensitive headers are dropped (names reported only), URL userinfo and
+  fragments are stripped, sensitive query/form/JSON fields become `[REDACTED]`,
+  and common Bearer/Basic/JWT/key=value shapes in raw bodies are redacted.
+  Secret values are never echoed in seeds, summaries or issues.
+- `max_seeds` (1-500, default 100) caps returned seeds with honest
+  `omitted`/`truncated` counts; empty/bad input is a 400 and schema violations
+  are a 422. Nothing is replayed, fetched, stored or ledgered.
+- The Fuzz-lab gains a "HAR seeds" row + palette entry (`harspec`) that renders
+  the seed summary and a short preview.
+
+Tests: `tests/test_har_import.py` covers JSON/form/raw redaction, header
+allowlist and sanitization, URL userinfo/fragment/query redaction,
+dedup/sorting determinism, body/deep caps, bounded skipped-entry issues,
+input validation, the HTTP contract (200/400/422) and the UI wiring;
+`tests/e2e/test_har_ui.py` drives the button through the real browser.
+
 ## Next up — corpus retention plan
 
 A growing fuzz campaign needs to know what a prune *would* do before deleting
