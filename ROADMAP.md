@@ -758,10 +758,22 @@ sandboxed (D5/D24). None is claimed by an open PR.
       secretsdump / GetNPUsers endpoints that reuse the toolkit argv builders,
       require operator-supplied credentials, ledger scope-checked output and
       return sandbox canned results.
-- [ ] **HAR import → fuzz seeds** [wow] — parse an operator-supplied browser
+- [x] **HAR import → fuzz seeds** [wow] — parse an operator-supplied browser
       HAR export offline into deterministic, deduped HTTP request seeds
       (method, URL, selected headers, body template) for the fuzzer; no
       request is replayed and credential/cookie values are redacted.
+      (done: `services/har_import.py` parses HAR 1.2 JSON offline into sorted,
+      SHA-256 deduped seeds with method, redacted URL (userinfo/fragment
+      stripped, sensitive query values `[REDACTED]`), a safe header allowlist
+      (`accept`, `accept-language`, `cache-control`, `content-type`, `origin`,
+      `pragma`, `user-agent`, `x-requested-with`), and a redacted body
+      template (JSON/form/raw patterns; 64 KiB cap); duplicate auth/cookie
+      values collapse to one seed, skipped/malformed notes are bounded and
+      never echo secret values. `POST /api/har/import` (400 empty/bad/schema
+      422, `max_seeds` 1-500) is offline with no ledger or replay; Fuzz-lab
+      "HAR seeds" row + palette (`harspec`); unit + API `test_har_import*` +
+      e2e `test_har_ui`. Offline only — no request, socket, process, file,
+      clock, model or dataset bundle.)
 - [ ] **Retention plan Markdown digest** [debt] — render the corpus retention
       plan as a short Markdown keep/drop report (caps, overage, bytes freed,
       bounded drop rows) so a prune decision can be attached to a report

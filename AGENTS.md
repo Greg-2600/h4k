@@ -129,6 +129,7 @@ Host recon/scan:
 - `POST /api/pcap/seeds` (classic pcap → deduped per-flow seeds; opt-in verbatim TCP replay)
 - `POST /api/coverage/import` (llvm-cov HTML or lcov → totals + badge + optional threshold gate; offline)
 - `POST /api/openapi/import` (OpenAPI 3.x / Swagger 2.0 JSON or YAML → sorted fuzz targets; offline)
+- `POST /api/har/import` (browser HAR export → deterministic, deduped HTTP fuzz seeds; secrets/cookies redacted, offline)
 - `POST /api/graphql/import` (GraphQL introspection JSON → sorted probe targets with nested selections + typed variables; offline)
 - `POST /api/grpc/import` (gRPC `FileDescriptorSet` JSON → sorted method paths + request payload shapes + mutation points; offline)
 - `POST /container_surfaces` (read-only), `POST /container_fuzz` + `GET /container_fuzz/{id}` (surface fuzz jobs)
@@ -291,6 +292,7 @@ Health/diagnostic:
 | `fuzz_workbench.py` | offline fuzz workbench: bounded/deduped dictionary presets + base64/url/hex/html/unicode/json encoders + unsigned or HMAC JWT builder + regex tester with highlight spans (key never echoed) |
 | `coverage_import.py` | offline llvm-cov HTML / lcov import: per-file + total line/function/branch/region coverage, shields.io-shaped badge (line coverage bands), optional threshold gate; no run, file read or network |
 | `openapi_import.py` | offline OpenAPI 3.x / Swagger 2.0 JSON or YAML → sorted method/URL/parameter/body/auth fuzz targets; local refs only, no fetch, socket, file read or ledger |
+| `har_import.py` | offline HAR 1.2 JSON → sorted, deduped HTTP request fuzz seeds (method, URL, safe selected headers, redacted body template); cookie/auth values, userinfo and sensitive fields scrubbed; no replay, socket, file read or ledger |
 | `graphql_import.py` | offline GraphQL introspection JSON → sorted operation documents, nested type-shaped selections, typed variable defaults and argument/field mutation points; depth/target caps, no query, socket, file read or ledger |
 | `grpc_import.py` | offline gRPC `FileDescriptorSet` JSON → sorted `/Service/Method` targets with streaming flags, type-shaped request templates, field/enum/map shapes and mutation points; depth/target caps, no reflection call, channel, socket, file read or ledger |
 | `session_fuzz.py` | offline header/cookie session-fuzz triage: strip/empty/swap/role/case/duplicate mutations → auth-bypass + privilege-escalation leads (markers never echoed), scope-enforced ledger, sandbox canned |

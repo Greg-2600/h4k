@@ -3076,6 +3076,28 @@ class OpenApiImportResult(BaseModel):
     limitations: str = ""
 
 
+# ---- HAR import -> deterministic redacted HTTP fuzz seeds ----
+class HarImportRequest(BaseModel):
+    """One operator-supplied HAR export (JSON text) and a seed cap.
+
+    The result is a reviewable planning list only: nothing is fetched or
+    replayed, and credential/cookie values are redacted before return.
+    """
+
+    har: str = ""
+    max_seeds: int = Field(default=100, ge=1, le=500)
+
+
+class HarImportResult(BaseModel):
+    seeds: list[dict[str, Any]] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    issues: list[str] = Field(default_factory=list)
+    issue_count: int = 0
+    issues_truncated: bool = False
+    read_only: bool = True
+    limitations: str = ""
+
+
 class GraphQLImportRequest(BaseModel):
     """One operator-supplied GraphQL introspection result (JSON).
 

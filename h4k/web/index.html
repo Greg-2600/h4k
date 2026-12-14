@@ -544,6 +544,12 @@
             <textarea id="grpc-desc" data-testid="grpc-desc" rows="3" class="grow" placeholder="Paste a gRPC FileDescriptorSet JSON ({&quot;file&quot;:[…]}) — offline, no reflection request is sent"></textarea>
             <div id="grpc-body" data-testid="grpc-body" class="muted">Descriptor set in, sorted method paths + request shapes + mutation points out. Offline plan only.</div>
             <div class="row">
+              <button class="btn" id="btn-har-import" data-testid="btn-har-import">HAR seeds</button>
+              <span class="muted" id="har-status" data-testid="har-status"></span>
+            </div>
+            <textarea id="har-paste" data-testid="har-paste" rows="3" class="grow" placeholder="Paste a browser HAR export (JSON) — offline parse, credentials/cookies redacted, nothing replayed"></textarea>
+            <div id="har-body" data-testid="har-body" class="muted">HAR in, deduped method/URL/headers/body seeds out. Offline only — secrets scrubbed.</div>
+            <div class="row">
               <input type="text" id="corpus-name" data-testid="corpus-name" value="seed" title="Seed name (content-addressed by hash)" />
               <input type="text" id="corpus-text" data-testid="corpus-text" class="grow" placeholder="Seed bytes as text (or base64:…)" title="Prefix with base64: for raw bytes" />
               <button class="btn" id="btn-corpus-add" data-testid="btn-corpus-add">Share seed</button>
@@ -1029,6 +1035,7 @@
         <div class="cmd-item" data-cmd="tls" data-tab="recon" data-btn="btn-tls-run"><span>Recon: TLS fingerprint + C2 leads</span></div>
         <div class="cmd-item" data-cmd="cfuzz" data-tab="exploit" data-btn="btn-cf-start"><span>Exploit: fuzz a container surface</span></div>
         <div class="cmd-item" data-cmd="sqldump" data-tab="exploit" data-btn="btn-sql-dump"><span>Exploit: sqlmap tamper dump → ledger</span></div>
+        <div class="cmd-item" data-cmd="harspec" data-tab="exploit" data-btn="btn-har-import"><span>Exploit: HAR export → redacted fuzz seeds</span></div>
         <div class="cmd-item" data-cmd="corpus" data-tab="exploit" data-btn="btn-corpus-list"><span>Exploit: shared fuzz corpus</span></div>
         <div class="cmd-item" data-cmd="corpus-add" data-tab="exploit" data-btn="btn-corpus-add"><span>Exploit: share a fuzz seed</span></div>
         <div class="cmd-item" data-cmd="corpus-diff" data-tab="exploit" data-btn="btn-corpus-diff"><span>Exploit: diff corpus against a baseline</span></div>

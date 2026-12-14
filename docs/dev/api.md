@@ -201,6 +201,7 @@ Conventions:
 | `POST` | `/api/corpus/retention` | Plan a read-only corpus keep/drop from a manifest plus `max_entries`/`max_bytes` caps (`oldest`/`newest` eviction, byte overflow named); manifest defaults to the live corpus; offline and never reads seed bytes or deletes |
 | `POST` | `/api/coverage/import` | llvm-cov HTML summary or lcov tracefile → totals + per-file coverage + shields.io-shaped badge; optional `threshold` gate; offline |
 | `POST` | `/api/openapi/import` | OpenAPI 3.x / Swagger 2.0 spec (JSON or YAML) → sorted fuzz targets with parameters, body template, auth and mutation points; offline, `max_targets` 1-500 |
+| `POST` | `/api/har/import` | HAR export JSON → sorted, deduped HTTP request seeds (method, URL, safe headers, redacted body template); cookie/auth values, userinfo and sensitive query/body fields scrubbed; offline, `max_seeds` 1-500 |
 | `POST` | `/api/graphql/import` | GraphQL introspection JSON → sorted operation documents with nested selections, typed variables and argument/field mutation points; offline, `depth` 1-5, `max_targets` 1-500 |
 | `POST` | `/api/ws/fuzz` | Payload → deterministic masked RFC 6455 frame mutations (boundary/control/opcode/RSV/fragment/UTF-8/length/unmasked); offline plan, `replay: true` sends cases to one explicit `ws://`/`wss://` URL and records response metadata only |
 | `POST` | `/api/grpc/import` | gRPC `FileDescriptorSet` JSON → sorted `/Service/Method` paths with streaming flags, type-shaped request payloads and field mutation points; offline, `depth` 1-5, `max_targets` 1-500 |
