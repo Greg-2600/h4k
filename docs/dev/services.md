@@ -67,6 +67,7 @@ One line per service: what it does, what it touches, and how to test it.
 | `findings_csv.py` | effective findings → severity-ordered CSV (CWE/CVSS/suppression/re-score state, formula-safe cells) | none (reads nothing) | `render_findings_csv(vulns, suppressions=…)` |
 | `findings_json.py` | effective findings → schema-versioned, whitelisted JSON export (suppression/re-score fields, deterministic content) | none (reads nothing) | `render_findings_json(vulns, suppressions=…)` |
 | `findings_delta.py` | pure offline diff of two findings CSV exports (new/fixed/changed rows, per-column before/after, severity movement, bounded duplicates/errors) | none (reads nothing) | `diff_findings_csv(before, after)` |
+| `findings_json_delta.py` | pure offline diff of two schema-versioned findings JSON exports (new/fixed/changed rows, per-field native before/after preserving suppression/re-score, severity movement, bounded duplicates/errors) | none (reads nothing) | `diff_findings_json(before, after)` |
 | `asset_inventory.py` | asset graph → host-ordered CSV (OS/vendor/technology, open services/ports, service class, verified-access flag, share count; formula-safe, no creds) | none (reads nothing) | `render_asset_inventory_csv(assets, services=…, credentials=…, shares=…)` |
 | `attck.py` | ATT&CK mapping + detection guidance | reads the store | `enrich_engagement(store, id)` |
 | `merged_report.py` | merge scan+SAST+SCA+fuzz+triage+watch | none | pure |

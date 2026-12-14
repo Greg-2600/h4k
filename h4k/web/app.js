@@ -1492,9 +1492,9 @@ async function downloadFindingsJson() {
   } catch (e) { $('sup-body').textContent = `JSON export failed: ${e.message}`; }
 }
 
-const readFileText = (input) => new Promise((resolve, reject) => {
+const readFileText = (input, kind = 'a CSV') => new Promise((resolve, reject) => {
   const file = input && input.files && input.files[0];
-  if (!file) { reject(new Error('choose a CSV for both sides')); return; }
+  if (!file) { reject(new Error(`choose ${kind} for both sides`)); return; }
   const reader = new FileReader();
   reader.onload = () => resolve(String(reader.result || ''));
   reader.onerror = () => reject(new Error(`could not read ${file.name}`));
@@ -1513,6 +1513,20 @@ async function diffFindingsCsv() {
     $('csv-delta-body').innerHTML = `<div data-testid="delta-done">${esc(counts)}${rows ? ` — ${esc(rows)}` : ''}${res.errors_truncated ? ' · errors truncated' : ''}</div>`;
     log(`findings CSV delta: ${counts}`, 'success');
   } catch (e) { $('csv-delta-body').textContent = `CSV diff failed: ${e.message}`; }
+}
+
+async function diffFindingsJson() {
+  try {
+    const [before, after] = await Promise.all([
+      readFileText($('json-delta-before'), 'a JSON file'), readFileText($('json-delta-after'), 'a JSON file'),
+    ]);
+    const res = await apiOrThrow('/api/findings/json-delta', { method: 'POST', body: { before, after } });
+    const counts = `+${res.added_count || 0} new · ${res.fixed_count || 0} fixed · ${res.changed_count || 0} changed`;
+    const rows = [...(res.added || []), ...(res.fixed || [])].slice(0, 6)
+      .map((r) => `${r.finding} @ ${r.host}`).join(', ');
+    $('json-delta-body').innerHTML = `<div data-testid="json-delta-done">${esc(counts)}${rows ? ` — ${esc(rows)}` : ''}${res.errors_truncated ? ' · errors truncated' : ''}</div>`;
+    log(`findings JSON delta: ${counts}`, 'success');
+  } catch (e) { $('json-delta-body').textContent = `JSON diff failed: ${e.message}`; }
 }
 
 async function downloadAssetInventoryCsv() {
@@ -3336,6 +3350,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-vulns-csv').addEventListener('click', downloadFindingsCsv);
   $('btn-vulns-json').addEventListener('click', downloadFindingsJson);
   $('btn-vulns-delta').addEventListener('click', diffFindingsCsv);
+  $('btn-vulns-json-delta').addEventListener('click', diffFindingsJson);
   $('btn-assets-csv').addEventListener('click', downloadAssetInventoryCsv);
   $('btn-kev').addEventListener('click', runKevCheck);
   $('btn-kev-refresh').addEventListener('click', runKevRefresh);

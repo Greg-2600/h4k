@@ -9,7 +9,7 @@ import logging
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
-from schemas import FindingsCsvDeltaRequest
+from schemas import FindingsCsvDeltaRequest, FindingsJsonDeltaRequest
 from services.findings import FindingError, FindingNotFound, FindingStore
 
 logger = logging.getLogger("h4k.routers.findings")
@@ -127,6 +127,24 @@ def findings_csv_delta(req: FindingsCsvDeltaRequest) -> dict[str, Any]:
 
     try:
         return diff_findings_csv(req.before, req.after)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/json-delta")
+def findings_json_delta(req: FindingsJsonDeltaRequest) -> dict[str, Any]:
+    """Offline diff of two schema-versioned findings JSON exports.
+
+    Rows only in `after` are new, rows only in `before` are fixed (the retest
+    convention — the supplied exports are the only evidence) and rows in both
+    with any changed field are reported with per-field before/after values,
+    preserving suppression and re-score fields. No engagement store, clock,
+    network or password is involved.
+    """
+    from services.findings_json_delta import diff_findings_json
+
+    try:
+        return diff_findings_json(req.before, req.after)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

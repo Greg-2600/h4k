@@ -1710,6 +1710,18 @@ class FindingsCsvDeltaRequest(BaseModel):
     after: str | dict[str, Any] | None = None
 
 
+class FindingsJsonDeltaRequest(BaseModel):
+    """Two schema-versioned findings JSON exports to diff offline.
+
+    Each side is the `GET /api/engagement/{id}/vulns/export?fmt=json`
+    document/envelope, the saved JSON text (`{"content": "..."}` also works)
+    or `None` for an empty export.
+    """
+
+    before: str | dict[str, Any] | None = None
+    after: str | dict[str, Any] | None = None
+
+
 # ---- PCAP → deterministic seeds + opt-in replay (#60) ----
 class PcapSeedRequest(BaseModel):
     """Paste a classic pcap as base64; replay is explicit and lab-only."""
