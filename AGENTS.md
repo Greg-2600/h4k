@@ -190,6 +190,7 @@ Source analysis (source router):
 - `POST /source/ai`, `POST /source/ai/loop`, `GET /source/ai/models` (Ollama)
 - `POST /source/rules/test`, `GET /rules`, `POST /rules/save`, `DELETE /rules/{id}`, `POST /rules/run`
 - `POST /source/report/merge`, `POST/GET /source/report/md`
+- `POST /source/finding-workflow` (offline bulk ops/filters/threads/kanban board), `POST /source/finding-workflow/digest` (bounded Markdown board handoff; pure offline, ignores engagement_id)
 - `POST /source/reachability` (import-graph dead-code triage)
 - `POST /source/secrets/scan` (committed secrets + baseline/allowlist)
 - `POST /source/taint/scan` (offline source→sink taint pack + ledger)
@@ -318,6 +319,7 @@ Health/diagnostic:
 | `findings_delta.py` | pure offline diff of two findings CSV exports (added/fixed/changed/unchanged, per-column before/after, severity movement, bounded duplicate/error reporting; plus bounded Markdown digest; no store, clock or model) |
 | `findings_json_delta.py` | pure offline diff of two schema-versioned findings JSON exports (added/fixed/changed/unchanged, per-field native before/after preserving suppression/re-score, severity movement, bounded duplicate/error reporting; plus bounded Markdown digest; no store, clock or model) |
 | `asset_inventory_delta.py` | pure offline diff of two asset-inventory CSV exports (added/removed/changed/unchanged hosts, per-column before/after, verified-access movement, bounded duplicate/error reporting; plus bounded Markdown digest; no store, clock or model) |
+| `finding_workflow.py` | offline finding workflow board (bulk ops, saved filters, threads, todo/doing/done kanban) + bounded Markdown digest (severity/due-date order, overdue list, filter summary; no store, clock, network or model) |
 | `attack_surface.py` | deterministic per-host 0-100 attack-surface score from open service classes, live findings, verified logins, shares and crown jewels; named factors + severity bands; no network, tool, clock or model |
 | `rescan.py` | per-engagement scheduled recon passes (due-check + digest MD) |
 | `demo_seed.py` | one-click 5-minute talk seed: sandbox-only canned engagement + deterministic UI-backed run sheet (counts only, no credential values) |

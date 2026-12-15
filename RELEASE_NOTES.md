@@ -1,5 +1,32 @@
 # h4k — Release Notes
 
+## Next up — finding workflow board Markdown digest
+
+The offline finding-workflow board now renders as a bounded Markdown handoff.
+`POST /api/source/finding-workflow/digest` takes the same operator-supplied
+`findings`/`operations`/`filters`/`as_of` body as
+`POST /api/source/finding-workflow` and returns:
+
+- `markdown`: as-of date and summary counts (findings, to-do/doing/done,
+  overdue active, suppressed, unassigned, saved filters), the three board
+  columns in severity/due-date order with bounded rows (40 per column, omitted
+  counts named), the overdue active list in the same order and a saved-filter
+  summary with criteria, with pipes/backticks escaped for safe pasting.
+- `filename` (`h4k-finding-workflow.md`) plus `as_of`, `findings`,
+  `by_status`, `overdue`, `suppressed`, `unassigned`, `filters`,
+  `changed_findings` and `sandbox`.
+- Identical input always renders byte-identical Markdown.
+
+Pure and offline: nothing is persisted, ledgered or read from the engagement
+store (an `engagement_id` in the body is ignored), and no wall clock, network
+or model is used. Missing input or invalid workflow fields are 400, schema
+violations 422. Sandbox mode returns the canned board's digest.
+
+Tests: `tests/test_finding_workflow.py` covers the digest content (board
+columns and ordering, overdue list, saved-filter summary, escaping), empty
+sections and row bounds, determinism, the HTTP contract (200/400/422) and that
+the digest route never opens an engagement store.
+
 ## Next up — offline engagement snapshot diff
 
 Two exported engagement snapshots can now be compared entirely offline.

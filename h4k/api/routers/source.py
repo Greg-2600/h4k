@@ -38,6 +38,7 @@ from schemas import (
     EvidenceLockerResult,
     ExecDashboardRequest,
     ExecDashboardResult,
+    FindingWorkflowDigestResult,
     FindingWorkflowRequest,
     FindingWorkflowResult,
     GrcRequest,
@@ -2072,6 +2073,59 @@ def finding_workflow(req: FindingWorkflowRequest) -> FindingWorkflowResult:
             "ingested": ingested,
             "skipped_out_of_scope": skipped,
         }
+    )
+
+
+@router.post("/finding-workflow/digest", response_model=FindingWorkflowDigestResult)
+def finding_workflow_digest(req: FindingWorkflowRequest) -> FindingWorkflowDigestResult:
+    """Render the offline finding-workflow board as a Markdown handoff.
+
+    Same operator-supplied findings/operations/filters as
+    ``POST /api/source/finding-workflow``, but returns a bounded Markdown
+    digest (summary counts, todo/doing/done columns in severity/due-date
+    order, overdue active list and saved-filter summary) plus the count
+    summary fields. Nothing is persisted, ledgered or read from an engagement
+    store, and no wall clock, network or model is used. Sandbox returns the
+    canned board's digest.
+    """
+    from services import sandbox as sandbox_mode
+    from services.finding_workflow import (
+        DIGEST_FILENAME,
+        analyze,
+        render_digest,
+        sandbox_result,
+    )
+
+    if not (req.findings or req.operations or req.filters):
+        raise HTTPException(
+            status_code=400,
+            detail="finding, operation or filter required",
+        )
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        try:
+            result = analyze(
+                findings=req.findings,
+                operations=req.operations,
+                filters=req.filters,
+                as_of=req.as_of,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    summary = result.get("summary") or {}
+    return FindingWorkflowDigestResult(
+        markdown=render_digest(result),
+        filename=DIGEST_FILENAME,
+        as_of=result.get("as_of", ""),
+        findings=summary.get("findings", 0),
+        by_status=summary.get("by_status") or {},
+        overdue=summary.get("overdue", 0),
+        suppressed=summary.get("suppressed", 0),
+        unassigned=summary.get("unassigned", 0),
+        filters=len(result.get("filters") or []),
+        changed_findings=summary.get("changed", 0),
+        sandbox=bool(result.get("sandbox")),
     )
 
 

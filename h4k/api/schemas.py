@@ -2357,6 +2357,20 @@ class FindingWorkflowResult(BaseModel):
     skipped_out_of_scope: list[str] = []
 
 
+class FindingWorkflowDigestResult(BaseModel):
+    markdown: str = ""
+    filename: str = ""
+    as_of: str = ""
+    findings: int = 0
+    by_status: dict[str, int] = Field(default_factory=dict)
+    overdue: int = 0
+    suppressed: int = 0
+    unassigned: int = 0
+    filters: int = 0
+    changed_findings: int = 0
+    sandbox: bool = False
+
+
 # ---- Sandbox job planner: profiles + caps + fair-share + preempt queue (#86) ----
 class SandboxPlanRequest(BaseModel):
     """Offline sandbox planning inputs; profiles and arrivals are operator-supplied.

@@ -71,6 +71,7 @@ One line per service: what it does, what it touches, and how to test it.
 | `findings_json_delta.py` | pure offline diff of two schema-versioned findings JSON exports (new/fixed/changed rows, per-field native before/after preserving suppression/re-score, severity movement, bounded duplicates/errors) + bounded Markdown digest | none (reads nothing) | `diff_findings_json(before, after)`, `render_digest(report)` |
 | `asset_inventory.py` | asset graph → host-ordered CSV (OS/vendor/technology, open services/ports, service class, verified-access flag, share count; formula-safe, no creds) | none (reads nothing) | `render_asset_inventory_csv(assets, services=…, credentials=…, shares=…)` |
 | `asset_inventory_delta.py` | pure offline diff of two asset-inventory CSV exports (added/removed/changed hosts, per-column before/after, verified-access movement, bounded duplicates/errors) + bounded Markdown digest | none (reads nothing) | `diff_asset_inventory_csv(before, after)`, `render_digest(report)` |
+| `finding_workflow.py` | offline finding workflow board (bulk ops, saved filters, threads, todo/doing/done kanban) + bounded Markdown digest (severity/due-date order, overdue list, filter summary) | none (reads nothing) | `analyze(...)`, `render_digest(result)` |
 | `attck.py` | ATT&CK mapping + detection guidance | reads the store | `enrich_engagement(store, id)` |
 | `merged_report.py` | merge scan+SAST+SCA+fuzz+triage+watch | none | pure |
 | `watch.py` | canonicalize + diff estate snapshots | none | pure (`canonicalize`, `diff_snapshots`) |
