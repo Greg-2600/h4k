@@ -146,7 +146,7 @@ CTF / lab toolkit (opt-in, each explicit):
 - `POST /tryLocalRoot_go_bro` (one-shot local-root assessment: userns +
   docker-group tries + host audit, read-only, no password)
 - `POST /api/privesc/suggest` (10-check read-only checklist, sandbox canned)
-- `POST /smb/shares` (read-only share inventory, null session default) + `GET /api/engagement/{id}/shares` (ledger, also in graph payload) + `GET /api/engagement/{id}/shares/digest` (read-only Markdown ledger handoff: host/share/type/access flags/comment/first-seen, bounded rows, no credential material)
+- `POST /smb/shares` (read-only share inventory, null session default) + `GET /api/engagement/{id}/shares` (ledger, also in graph payload) + `GET /api/engagement/{id}/shares/digest` (read-only Markdown ledger handoff: host/share/type/access flags/comment/first-seen, bounded rows, no credential material) + `POST /api/smb/shares/delta` (offline diff of two stored share-ledger snapshots: added/removed/access-changed shares, bounded rows, no credentials)
 - `POST /api/snmp/audit` (offline SNMP community + numeric-walk hygiene; factory names reported, other communities and walk values dropped; scope-enforced ledger)
 - `POST /api/session/fuzz` (offline header/cookie mutation triage: strip/empty/swap/role/case/duplicate → auth-bypass + privilege-escalation leads; markers never echoed; scope-enforced ledger)
 
@@ -307,7 +307,7 @@ Health/diagnostic:
 | `graphql_import.py` | offline GraphQL introspection JSON → sorted operation documents, nested type-shaped selections, typed variable defaults and argument/field mutation points; depth/target caps, no query, socket, file read or ledger |
 | `grpc_import.py` | offline gRPC `FileDescriptorSet` JSON → sorted `/Service/Method` targets with streaming flags, type-shaped request templates, field/enum/map shapes and mutation points; depth/target caps, no reflection call, channel, socket, file read or ledger |
 | `session_fuzz.py` | offline header/cookie session-fuzz triage: strip/empty/swap/role/case/duplicate mutations → auth-bypass + privilege-escalation leads (markers never echoed), scope-enforced ledger, sandbox canned |
-| `smb_shares.py` | read-only SMB share inventory (smbclient/smbmap parse, scope-enforced share ledger + graph payload) + bounded Markdown share-ledger digest (whitelisted rows, no credential material) |
+| `smb_shares.py` | read-only SMB share inventory (smbclient/smbmap parse, scope-enforced share ledger + graph payload) + bounded Markdown share-ledger digest + pure offline share-ledger delta (added/removed/access-changed, whitelisted rows, no credential material) |
 | `snmp_audit.py` | offline SNMP community + numeric-walk hygiene: factory communities named, other communities/usernames/values dropped, cleartext/writable/v3-level/sensitive-MIB findings; scope-enforced ledger, sandbox canned |
 | `cvss.py` | CVSS v3.1 exact base scoring + v4.0 validated/operator-asserted score, severity bands (powers re-score overrides) |
 | `hygiene.py` | read-only credential hygiene: reuse/weak/default summary + score over verified creds |

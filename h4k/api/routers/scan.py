@@ -98,6 +98,7 @@ from schemas import (
     SessionFuzzResult,
     ShardFuzzRequest,
     ShardFuzzResult,
+    SmbSharesDeltaRequest,
     SmbSharesRequest,
     SmbSharesResult,
     SnmpAuditRequest,
@@ -5217,6 +5218,22 @@ def smb_shares_enum(req: SmbSharesRequest) -> SmbSharesResult:
             "skipped_out_of_scope": skipped,
         }
     )
+
+
+@router.post("/smb/shares/delta")
+def smb_shares_delta(req: SmbSharesDeltaRequest) -> dict[str, Any]:
+    """Offline diff of two stored SMB share-ledger snapshots (nothing stored).
+
+    Reports added, removed and access-changed shares (normalized read/write
+    flags) with bounded rows. No engagement store, clock, network or
+    credential material is involved.
+    """
+    from services.smb_shares import diff_shares
+
+    try:
+        return diff_shares(req.before, req.after)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 def _snmp_host(host: str) -> str:
