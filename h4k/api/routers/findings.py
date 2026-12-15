@@ -181,6 +181,52 @@ def findings_json_delta(req: FindingsJsonDeltaRequest) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+@router.post("/json-delta/digest")
+def findings_json_delta_digest(req: FindingsJsonDeltaRequest) -> dict[str, Any]:
+    """Offline Markdown digest of a findings JSON delta (nothing is stored).
+
+    Same inputs as ``POST /api/findings/json-delta``, but returns a short
+    Markdown retest handoff (counts, severity/suppression/re-score movement
+    and bounded added/fixed/changed tables) so movement can be pasted into a
+    report without opening both exports. No engagement store, clock, network
+    or password is involved.
+    """
+    from services.findings_json_delta import (
+        DIGEST_FILENAME,
+        RESCORE_COLUMNS,
+        SUPPRESSION_COLUMNS,
+        diff_findings_json,
+        render_digest,
+    )
+
+    try:
+        report = diff_findings_json(req.before, req.after)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    def movement_count(columns: tuple[str, ...]) -> int:
+        wanted = set(columns)
+        return sum(
+            1
+            for row in report["changed_rows"]
+            for change in row["changes"]
+            if change["column"] in wanted
+        )
+
+    return {
+        "markdown": render_digest(report),
+        "filename": DIGEST_FILENAME,
+        "changed": report["changed"],
+        "added_count": report["added_count"],
+        "fixed_count": report["fixed_count"],
+        "changed_count": report["changed_count"],
+        "severity_changes_count": len(report["severity_changes"]),
+        "suppression_changes_count": movement_count(SUPPRESSION_COLUMNS),
+        "rescore_changes_count": movement_count(RESCORE_COLUMNS),
+        "count_delta": report["count_delta"],
+    }
+
+
 @router.get("/report")
 def findings_report(engagement_id: str = "", fmt: str = "md") -> dict[str, Any]:
     store = get_store()

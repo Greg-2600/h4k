@@ -164,6 +164,7 @@ Engagement (persistent memory + cred propagation, engagement router):
 - `POST /api/findings/csv-delta` (offline diff of two findings CSV exports: new/fixed/changed rows, per-column before/after, severity movement; nothing stored)
 - `POST /api/findings/csv-delta/digest` (offline Markdown retest handoff of the findings CSV delta: counts, severity movement, bounded added/fixed/changed tables, duplicates/skipped rows; nothing stored)
 - `POST /api/findings/json-delta` (offline diff of two schema-versioned findings JSON exports: new/fixed/changed rows, per-field before/after with suppression/re-score fields preserved, severity movement; nothing stored)
+- `POST /api/findings/json-delta/digest` (offline Markdown retest handoff of the findings JSON delta: schema version, counts, severity/suppression/re-score movement, bounded added/fixed/changed tables, duplicates/skipped rows; nothing stored)
 - `POST /api/assets/csv-delta` (offline diff of two asset-inventory CSV exports: added/removed/changed hosts, per-column before/after, verified-access movement; nothing stored)
 - `POST /api/assets/csv-delta/digest` (offline Markdown retest handoff of the asset-inventory delta: host counts, verified-access movement, bounded added/removed/changed tables, duplicates/skipped rows; nothing stored)
 - `GET /api/engagement/{id}/compare/{other_id}` (read-only two-run diff: hosts/services/vulns/verified credentials/objectives added-cleared-changed + attack-path count/score deltas; `fmt=md`; passwords never copied)
@@ -313,7 +314,7 @@ Health/diagnostic:
 | `findings_csv.py` | pure effective-findings CSV renderer (severity-first order, CWE/CVSS + suppression/re-score state, formula-safe cells; no store read, clock or model) |
 | `findings_json.py` | pure effective-findings JSON renderer (schema-versioned, severity-first, whitelisted suppression/re-score fields, deterministic content; no store read, clock or model) |
 | `findings_delta.py` | pure offline diff of two findings CSV exports (added/fixed/changed/unchanged, per-column before/after, severity movement, bounded duplicate/error reporting; plus bounded Markdown digest; no store, clock or model) |
-| `findings_json_delta.py` | pure offline diff of two schema-versioned findings JSON exports (added/fixed/changed/unchanged, per-field native before/after preserving suppression/re-score, severity movement, bounded duplicate/error reporting; no store, clock or model) |
+| `findings_json_delta.py` | pure offline diff of two schema-versioned findings JSON exports (added/fixed/changed/unchanged, per-field native before/after preserving suppression/re-score, severity movement, bounded duplicate/error reporting; plus bounded Markdown digest; no store, clock or model) |
 | `asset_inventory_delta.py` | pure offline diff of two asset-inventory CSV exports (added/removed/changed/unchanged hosts, per-column before/after, verified-access movement, bounded duplicate/error reporting; plus bounded Markdown digest; no store, clock or model) |
 | `attack_surface.py` | deterministic per-host 0-100 attack-surface score from open service classes, live findings, verified logins, shares and crown jewels; named factors + severity bands; no network, tool, clock or model |
 | `rescan.py` | per-engagement scheduled recon passes (due-check + digest MD) |

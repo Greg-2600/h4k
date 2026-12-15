@@ -1542,6 +1542,19 @@ async function diffFindingsJson() {
   } catch (e) { $('json-delta-body').textContent = `JSON diff failed: ${e.message}`; }
 }
 
+async function diffFindingsJsonDigest() {
+  try {
+    const [before, after] = await Promise.all([
+      readFileText($('json-delta-before'), 'a JSON file'), readFileText($('json-delta-after'), 'a JSON file'),
+    ]);
+    const res = await apiOrThrow('/api/findings/json-delta/digest', { method: 'POST', body: { before, after } });
+    downloadText(res.filename || 'h4k-findings-json-delta.md', res.markdown || '', 'text/markdown');
+    const counts = `+${res.added_count || 0} new · ${res.fixed_count || 0} fixed · ${res.changed_count || 0} changed`;
+    $('json-delta-body').innerHTML = `<div data-testid="json-delta-digest-done">downloaded ${esc(res.filename || 'Markdown digest')} — ${esc(counts)}</div>`;
+    log(`findings JSON delta digest: ${counts}`, 'success');
+  } catch (e) { $('json-delta-body').textContent = `JSON digest failed: ${e.message}`; }
+}
+
 async function downloadAssetInventoryCsv() {
   const engId = await currentEngagementId();
   if (!engId) { log('set an active scope first', 'warn'); return; }
@@ -3392,6 +3405,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-vulns-delta').addEventListener('click', diffFindingsCsv);
   $('btn-vulns-delta-digest').addEventListener('click', diffFindingsCsvDigest);
   $('btn-vulns-json-delta').addEventListener('click', diffFindingsJson);
+  $('btn-vulns-json-delta-digest').addEventListener('click', diffFindingsJsonDigest);
   $('btn-assets-csv').addEventListener('click', downloadAssetInventoryCsv);
   $('btn-assets-delta').addEventListener('click', diffAssetInventoryCsv);
   $('btn-assets-delta-digest').addEventListener('click', diffAssetInventoryCsvDigest);

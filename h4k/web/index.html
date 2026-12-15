@@ -201,6 +201,7 @@
               <input type="file" id="json-delta-before" data-testid="json-delta-before" accept=".json,application/json" title="Older findings JSON export" />
               <input type="file" id="json-delta-after" data-testid="json-delta-after" accept=".json,application/json" title="Newer findings JSON export" />
               <button class="btn" id="btn-vulns-json-delta" data-testid="btn-vulns-json-delta" title="Offline diff of two findings JSON exports">Diff JSON</button>
+              <button class="btn" id="btn-vulns-json-delta-digest" data-testid="btn-vulns-json-delta-digest" title="Download the JSON diff as a Markdown retest handoff">Digest (.md)</button>
             </div>
             <div id="sup-body" data-testid="sup-body" class="muted">Suppressions hide findings until expiry — they never delete evidence.</div>
             <div id="csv-delta-body" data-testid="csv-delta-body" class="muted">Compare two findings CSV exports: new, fixed and changed rows (read-only).</div>
@@ -1046,6 +1047,7 @@
         <div class="cmd-item" data-cmd="findingsdelta" data-tab="recon" data-btn="btn-vulns-delta"><span>Recon: diff two findings CSV exports</span></div>
         <div class="cmd-item" data-cmd="findingsdeltadigest" data-tab="recon" data-btn="btn-vulns-delta-digest"><span>Recon: findings CSV delta as Markdown digest</span></div>
         <div class="cmd-item" data-cmd="findingsjsondelta" data-tab="recon" data-btn="btn-vulns-json-delta"><span>Recon: diff two findings JSON exports</span></div>
+        <div class="cmd-item" data-cmd="findingsjsondeltadigest" data-tab="recon" data-btn="btn-vulns-json-delta-digest"><span>Recon: findings JSON delta as Markdown digest</span></div>
         <div class="cmd-item" data-cmd="vulnscsv" data-tab="recon" data-btn="btn-vulns-csv"><span>Recon: export effective findings CSV</span></div>
         <div class="cmd-item" data-cmd="vulnsjson" data-tab="recon" data-btn="btn-vulns-json"><span>Recon: export effective findings JSON</span></div>
         <div class="cmd-item" data-cmd="kev" data-tab="recon" data-btn="btn-kev"><span>Recon: KEV/EPSS check</span></div>

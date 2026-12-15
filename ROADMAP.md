@@ -883,7 +883,28 @@ sandboxed (D5/D24). None is claimed by an open PR.
       "Digest (.md)" button + palette (`assetsdeltadigest`); unit + API
       `test_asset_inventory_delta*`. Offline only — no store, clock, network
       or model.)
-- [ ] **Findings JSON delta Markdown digest** [debt] — render the
+- [x] **Findings JSON delta Markdown digest** [debt] — render the
       schema-versioned findings JSON delta as a short Markdown retest handoff
       preserving suppression and re-score movement in bounded tables; pure
       offline, no store, clock or network.
+      (done: `services/findings_json_delta.py` `render_digest` renders a
+      bounded Markdown report (40 rows/section) from the computed JSON delta —
+      per-side finding counts and schema version, severity/suppression/re-score
+      movement tables with native JSON values, added/fixed/changed tables with
+      pipe/backtick escaping, duplicate counts and skipped-row errors — with
+      byte-identical output for identical input; `POST
+      /api/findings/json-delta/digest` takes the same `before`/`after` bodies
+      (400 bad document/schema/kind/shape, 422 schema), returns `markdown` +
+      `h4k-findings-json-delta.md` + counts, and never touches the store,
+      clock or network; Recon → Suppress "Digest (.md)" button + palette
+      (`findingsjsondeltadigest`); unit + API `test_findings_json_delta*`.
+      Offline only — no store, clock, network or model.)
+- [ ] **Offline engagement snapshot diff** [risk] — compare two exported
+      engagement snapshots entirely offline with the same added/cleared/changed
+      host/service/vuln/credential/objective sections and attack-path count/
+      score deltas as the live compare endpoint; no store read, network, clock
+      or password copying.
+- [ ] **Finding workflow board Markdown digest** [debt] — render the existing
+      finding-workflow todo/doing/done board (severity/due-date order, overdue
+      list, saved-filter summary) as a bounded Markdown handoff; pure offline,
+      no persistence, wall clock, store or network.
