@@ -1,5 +1,21 @@
 # h4k — Release Notes
 
+## Next up — SMB share ledger delta UI card
+
+Recon → **SMB shares** now exposes the offline share-ledger delta and its
+Markdown retest digest directly: two JSON snapshot file pickers
+(`smb-delta-before`/`smb-delta-after`), **Diff snapshots** (counts of added,
+removed and access-changed shares plus a short row preview) and **Delta
+digest (.md)** (downloads `h4k-shares-delta.md` with the same counts). Both
+actions call the existing offline `POST /api/smb/shares/delta` and
+`POST /api/smb/shares/delta/digest` endpoints; no store write, clock,
+network or credential material is involved. Command palette entries
+`sharesdelta` and `sharesdeltadigest` dispatch the same buttons.
+
+Tests: `tests/test_smb_shares.py` asserts the static UI/palette contract and
+`tests/e2e/test_smb_ui.py` drives the file pickers, delta readout and digest
+download in headless Chromium.
+
 ## Next up — TLS certificate inventory Markdown digest
 
 `POST /api/tls/inventory/digest` renders a saved TLS certificate inventory as a

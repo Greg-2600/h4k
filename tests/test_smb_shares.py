@@ -835,3 +835,26 @@ def test_smb_router_ledger_and_scope(tmp_path: Any, monkeypatch: Any) -> None:
         ).status_code
         == 404
     )
+
+
+def test_ui_exposes_the_share_delta() -> None:
+    from pathlib import Path
+
+    web = Path(__file__).resolve().parents[1] / "h4k" / "web"
+    html = (web / "index.html").read_text(encoding="utf-8")
+    js = (web / "app.js").read_text(encoding="utf-8")
+
+    assert 'id="btn-smb-delta"' in html
+    assert 'data-testid="btn-smb-delta"' in html
+    assert 'id="btn-smb-delta-digest"' in html
+    assert 'data-testid="btn-smb-delta-digest"' in html
+    assert 'id="smb-delta-before"' in html and 'id="smb-delta-after"' in html
+    assert 'id="smb-delta-body"' in html
+    assert "$('btn-smb-delta').addEventListener('click', diffSmbShares)" in js
+    assert (
+        "$('btn-smb-delta-digest').addEventListener('click', diffSmbSharesDigest)" in js
+    )
+    assert "/api/smb/shares/delta/digest" in js
+    assert "/api/smb/shares/delta" in js
+    assert 'data-cmd="sharesdelta"' in html
+    assert 'data-cmd="sharesdeltadigest"' in html

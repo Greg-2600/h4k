@@ -218,6 +218,13 @@
               <span class="muted" id="smb-status" data-testid="smb-status"></span>
             </div>
             <div id="smb-body" data-testid="smb-body" class="muted">Null-session share inventory for one host you own.</div>
+            <div class="row">
+              <input type="file" id="smb-delta-before" data-testid="smb-delta-before" accept=".json,application/json" title="Older SMB share-ledger snapshot JSON" />
+              <input type="file" id="smb-delta-after" data-testid="smb-delta-after" accept=".json,application/json" title="Newer SMB share-ledger snapshot JSON" />
+              <button class="btn" id="btn-smb-delta" data-testid="btn-smb-delta" title="Offline diff of two share-ledger snapshots">Diff snapshots</button>
+              <button class="btn" id="btn-smb-delta-digest" data-testid="btn-smb-delta-digest" title="Download the share-ledger delta as a Markdown retest handoff">Delta digest (.md)</button>
+            </div>
+            <div id="smb-delta-body" data-testid="smb-delta-body" class="muted">Compare two share-ledger snapshot JSON files: added, removed and access-changed shares (offline, read-only).</div>
           </div>
         </div>
         <div class="card">
@@ -1040,6 +1047,8 @@
         <div class="cmd-item" data-cmd="wpscan" data-tab="recon" data-btn="btn-wpscan"><span>Recon: WPScan WordPress assessment</span></div>
         <div class="cmd-item" data-cmd="smb" data-tab="recon" data-btn="btn-smb-enum"><span>Recon: enumerate SMB shares (read-only)</span></div>
         <div class="cmd-item" data-cmd="sharesdigest" data-tab="recon" data-btn="btn-shares-digest"><span>Recon: SMB share ledger as Markdown digest</span></div>
+        <div class="cmd-item" data-cmd="sharesdelta" data-tab="recon" data-btn="btn-smb-delta"><span>Recon: diff two SMB share ledger snapshots</span></div>
+        <div class="cmd-item" data-cmd="sharesdeltadigest" data-tab="recon" data-btn="btn-smb-delta-digest"><span>Recon: SMB share ledger delta as Markdown digest</span></div>
         <div class="cmd-item" data-cmd="snmpaudit" data-tab="recon" data-btn="btn-snmp-audit"><span>Recon: SNMP community + walk hygiene</span></div>
         <div class="cmd-item" data-cmd="intel" data-tab="recon" data-btn="btn-intel-import"><span>Recon: intel import (BYO Shodan/Censys JSON)</span></div>
         <div class="cmd-item" data-cmd="spider" data-tab="recon" data-btn="btn-spider"><span>Recon: DAST spider crawl (same-origin + auth)</span></div>
