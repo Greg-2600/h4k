@@ -1,5 +1,30 @@
 # h4k — Release Notes
 
+## Next up — offline snapshot diff Markdown digest
+
+The offline engagement snapshot diff now renders as a bounded Markdown handoff.
+`POST /api/engagement/snapshot-diff/digest` takes the same
+`before`/`after`/`before_paths`/`after_paths` body as
+`POST /api/engagement/snapshot-diff` and returns:
+
+- `markdown`: from/to labels and change status, summary counts, bounded
+  added/removed/changed tables for hosts (OS/vendor/technology changes),
+  services, findings, verified credentials (account + service only) and
+  objectives, plus attack-path count, score and foothold deltas, with
+  pipes/backticks escaped for safe pasting.
+- `filename` (`h4k-snapshot-diff.md`) plus `changed`, `from`, `to`, `summary`
+  and `paths`.
+- Identical input always renders byte-identical Markdown.
+
+Pure and offline: no engagement store, clock, network, model or password
+copying. Malformed snapshots/JSON/path summaries are 400, schema violations
+422.
+
+Tests: `tests/test_engagement_snapshot_diff.py` covers the digest content
+(every added/removed/changed section, path deltas, escaping), unchanged/empty
+sides, row bounds and determinism, the HTTP contract (200/400/422) and that the
+digest route never touches the engagement store or leaks passwords.
+
 ## Next up — finding workflow board Markdown digest
 
 The offline finding-workflow board now renders as a bounded Markdown handoff.

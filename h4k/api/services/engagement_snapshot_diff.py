@@ -10,12 +10,15 @@ to account + service pairs so passwords are never copied into the diff.
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from typing import Any
 
 from services.engagement_compare import diff_engagement_snapshots
 
 MAX_SNAPSHOT_BYTES = 2 * 1024 * 1024
 MAX_SNAPSHOT_ROWS = 5000
+MAX_DIGEST_ROWS = 40
+DIGEST_FILENAME = "h4k-snapshot-diff.md"
 SNAPSHOT_SECTIONS = (
     "assets",
     "services",
@@ -167,3 +170,264 @@ def diff_offline_snapshots(
     result["from"] = _meta(before_snap)
     result["to"] = _meta(after_snap)
     return result
+
+
+def _inline(value: Any) -> str:
+    if isinstance(value, (list, tuple)):
+        return ", ".join(str(item) for item in value)
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, dict):
+        return json.dumps(value, sort_keys=True, separators=(",", ":"))
+    return str(value or "")
+
+
+def _cell(value: Any, limit: int = 120) -> str:
+    """One Markdown table cell: whitespace collapsed, pipes/backticks tamed."""
+    text = " ".join(_inline(value).split())
+    return text.replace("|", "\\|").replace("`", "'")[:limit]
+
+
+def _row_table(rows: list[dict[str, Any]], columns: tuple[str, ...]) -> list[str]:
+    lines = [
+        "| " + " | ".join(columns) + " |",
+        "| " + " | ".join("---" for _ in columns) + " |",
+    ]
+    for row in rows[:MAX_DIGEST_ROWS]:
+        lines.append("| " + " | ".join(_cell(row.get(c)) for c in columns) + " |")
+    if len(rows) > MAX_DIGEST_ROWS:
+        lines.append(
+            "| "
+            + " | ".join(
+                ["…"]
+                + [f"{len(rows) - MAX_DIGEST_ROWS} more row(s) omitted"]
+                + [""] * (len(columns) - 2)
+            )
+            + " |"
+        )
+    return lines
+
+
+def _change_summary(
+    before: Mapping[str, Any], after: Mapping[str, Any], fields: tuple[str, ...]
+) -> str:
+    parts = []
+    for field in fields:
+        old = before.get(field)
+        new = after.get(field)
+        if old != new:
+            parts.append(f"{field}: {_inline(old)} → {_inline(new)}")
+    return "; ".join(parts)
+
+
+def _section(
+    title: str,
+    rows: list[dict[str, Any]],
+    columns: tuple[str, ...],
+    empty_text: str,
+) -> list[str]:
+    lines = ["", f"## {title} ({len(rows)})", ""]
+    if not rows:
+        return [*lines, empty_text]
+    return [*lines, *_row_table(rows, columns)]
+
+
+def _meta_label(value: Any) -> str:
+    meta = value if isinstance(value, Mapping) else {}
+    name = str(meta.get("name") or "")
+    ident = str(meta.get("id") or "")
+    if name and ident:
+        return f"{name} (`{ident}`)"
+    return name or ident or "none"
+
+
+def render_digest(report: Mapping[str, Any]) -> str:
+    """Render a ``diff_offline_snapshots`` report as a bounded Markdown digest.
+
+    The digest is intentionally compact: from/to labels and change status,
+    summary counts, bounded added/removed/changed tables for hosts, services,
+    findings, verified credentials and objectives, plus attack-path count and
+    score deltas. It is pure — the report it reads is already computed from
+    operator-supplied snapshots, credentials carry account + service only (no
+    passwords), no store/clock/network is touched and identical input always
+    renders identical Markdown.
+    """
+    summary = report.get("summary") or {}
+    hosts = report.get("hosts") or {}
+    services = report.get("services") or {}
+    vulns = report.get("vulns") or {}
+    credentials = report.get("credentials") or {}
+    jewels = report.get("crown_jewels") or {}
+    paths = report.get("paths") or {}
+    path_from = paths.get("from") or {}
+    path_to = paths.get("to") or {}
+
+    lines = [
+        "# Engagement snapshot diff",
+        "",
+        "- Source: offline engagement snapshot diff",
+        f"- From: {_cell(_meta_label(report.get('from')), limit=160)}",
+        f"- To: {_cell(_meta_label(report.get('to')), limit=160)}",
+        f"- Changed: {'yes' if report.get('changed') else 'no'}",
+        f"- Hosts: +{int(summary.get('hosts_added', 0))} / "
+        f"-{int(summary.get('hosts_removed', 0))} / "
+        f"~{int(summary.get('hosts_changed', 0))}",
+        f"- Services: +{int(summary.get('services_added', 0))} / "
+        f"-{int(summary.get('services_removed', 0))} / "
+        f"~{int(summary.get('services_changed', 0))}",
+        f"- Findings: +{int(summary.get('vulns_added', 0))} / "
+        f"cleared {int(summary.get('vulns_cleared', 0))} / "
+        f"re-rated {int(summary.get('vulns_changed', 0))}",
+        f"- Verified credentials: "
+        f"+{int(summary.get('credentials_added', 0))} / "
+        f"-{int(summary.get('credentials_removed', 0))}",
+        f"- Objectives: +{int(summary.get('crown_jewels_added', 0))} / "
+        f"-{int(summary.get('crown_jewels_removed', 0))}",
+        f"- Attack paths: {int(path_from.get('paths', 0))} → "
+        f"{int(path_to.get('paths', 0))} "
+        f"(delta {int(paths.get('paths_delta', 0)):+d})",
+        f"- Best path score: {int(path_from.get('best_score', 0))} → "
+        f"{int(path_to.get('best_score', 0))} "
+        f"(delta {int(paths.get('score_delta', 0)):+d})",
+    ]
+
+    lines += _section(
+        "Hosts added",
+        [{"host": host} for host in (hosts.get("added") or [])],
+        ("host",),
+        "No hosts added.",
+    )
+    lines += _section(
+        "Hosts removed",
+        [{"host": host} for host in (hosts.get("removed") or [])],
+        ("host",),
+        "No hosts removed.",
+    )
+    lines += _section(
+        "Hosts changed",
+        [
+            {
+                "host": row.get("host"),
+                "changes": _change_summary(
+                    row.get("from") or {},
+                    row.get("to") or {},
+                    ("os", "vendor", "technology"),
+                ),
+            }
+            for row in (hosts.get("changed") or [])
+        ],
+        ("host", "changes"),
+        "No hosts changed.",
+    )
+    lines += _section(
+        "Services added",
+        list(services.get("added") or []),
+        ("host", "port", "service", "version"),
+        "No services added.",
+    )
+    lines += _section(
+        "Services removed",
+        list(services.get("removed") or []),
+        ("host", "port", "service", "version"),
+        "No services removed.",
+    )
+    lines += _section(
+        "Services changed",
+        [
+            {
+                "host": row.get("host"),
+                "port": row.get("port"),
+                "changes": _change_summary(
+                    row.get("from") or {},
+                    row.get("to") or {},
+                    ("service", "version"),
+                ),
+            }
+            for row in (services.get("changed") or [])
+        ],
+        ("host", "port", "changes"),
+        "No services changed.",
+    )
+    lines += _section(
+        "Findings added",
+        [
+            {
+                "host": row.get("host"),
+                "finding": row.get("name"),
+                "severity": row.get("severity"),
+                "cwe": row.get("cwe"),
+            }
+            for row in (vulns.get("added") or [])
+        ],
+        ("host", "finding", "severity", "cwe"),
+        "No findings added.",
+    )
+    lines += _section(
+        "Findings cleared",
+        [
+            {
+                "host": row.get("host"),
+                "finding": row.get("name"),
+                "severity": row.get("severity"),
+                "cwe": row.get("cwe"),
+            }
+            for row in (vulns.get("cleared") or [])
+        ],
+        ("host", "finding", "severity", "cwe"),
+        "No findings cleared.",
+    )
+    lines += _section(
+        "Findings changed",
+        [
+            {
+                "host": row.get("host"),
+                "finding": row.get("name"),
+                "changes": _change_summary(
+                    row.get("from") or {}, row.get("to") or {}, ("severity",)
+                ),
+            }
+            for row in (vulns.get("changed") or [])
+        ],
+        ("host", "finding", "changes"),
+        "No findings changed.",
+    )
+    lines += _section(
+        "Verified credentials added",
+        list(credentials.get("added") or []),
+        ("user", "service"),
+        "No verified credentials added.",
+    )
+    lines += _section(
+        "Verified credentials removed",
+        list(credentials.get("removed") or []),
+        ("user", "service"),
+        "No verified credentials removed.",
+    )
+    lines += _section(
+        "Objectives added",
+        list(jewels.get("added") or []),
+        ("host", "label", "value", "criticality"),
+        "No objectives added.",
+    )
+    lines += _section(
+        "Objectives removed",
+        list(jewels.get("removed") or []),
+        ("host", "label", "value", "criticality"),
+        "No objectives removed.",
+    )
+
+    lines += [
+        "",
+        "## Attack paths",
+        "",
+        f"- Paths: {int(path_from.get('paths', 0))} → "
+        f"{int(path_to.get('paths', 0))} "
+        f"(delta {int(paths.get('paths_delta', 0)):+d})",
+        f"- Best path score: {int(path_from.get('best_score', 0))} → "
+        f"{int(path_to.get('best_score', 0))} "
+        f"(delta {int(paths.get('score_delta', 0)):+d})",
+        f"- Footholds: {int(path_from.get('footholds', 0))} → "
+        f"{int(path_to.get('footholds', 0))} "
+        f"(delta {int(paths.get('footholds_delta', 0)):+d})",
+    ]
+    return "\n".join(lines) + "\n"
