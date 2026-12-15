@@ -1635,6 +1635,19 @@ async function runSmbEnum() {
   } catch (e) { $('smb-body').textContent = `smb enum failed: ${e.message}`; }
 }
 
+async function downloadSharesDigest() {
+  const engId = await currentEngagementId();
+  if (!engId) { log('set an active scope first', 'warn'); return; }
+  $('smb-body').textContent = 'rendering share ledger digest…';
+  try {
+    const res = await apiOrThrow(`/api/engagement/${engId}/shares/digest`);
+    downloadText(res.filename || 'h4k-shares.md', res.markdown || '', 'text/markdown');
+    const summary = `${res.count || 0} share(s) across ${res.host_count || 0} host(s)`;
+    $('smb-body').innerHTML = `<div data-testid="smb-digest-done">${esc(`downloaded ${res.filename || 'Markdown digest'} — ${summary}`)}</div>`;
+    log(`smb share ledger digest: ${summary}`, 'success');
+  } catch (e) { $('smb-body').textContent = `share ledger digest failed: ${e.message}`; }
+}
+
 async function runIntelImport() {
   const raw = $('intel-json').value.trim();
   if (!raw) { log('intel import needs JSON', 'warn'); return; }
@@ -3420,6 +3433,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-nse-run').addEventListener('click', runNse);
   $('btn-cpe').addEventListener('click', runCpeCorrelate);
   $('btn-smb-enum').addEventListener('click', runSmbEnum);
+  $('btn-shares-digest').addEventListener('click', downloadSharesDigest);
   $('btn-snmp-audit').addEventListener('click', auditSnmp);
   $('btn-gobuster').addEventListener('click', runGobuster);
   $('btn-ffuf').addEventListener('click', runFfuf);
