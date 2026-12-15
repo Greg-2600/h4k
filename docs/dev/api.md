@@ -38,6 +38,7 @@ Conventions:
 | `POST` | `/api/vulnleads` | EOL/old-version leads |
 | `GET` | `/api/cpe/correlate?service=&product=&version=&vendor=` | CPE 2.3 identity + version-aware CVE matches (offline) |
 | `POST` | `/api/nuclei` | Nuclei templates (opt-in) |
+| `POST` | `/api/tls/inventory/digest` | Offline Markdown digest of a saved TLS certificate inventory (`{inventory, label?}`; saved result, entry list, raw JSON, content envelope or `None`): expiry/self-signed/weak leads, whitelisted rows, bounded tables; no live handshake, store, clock, network or credential material |
 
 ### Modes and depth
 

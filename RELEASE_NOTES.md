@@ -1,5 +1,27 @@
 # h4k — Release Notes
 
+## Next up — TLS certificate inventory Markdown digest
+
+`POST /api/tls/inventory/digest` renders a saved TLS certificate inventory as a
+bounded, pastable Markdown handoff. The request accepts the saved
+`POST /api/tls/inventory` result (`{"entries": [...]}`), a bare entry list, raw
+JSON text, a content envelope or `None` via `inventory`, plus an optional
+`label`, and returns `markdown`, `filename` (`h4k-tls-inventory.md`), `label`,
+`count`, `hosts`, `ok`, `failed`, `lead_count`, `lead_levels`, `self_signed`,
+`returned`, `truncated`, `skipped_rows` and `read_only`. The digest whitelists
+certificate/lead fields only (host, port, status, TLS version/cipher/bits,
+subject/issuer CN, self-signed, not-after, fingerprint and bounded leads —
+stray credential or token fields are dropped), sorts rows deterministically,
+escapes Markdown table cells, caps the table at 40 rows with an omitted note,
+and reports malformed rows under a bounded skipped-rows section. No live
+handshake, engagement store write, clock read, network call or credential
+material is involved; invalid JSON/shape is 400 and schema violations 422.
+
+Tests: `tests/test_cert_inventory.py` covers the digest report/render helpers
+(whitelisting/no credential leak, lead levels, determinism, input shapes,
+escaping/row bounds, malformed rows and bad input) plus the HTTP route (200,
+read-only, 400/422).
+
 ## Next up — SMB share ledger delta Markdown digest
 
 `POST /api/smb/shares/delta/digest` renders the offline SMB share-ledger delta

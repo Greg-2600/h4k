@@ -1012,11 +1012,24 @@ sandboxed (D5/D24). None is claimed by an open PR.
       two snapshot JSON file pickers, a digest download and a palette entry;
       pure UI over the offline endpoints, no store write, clock, network or
       credential material.
-- [ ] **TLS certificate inventory Markdown digest** [debt] — render the
+- [x] **TLS certificate inventory Markdown digest** [debt] — render the
       existing multi-host TLS certificate inventory (expiry/self-signed/weak
       cipher leads, scope-safe rows) as a bounded pastable Markdown handoff;
       pure offline, no live handshake, store write, clock or credential
       material.
+      (done: `services/cert_inventory.py` `build_inventory_digest(value)` +
+      `render_inventory_digest(report)` accept a saved
+      `POST /api/tls/inventory` result, bare entry list, raw JSON, content
+      envelope or `None`, whitelist certificate/lead fields (host, port,
+      status, TLS version/cipher/bits, subject/issuer CN, self-signed,
+      not-after, fingerprint, bounded leads; stray credential/token fields
+      dropped), sort deterministically, count hosts/ok/failed/leads by level,
+      escape Markdown cells, cap at 40 rows with an omitted note and report
+      malformed rows; `POST /api/tls/inventory/digest` (400 bad JSON/shape,
+      422 schema) returns `markdown` + `h4k-tls-inventory.md` + counts/
+      `read_only` and touches no live handshake, store, clock, network or
+      credential material; unit + API `test_cert_inventory*`. Offline only —
+      no live handshake, store write, clock or credential material.)
 - [x] **Offline snapshot diff Markdown digest** [debt] — render the existing
       offline engagement snapshot diff as a bounded Markdown handoff
       (added/cleared/changed host/service/finding/credential/objective tables

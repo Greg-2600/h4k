@@ -17,6 +17,7 @@ One line per service: what it does, what it touches, and how to test it.
 | fingerprint (`routers/scan.py` + `toolkit.py` nmap) | service/version/OS detection (`-sS -sV -O`) | shells out (`nmap`) | stub `ToolkitRunner.run_tool`; results merged into `neighbors.db` |
 | `cve_lookup.py` | banner-aware CVE matching | refreshes `cves.json` (network) | set `H4K_REFRESH_CVE=0`; `CveDb.refresh()` is monkeypatched in tests |
 | `cpe.py` | banner fields → CPE 2.3 identity + version-aware CVE correlation | none (reuses the bundled CVE snapshot) | pure; inject `CveDb` via `correlate(..., db=...)` |
+| `cert_inventory.py` | TLS cert inventory across hosts (expiry/self-signed/weak leads, scope-enforced ledger) + pure offline bounded Markdown inventory digest | live handshake only in `POST /api/tls/inventory`; digest is pure | `inventory(...)`, `build_inventory_digest(value)`, `render_inventory_digest(report)` |
 | `creds.py` | default-credential matching | none | pure |
 | `vulnleads.py` | EOL / old-version heuristics | none | pure |
 | `security.py` | traceroute + exposure posture | shells out (`traceroute`) | stub the subprocess |

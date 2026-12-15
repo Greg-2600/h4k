@@ -2,10 +2,21 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from typing import Any
 
-from services.cert_inventory import cert_leads, days_until, inventory, sandbox_inventory
+import pytest
+from services.cert_inventory import (
+    INVENTORY_DIGEST_FILENAME,
+    MAX_DIGEST_ROWS,
+    build_inventory_digest,
+    cert_leads,
+    days_until,
+    inventory,
+    render_inventory_digest,
+    sandbox_inventory,
+)
 
 
 def _probe(**kw: Any) -> dict[str, Any]:
@@ -98,6 +109,164 @@ def test_sandbox_inventory() -> None:
     assert out["count"] == 2 and out["sandbox"] is True
 
 
+def test_inventory_digest_renders_whitelisted_rows_and_leads() -> None:
+    result = {
+        "targets": ["10.0.0.5", "10.0.0.9"],
+        "entries": [
+            {
+                "host": "10.0.0.9",
+                "port": 8443,
+                "ok": False,
+                "error": "connection refused",
+                "leads": [],
+                "token": "secret-token-value",
+            },
+            {
+                "host": "10.0.0.5",
+                "port": 443,
+                "ok": True,
+                "version": "TLSv1.2",
+                "cipher": "ECDHE-RSA-AES128-GCM-SHA256",
+                "cipher_bits": 128,
+                "cert": {
+                    "subject": {"CN": "web01"},
+                    "issuer": {"CN": "Corp | CA"},
+                    "self_signed": False,
+                    "not_after": "Jan 11 00:00:00 2026 GMT",
+                },
+                "fingerprint": "fp-abc",
+                "leads": [
+                    {"level": "high", "lead": "certificate expired"},
+                    {"level": "medium", "lead": "weak protocol TLSv1.1"},
+                    {"level": "custom", "lead": "odd level normalized"},
+                ],
+                "password": "should-never-leak",
+            },
+            {
+                "host": "10.0.0.2",
+                "port": 443,
+                "ok": True,
+                "version": "TLSv1.3",
+                "cipher": "TLS_AES_256_GCM_SHA384",
+                "cipher_bits": 256,
+                "cert": {
+                    "subject": {"CN": "self.lab"},
+                    "issuer": {"CN": "self.lab"},
+                    "self_signed": True,
+                    "not_after": "",
+                },
+                "fingerprint": "fp-self",
+                "leads": [{"level": "low", "lead": "self-signed certificate"}],
+            },
+        ],
+    }
+    report = build_inventory_digest(result, label="acme")
+    assert report["label"] == "acme"
+    assert report["count"] == 3
+    assert report["hosts"] == 3
+    assert report["ok"] == 2
+    assert report["failed"] == 1
+    assert report["lead_count"] == 4
+    assert report["lead_levels"] == {"high": 1, "medium": 1, "low": 1, "info": 1}
+    assert report["self_signed"] == 1
+    assert report["returned"] == 3
+    assert report["truncated"] is False
+    assert report["read_only"] is True
+    assert [row["host"] for row in report["rows"]] == [
+        "10.0.0.2",
+        "10.0.0.5",
+        "10.0.0.9",
+    ]
+    assert "should-never-leak" not in str(report)
+    assert "secret-token-value" not in str(report)
+    assert "password" not in str(report)
+
+    markdown = render_inventory_digest(report)
+    assert markdown == render_inventory_digest(report)
+    assert markdown.startswith("# TLS certificate inventory digest — acme\n")
+    assert "- Label: `acme`" in markdown
+    assert "- Hosts: 3" in markdown
+    assert "- Entries: 3 (2 ok, 1 failed)" in markdown
+    assert "- Leads: 4" in markdown
+    assert "- Self-signed: 1" in markdown
+    assert (
+        "| 10.0.0.5 | 443 | ok | TLSv1.2 | ECDHE-RSA-AES128-GCM-SHA256 | 128 "
+        "| web01 | Corp \\| CA | no | Jan 11 00:00:00 2026 GMT | fp-abc "
+        "| high: certificate expired; medium: weak protocol TLSv1.1; "
+        "info: odd level normalized |"
+    ) in markdown
+    assert "| 10.0.0.9 | 8443 | failed |" in markdown
+    assert "| connection refused |" in markdown
+    assert "should-never-leak" not in markdown
+    assert "secret-token-value" not in markdown
+    assert "no live handshake, store write, credential material or clock" in markdown
+
+
+def test_inventory_digest_accepts_all_input_shapes() -> None:
+    entries = [
+        {
+            "host": "10.0.0.5",
+            "port": 443,
+            "ok": True,
+            "fingerprint": "fp",
+            "leads": [],
+        }
+    ]
+    for value in (
+        entries,
+        {"entries": entries},
+        json.dumps({"entries": entries}),
+        {"content": json.dumps(entries)},
+        {"content": {"entries": entries}},
+    ):
+        report = build_inventory_digest(value)
+        assert report["count"] == 1
+        assert report["ok"] == 1
+    empty = build_inventory_digest(None)
+    assert empty["count"] == 0
+    markdown = render_inventory_digest(empty)
+    assert "No inventory entries recorded." in markdown
+    assert build_inventory_digest("")["count"] == 0
+
+
+def test_inventory_digest_reports_malformed_and_caps_rows() -> None:
+    rows: list[Any] = [{"host": ""}, "not-an-object", {}]
+    rows += [
+        {"host": f"10.0.1.{i}", "port": 443, "ok": True, "leads": []}
+        for i in range(MAX_DIGEST_ROWS + 5)
+    ]
+    report = build_inventory_digest(rows)
+    assert report["skipped_rows"] == 3
+    assert report["errors_truncated"] is False
+    assert report["count"] == MAX_DIGEST_ROWS + 5
+    assert report["returned"] == MAX_DIGEST_ROWS
+    assert report["truncated"] is True
+    markdown = render_inventory_digest(report)
+    assert "## Skipped rows (3)" in markdown
+    assert "| … | 5 more row(s) omitted |" in markdown
+
+    too_many_errors = [f"bad-{i}" for i in range(25)]
+    noisy = build_inventory_digest(too_many_errors)
+    assert noisy["skipped_rows"] == 25
+    assert noisy["errors_truncated"] is True
+    assert "more omitted" in render_inventory_digest(noisy)
+
+
+def test_inventory_digest_rejects_bad_input() -> None:
+    with pytest.raises(ValueError, match="not valid JSON"):
+        build_inventory_digest("{not json")
+    with pytest.raises(ValueError, match="inventory result"):
+        build_inventory_digest(123)
+    with pytest.raises(ValueError, match="inventory result"):
+        build_inventory_digest({"rows": []})
+    with pytest.raises(ValueError, match="entries must be a list"):
+        build_inventory_digest({"entries": "bad"})
+    with pytest.raises(ValueError, match="exceeds"):
+        build_inventory_digest(" " * (2 * 1024 * 1024 + 1))
+    with pytest.raises(ValueError, match="exceeds 5000 entries"):
+        build_inventory_digest([{"host": "x"}] * 5001)
+
+
 def test_inventory_router(tmp_path: Any, monkeypatch: Any) -> None:
     from contextlib import asynccontextmanager
 
@@ -120,7 +289,29 @@ def test_inventory_router(tmp_path: Any, monkeypatch: Any) -> None:
     c = TestClient(main_module.app)
     r = c.post("/api/tls/inventory", json={"targets": ["10.0.0.5"]})
     assert r.status_code == 200, r.text
-    assert r.json()["count"] == 1
+    inventory_body = r.json()
+    assert inventory_body["count"] == 1
+    digest = c.post(
+        "/api/tls/inventory/digest",
+        json={"inventory": inventory_body, "label": "acme"},
+    )
+    assert digest.status_code == 200, digest.text
+    dbody = digest.json()
+    assert dbody["fmt"] == "md"
+    assert dbody["filename"] == INVENTORY_DIGEST_FILENAME
+    assert dbody["label"] == "acme"
+    assert dbody["count"] == 1 and dbody["ok"] == 1
+    assert dbody["failed"] == 0 and dbody["lead_count"] == 0
+    assert dbody["read_only"] is True
+    assert dbody["truncated"] is False
+    assert "# TLS certificate inventory digest — acme" in dbody["markdown"]
+    assert (
+        c.post("/api/tls/inventory/digest", json={"inventory": "{not json"}).status_code
+        == 400
+    )
+    assert (
+        c.post("/api/tls/inventory/digest", json={"inventory": 123}).status_code == 422
+    )
     eid = c.post(
         "/api/engagement", json={"name": "acme", "scope": ["10.10.10.0/24"]}
     ).json()["id"]
