@@ -1734,6 +1734,22 @@ class AssetInventoryDeltaRequest(BaseModel):
     after: str | dict[str, Any] | None = None
 
 
+class EngagementSnapshotDiffRequest(BaseModel):
+    """Two exported engagement snapshots to diff offline (nothing is stored).
+
+    Each side is a `GET /api/engagement/{id}/export` snapshot object, raw JSON
+    text, a content envelope (`{"content": ...}`) or `None` for an empty
+    snapshot. Optional path summaries (`{"summary": {"paths", "best_score",
+    "footholds", "crown_jewels"}}` or the flat summary) supply attack-path
+    count/score deltas; an embedded snapshot `paths` object is also honored.
+    """
+
+    before: str | dict[str, Any] | None = None
+    after: str | dict[str, Any] | None = None
+    before_paths: dict[str, Any] | None = None
+    after_paths: dict[str, Any] | None = None
+
+
 # ---- PCAP → deterministic seeds + opt-in replay (#60) ----
 class PcapSeedRequest(BaseModel):
     """Paste a classic pcap as base64; replay is explicit and lab-only."""
