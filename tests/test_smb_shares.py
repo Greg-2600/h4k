@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 from services.smb_shares import (
+    DELTA_DIGEST_FILENAME,
     MAX_DELTA_ROWS,
     MAX_DIGEST_ROWS,
     MAX_REPORTED_ERRORS,
@@ -17,6 +18,7 @@ from services.smb_shares import (
     enumerate_shares,
     parse_smbclient,
     parse_smbmap,
+    render_delta_digest,
     render_digest,
     sandbox_shares,
     share_access_flags,
@@ -543,6 +545,147 @@ def test_shares_delta_duplicates_malformed_and_bounds() -> None:
         diff_shares({"content": 3}, [])
 
 
+def test_shares_delta_digest_renders_movement() -> None:
+    before = [
+        {
+            "host": "10.0.0.5",
+            "share": "public",
+            "type": "Disk",
+            "comment": "lab drop",
+            "access": "READ ONLY",
+            "password": "s3cret-value",
+        },
+        {
+            "host": "10.0.0.5",
+            "share": "C$",
+            "type": "Disk",
+            "comment": "Default share",
+            "access": "NO ACCESS",
+            "user": "alice",
+        },
+        {
+            "host": "10.0.0.9",
+            "share": "old",
+            "type": "Disk",
+            "comment": "gone",
+            "access": "READ",
+            "token": "tok-123",
+        },
+    ]
+    after = [
+        {
+            "host": "10.0.0.5",
+            "share": "public",
+            "type": "Disk",
+            "comment": "lab drop",
+            "access": "READ+WRITE",
+        },
+        {
+            "host": "10.0.0.5",
+            "share": "c$",
+            "type": "Disk",
+            "comment": "Default share",
+            "access": "NO ACCESS",
+        },
+        {
+            "host": "10.0.0.6",
+            "share": "drop",
+            "type": "Disk",
+            "comment": "",
+            "access": "WRITE ONLY",
+            "credential": "never-echo-me",
+        },
+    ]
+    report = diff_shares(before, after)
+    digest = render_delta_digest(report)
+    assert digest.startswith("# SMB share ledger retest digest\n")
+    assert "- Before: 3 share(s)" in digest
+    assert "- After: 3 share(s)" in digest
+    assert "- Delta: 0 share(s)" in digest
+    assert "- Added: 1 (only in the retest)" in digest
+    assert "- Removed: 1 (absent from the retest)" in digest
+    assert "- Access changed: 1" in digest
+    assert "- Unchanged: 1" in digest
+    assert "- Changed: yes" in digest
+    assert "## Added (1)" in digest
+    assert "| 10.0.0.6 | drop | Disk | WRITE ONLY | write |  |" in digest
+    assert "## Removed (1)" in digest
+    assert "| 10.0.0.9 | old | Disk | READ | read | gone |" in digest
+    assert "## Access changed (1)" in digest
+    assert (
+        "| 10.0.0.5 | public | READ ONLY | READ+WRITE | read | read, write |" in digest
+    )
+    assert "No malformed rows." in digest
+    for secret in ("s3cret-value", "alice", "tok-123", "never-echo-me"):
+        assert secret not in digest
+    # Input order must not change the rendered digest.
+    reversed_report = diff_shares(list(reversed(before)), list(reversed(after)))
+    assert render_delta_digest(reversed_report) == digest
+
+
+def test_shares_delta_digest_unchanged_and_empty() -> None:
+    rows = [{"host": "10.0.0.5", "share": "public", "access": "READ"}]
+    digest = render_delta_digest(diff_shares(rows, rows))
+    assert "- Changed: no" in digest
+    assert "- Added: 0 (only in the retest)" in digest
+    assert "- Removed: 0 (absent from the retest)" in digest
+    assert "- Access changed: 0" in digest
+    assert "No shares added." in digest
+    assert "No shares removed." in digest
+    assert "No access changes." in digest
+
+    empty = render_delta_digest(diff_shares(None, ""))
+    assert "- Before: 0 share(s)" in empty
+    assert "- After: 0 share(s)" in empty
+    assert "- Changed: no" in empty
+
+
+def test_shares_delta_digest_bounds_escapes_and_reports_errors() -> None:
+    before = [
+        {
+            "host": "10.0.0.5",
+            "share": f"old|name`{i}",
+            "type": "Disk|Server",
+            "comment": "pipe|comment`x",
+            "access": "READ",
+        }
+        for i in range(MAX_DIGEST_ROWS + 2)
+    ]
+    after = [
+        {
+            "host": "10.0.0.6",
+            "share": f"new|name`{i}",
+            "type": "Disk",
+            "comment": "fresh",
+            "access": "WRITE",
+        }
+        for i in range(MAX_DIGEST_ROWS + 3)
+    ]
+    digest = render_delta_digest(diff_shares(before, after))
+    assert "old\\|name'0" in digest
+    assert "Disk\\|Server" in digest
+    assert "pipe\\|comment'x" in digest
+    assert "new\\|name'0" in digest
+    assert "2 more row(s) omitted" in digest  # removed table (42 -> 40)
+    assert "3 more row(s) omitted" in digest  # added table (43 -> 40)
+
+    many_errors = [{"host": "", "share": f"s{i}"} for i in range(25)]
+    bad = render_delta_digest(
+        diff_shares(
+            [
+                {"host": "10.0.0.5", "share": "dup", "access": "READ"},
+                {"host": "10.0.0.5", "share": "DUP", "access": "WRITE"},
+                *many_errors,
+            ],
+            [],
+        )
+    )
+    assert "- Before: 1 duplicate row(s)" in bad
+    assert "- Before duplicate keys: `10.0.0.5\\dup`" in bad
+    assert "## Skipped rows (25)" in bad
+    assert "- … 5 more omitted" in bad
+
+
 def test_shares_delta_snapshot_size_cap(monkeypatch: Any) -> None:
     monkeypatch.setattr("services.smb_shares.MAX_SNAPSHOT_BYTES", 40)
     with pytest.raises(ValueError, match="exceeds 40 bytes"):
@@ -637,6 +780,45 @@ def test_smb_router_ledger_and_scope(tmp_path: Any, monkeypatch: Any) -> None:
     )
     assert (
         c.post("/api/smb/shares/delta", json={"before": 123, "after": []}).status_code
+        == 422
+    )
+
+    delta_digest = c.post(
+        "/api/smb/shares/delta/digest",
+        json={"before": {"shares": before_shares}, "after": {"shares": after_shares}},
+    )
+    assert delta_digest.status_code == 200, delta_digest.text
+    dd = delta_digest.json()
+    assert dd["fmt"] == "md"
+    assert dd["filename"] == DELTA_DIGEST_FILENAME == "h4k-shares-delta.md"
+    assert dd["changed"] is True
+    assert dd["before_shares"] == 3
+    assert dd["after_shares"] == 4
+    assert dd["count_delta"] == 1
+    assert dd["added_count"] == 1
+    assert dd["removed_count"] == 0
+    assert dd["access_changed_count"] == 1
+    assert dd["unchanged_count"] == 2
+    assert dd["read_only"] is True
+    assert dd["truncated"] is False
+    assert "pw" not in str(dd)
+    assert "# SMB share ledger retest digest" in dd["markdown"]
+    assert (
+        "| 10.0.0.5 | public | READ ONLY | READ+WRITE | read | read, write |"
+        in dd["markdown"]
+    )
+    assert store.shares(eid) == before_shares
+    assert (
+        c.post(
+            "/api/smb/shares/delta/digest",
+            json={"before": "{not json", "after": []},
+        ).status_code
+        == 400
+    )
+    assert (
+        c.post(
+            "/api/smb/shares/delta/digest", json={"before": 123, "after": []}
+        ).status_code
         == 422
     )
 

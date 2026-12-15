@@ -1,5 +1,27 @@
 # h4k — Release Notes
 
+## Next up — SMB share ledger delta Markdown digest
+
+`POST /api/smb/shares/delta/digest` renders the offline SMB share-ledger delta
+as a bounded, pastable Markdown retest handoff. It accepts the same
+`{before, after}` bodies as `POST /api/smb/shares/delta` (row lists,
+`shares`/`rows` envelopes, raw JSON text, content envelopes or `None`) and
+returns `markdown`, `filename` (`h4k-shares-delta.md`), `changed`,
+`before_shares`, `after_shares`, `count_delta`, `added_count`, `removed_count`,
+`access_changed_count`, `unchanged_count`, `returned`, `truncated`,
+`error_count` and `read_only`. The digest shows per-side counts and the delta,
+whitelisted added/removed tables (host, share, type, stored access, normalized
+flags, comment) and an access-changed table (`before`/`after` access and
+flags), escaping Markdown table cells, capping each table at 40 rows with an
+omitted note, and reporting duplicate counts/keys and bounded skipped-row
+errors. Credential fields are never echoed; no store, clock, network or model
+is touched. Invalid JSON/shape is 400 and schema violations 422.
+
+Tests: `tests/test_smb_shares.py` covers digest rendering (counts, tables,
+whitelisting/no credential leak, determinism), unchanged/empty snapshots,
+escaping/row bounds and duplicate/skipped-row reporting, plus the HTTP route
+(200, read-only, 400/422).
+
 ## Next up — Attack-surface Markdown digest
 
 `GET /api/engagement/{id}/attack-surface/digest` renders the stored per-host

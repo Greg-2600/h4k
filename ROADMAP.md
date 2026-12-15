@@ -692,10 +692,21 @@ sandboxed (D5/D24). None is claimed by an open PR.
       `markdown` + `h4k-attack-surface-<id>.md` + counts/bands/top/`read_only`
       without writing the store, calling live tools or reading the clock;
       unit + API `test_attack_surface*`.)
-- [ ] **SMB share ledger delta Markdown digest** [debt] — render the existing
+- [x] **SMB share ledger delta Markdown digest** [debt] — render the existing
       offline share-ledger delta (added, removed and access-changed shares) as
       a bounded pastable Markdown retest handoff; pure offline, no store write,
       clock, network, model or credential material.
+      (done: `services/smb_shares.py` `render_delta_digest(report)` renders the
+      `diff_shares` report deterministically — per-side share counts and
+      delta, added/removed/access-changed tables with whitelisted fields and
+      Markdown cell escaping capped at 40 rows/section with omitted notes,
+      duplicate counts/keys and bounded skipped-row errors; it never echoes
+      credential fields and touches no store, clock, network or model;
+      `POST /api/smb/shares/delta/digest` takes the same `{before, after}`
+      bodies (400 bad JSON/shape, 422 schema), returns `markdown` +
+      `h4k-shares-delta.md` + change counts/`read_only`; unit + API
+      `test_smb_shares.py`. Offline only — no store write, network, clock,
+      model or credential material.)
 - [x] **NTLM relay lab plan** [risk] — complete the `ad_tools.relay_chain`
       stub as an offline, receipt-only plan (`mitm6` + `ntlmrelayx` +
       `secretsdump`) with explicit targets and cancellation, and no live
@@ -996,6 +1007,16 @@ sandboxed (D5/D24). None is claimed by an open PR.
       (finding rows, bulk operations, saved filter results, overdue badge and
       a digest download); pure UI over the offline endpoints, sandbox canned,
       no persistence or wall clock.
+- [ ] **SMB share ledger delta UI card** [wow] — wire the offline
+      share-ledger delta and its Markdown digest into the Recon SMB card with
+      two snapshot JSON file pickers, a digest download and a palette entry;
+      pure UI over the offline endpoints, no store write, clock, network or
+      credential material.
+- [ ] **TLS certificate inventory Markdown digest** [debt] — render the
+      existing multi-host TLS certificate inventory (expiry/self-signed/weak
+      cipher leads, scope-safe rows) as a bounded pastable Markdown handoff;
+      pure offline, no live handshake, store write, clock or credential
+      material.
 - [x] **Offline snapshot diff Markdown digest** [debt] — render the existing
       offline engagement snapshot diff as a bounded Markdown handoff
       (added/cleared/changed host/service/finding/credential/objective tables
