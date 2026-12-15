@@ -1007,11 +1007,29 @@ sandboxed (D5/D24). None is claimed by an open PR.
       (finding rows, bulk operations, saved filter results, overdue badge and
       a digest download); pure UI over the offline endpoints, sandbox canned,
       no persistence or wall clock.
-- [ ] **SMB share ledger delta UI card** [wow] — wire the offline
+- [x] **SMB share ledger delta UI card** [wow] — wire the offline
       share-ledger delta and its Markdown digest into the Recon SMB card with
       two snapshot JSON file pickers, a digest download and a palette entry;
       pure UI over the offline endpoints, no store write, clock, network or
       credential material.
+      (done: Recon → SMB shares gains `smb-delta-before`/`smb-delta-after`
+      JSON file pickers, "Diff snapshots" and "Delta digest (.md)" buttons
+      plus a live summary/row readout over `POST /api/smb/shares/delta` and
+      `POST /api/smb/shares/delta/digest`, and palette entries
+      `sharesdelta` / `sharesdeltadigest`; static UI contract in
+      `test_smb_shares.py` and Selenium `test_smb_ui.py`. Pure UI over the
+      offline endpoints — no store write, clock, network or credential
+      material.)
+- [ ] **AD domain audit Markdown digest** [debt] — render the existing
+      offline AD domain audit (ADCS ESC checks, ticket-forge signals, DCSync
+      replication rights, LAPS exposure, GPO lint) as a bounded pastable
+      Markdown handoff; pure offline, no LDAP/SMB/nmap, file, socket, clock,
+      model or credential material.
+- [ ] **Session recon Markdown digest** [debt] — render the existing offline
+      session post-exploit recon (identity, system facts, network addresses,
+      process endpoint signals, masked loot labels) as a bounded pastable
+      Markdown handoff; pure offline, no session, process, file, socket,
+      clock, model or secret values.
 - [x] **TLS certificate inventory Markdown digest** [debt] — render the
       existing multi-host TLS certificate inventory (expiry/self-signed/weak
       cipher leads, scope-safe rows) as a bounded pastable Markdown handoff;

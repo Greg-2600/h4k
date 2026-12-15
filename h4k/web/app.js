@@ -1648,6 +1648,33 @@ async function downloadSharesDigest() {
   } catch (e) { $('smb-body').textContent = `share ledger digest failed: ${e.message}`; }
 }
 
+async function diffSmbShares() {
+  try {
+    const [before, after] = await Promise.all([
+      readFileText($('smb-delta-before'), 'a JSON file'), readFileText($('smb-delta-after'), 'a JSON file'),
+    ]);
+    const res = await apiOrThrow('/api/smb/shares/delta', { method: 'POST', body: { before, after } });
+    const counts = `+${res.added_count || 0} added · -${res.removed_count || 0} removed · ${res.access_changed_count || 0} access changed`;
+    const rows = [...(res.added || []), ...(res.removed || [])].slice(0, 6)
+      .map((r) => `${r.share} @ ${r.host}`).join(', ');
+    $('smb-delta-body').innerHTML = `<div data-testid="smb-delta-done">${esc(counts)}${rows ? ` — ${esc(rows)}` : ''}${res.errors_truncated ? ' · errors truncated' : ''}</div>`;
+    log(`SMB share delta: ${counts}`, 'success');
+  } catch (e) { $('smb-delta-body').textContent = `share delta failed: ${e.message}`; }
+}
+
+async function diffSmbSharesDigest() {
+  try {
+    const [before, after] = await Promise.all([
+      readFileText($('smb-delta-before'), 'a JSON file'), readFileText($('smb-delta-after'), 'a JSON file'),
+    ]);
+    const res = await apiOrThrow('/api/smb/shares/delta/digest', { method: 'POST', body: { before, after } });
+    downloadText(res.filename || 'h4k-shares-delta.md', res.markdown || '', 'text/markdown');
+    const counts = `+${res.added_count || 0} added · -${res.removed_count || 0} removed · ${res.access_changed_count || 0} access changed`;
+    $('smb-delta-body').innerHTML = `<div data-testid="smb-delta-digest-done">downloaded ${esc(res.filename || 'Markdown digest')} — ${esc(counts)}</div>`;
+    log(`SMB share delta digest: ${counts}`, 'success');
+  } catch (e) { $('smb-delta-body').textContent = `share delta digest failed: ${e.message}`; }
+}
+
 async function runIntelImport() {
   const raw = $('intel-json').value.trim();
   if (!raw) { log('intel import needs JSON', 'warn'); return; }
@@ -3434,6 +3461,8 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-cpe').addEventListener('click', runCpeCorrelate);
   $('btn-smb-enum').addEventListener('click', runSmbEnum);
   $('btn-shares-digest').addEventListener('click', downloadSharesDigest);
+  $('btn-smb-delta').addEventListener('click', diffSmbShares);
+  $('btn-smb-delta-digest').addEventListener('click', diffSmbSharesDigest);
   $('btn-snmp-audit').addEventListener('click', auditSnmp);
   $('btn-gobuster').addEventListener('click', runGobuster);
   $('btn-ffuf').addEventListener('click', runFfuf);
