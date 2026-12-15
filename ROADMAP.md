@@ -914,7 +914,29 @@ sandboxed (D5/D24). None is claimed by an open PR.
       pairs (passwords never copied), and adds `changed` plus from/to labels;
       `POST /api/engagement/snapshot-diff` is pure offline with no store, clock,
       network or model; unit + API `test_engagement_snapshot_diff*`.)
-- [ ] **Finding workflow board Markdown digest** [debt] — render the existing
+- [x] **Finding workflow board Markdown digest** [debt] — render the existing
       finding-workflow todo/doing/done board (severity/due-date order, overdue
       list, saved-filter summary) as a bounded Markdown handoff; pure offline,
       no persistence, wall clock, store or network.
+      (done: `services/finding_workflow.py` `render_digest` renders a bounded
+      Markdown handoff (40 rows per section) from the computed workflow result
+      — as-of date and summary counts, todo/doing/done columns in
+      severity/due-date order, overdue active list and saved-filter summary
+      with criteria, pipes/backticks escaped — with byte-identical output for
+      identical input; `POST /api/source/finding-workflow/digest` takes the
+      same findings/operations/filters/as_of body as the board endpoint (400
+      empty/bad input, 422 schema), returns `markdown` + `h4k-finding-workflow.md`
+      + `as_of`/`findings`/`by_status`/`overdue`/`suppressed`/`unassigned`/
+      `filters`/`changed_findings`, ignores any `engagement_id` and never
+      persists, ledgers or reads the store; unit + API `test_finding_workflow*`.
+      Offline only — no store, clock, network or model.)
+- [ ] **Finding workflow board UI card** [wow] — wire the existing offline
+      finding-workflow board and its Markdown digest into a native Recon card
+      (finding rows, bulk operations, saved filter results, overdue badge and
+      a digest download); pure UI over the offline endpoints, sandbox canned,
+      no persistence or wall clock.
+- [ ] **Offline snapshot diff Markdown digest** [debt] — render the existing
+      offline engagement snapshot diff as a bounded Markdown handoff
+      (added/cleared/changed host/service/finding/credential/objective tables
+      plus path count/score deltas); pure offline, no store, clock, passwords
+      or network.

@@ -22,6 +22,7 @@ filesystem write or external dataset is used.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from datetime import date, datetime
 from typing import Any
 
@@ -41,6 +42,8 @@ MAX_COMMENTS = 2000
 MAX_TAGS = 50
 MAX_TAG_LEN = 40
 MAX_COMMENT_BODY = 4000
+MAX_DIGEST_ROWS = 40
+DIGEST_FILENAME = "h4k-finding-workflow.md"
 DEFAULT_AS_OF = date(2020, 1, 1)
 
 STATUSES = ("todo", "doing", "done")
@@ -636,6 +639,160 @@ def analyze(
         "limitations": LIMITATIONS,
         "sandbox": False,
     }
+
+
+def _cell(value: Any, limit: int = 120) -> str:
+    """One Markdown table cell: whitespace collapsed, pipes/backticks tamed."""
+    text = " ".join(str(value or "").split())
+    return text.replace("|", "\\|").replace("`", "'")[:limit]
+
+
+def _row_table(rows: list[dict[str, Any]], columns: tuple[str, ...]) -> list[str]:
+    lines = [
+        "| " + " | ".join(columns) + " |",
+        "| " + " | ".join("---" for _ in columns) + " |",
+    ]
+    for row in rows[:MAX_DIGEST_ROWS]:
+        lines.append("| " + " | ".join(_cell(row.get(c)) for c in columns) + " |")
+    if len(rows) > MAX_DIGEST_ROWS:
+        lines.append(
+            "| "
+            + " | ".join(
+                ["…"]
+                + [f"{len(rows) - MAX_DIGEST_ROWS} more row(s) omitted"]
+                + [""] * (len(columns) - 2)
+            )
+            + " |"
+        )
+    return lines
+
+
+def _format_criteria(criteria: Mapping[str, Any]) -> str:
+    parts: list[str] = []
+    for key in sorted(criteria):
+        value = criteria[key]
+        if isinstance(value, (list, tuple)):
+            rendered = ", ".join(str(item) for item in value)
+        elif isinstance(value, bool):
+            rendered = "true" if value else "false"
+        else:
+            rendered = str(value)
+        parts.append(f"{key}={rendered}")
+    return "; ".join(parts) or "any"
+
+
+def render_digest(result: Mapping[str, Any]) -> str:
+    """Render a finding-workflow board result as a bounded Markdown handoff.
+
+    The digest is intentionally compact: as-of date and summary counts, the
+    todo/doing/done columns in severity/due-date order, the overdue active
+    list and the saved-filter summary. It is pure — the board it reads is
+    already computed from operator-supplied inputs, so nothing is persisted,
+    no wall clock or store is read and identical input renders identical
+    Markdown.
+    """
+    summary = result.get("summary") or {}
+    board = result.get("board") or {}
+    by_status = summary.get("by_status") or board.get("by_status") or {}
+    findings = result.get("findings") or []
+    by_id: dict[str, dict[str, Any]] = {}
+    for item in findings:
+        if isinstance(item, Mapping) and item.get("id") is not None:
+            by_id[str(item.get("id"))] = dict(item)
+    overdue_ids = summary.get("overdue_ids") or []
+    filters = result.get("filters") or []
+
+    lines = [
+        "# Finding workflow board",
+        "",
+        "- Source: offline finding-workflow board",
+        f"- As of: {_cell(result.get('as_of'))}",
+        f"- Findings: {int(summary.get('findings', len(findings)))}",
+        f"- To do: {int(by_status.get('todo', 0))}",
+        f"- Doing: {int(by_status.get('doing', 0))}",
+        f"- Done: {int(by_status.get('done', 0))}",
+        f"- Overdue active: {int(summary.get('overdue', len(overdue_ids)))}",
+        f"- Suppressed: {int(summary.get('suppressed', 0))}",
+        f"- Unassigned: {int(summary.get('unassigned', 0))}",
+        f"- Saved filters: {len(filters)}",
+        "",
+    ]
+
+    columns = board.get("columns") or [
+        {"status": status, "label": STATUS_LABELS[status], "finding_ids": []}
+        for status in STATUSES
+    ]
+    for column in columns:
+        status = str(column.get("status") or "")
+        label = str(column.get("label") or STATUS_LABELS.get(status, status))
+        ids = [str(fid) for fid in (column.get("finding_ids") or [])]
+        rows = []
+        for fid in ids:
+            finding = by_id.get(fid)
+            if finding is None:
+                continue
+            rows.append(
+                {
+                    "id": finding.get("id"),
+                    "severity": finding.get("severity"),
+                    "finding": finding.get("name"),
+                    "host": finding.get("host"),
+                    "owner": finding.get("owner") or "unassigned",
+                    "due": finding.get("due_at") or "",
+                    "tags": ", ".join(finding.get("tags") or []),
+                }
+            )
+        lines += ["", f"## {_cell(label)} ({len(ids)})", ""]
+        if rows:
+            lines += _row_table(
+                rows,
+                ("id", "severity", "finding", "host", "owner", "due", "tags"),
+            )
+        else:
+            lines.append("No findings.")
+
+    overdue_rows: list[dict[str, Any]] = []
+    for fid in overdue_ids:
+        finding = by_id.get(str(fid))
+        if finding is None:
+            continue
+        overdue_rows.append(finding)
+    overdue_rows.sort(key=_card_key)
+    lines += ["", f"## Overdue ({len(overdue_ids)})", ""]
+    if overdue_rows:
+        lines += _row_table(
+            [
+                {
+                    "id": finding.get("id"),
+                    "severity": finding.get("severity"),
+                    "finding": finding.get("name"),
+                    "owner": finding.get("owner") or "unassigned",
+                    "due": finding.get("due_at") or "",
+                }
+                for finding in overdue_rows
+            ],
+            ("id", "severity", "finding", "owner", "due"),
+        )
+    else:
+        lines.append("No overdue active findings.")
+
+    lines += ["", f"## Saved filters ({len(filters)})", ""]
+    if filters:
+        lines += _row_table(
+            [
+                {
+                    "name": item.get("name"),
+                    "matches": item.get("count"),
+                    "criteria": _format_criteria(item.get("criteria") or {}),
+                }
+                for item in filters
+                if isinstance(item, Mapping)
+            ],
+            ("name", "matches", "criteria"),
+        )
+    else:
+        lines.append("No saved filters.")
+    return "\n".join(lines) + "\n"
 
 
 def to_ledger(host: str, result: dict[str, Any]) -> list[dict[str, Any]]:
