@@ -1567,6 +1567,19 @@ async function diffAssetInventoryCsv() {
   } catch (e) { $('asset-delta-body').textContent = `asset diff failed: ${e.message}`; }
 }
 
+async function diffAssetInventoryCsvDigest() {
+  try {
+    const [before, after] = await Promise.all([
+      readFileText($('asset-delta-before')), readFileText($('asset-delta-after')),
+    ]);
+    const res = await apiOrThrow('/api/assets/csv-delta/digest', { method: 'POST', body: { before, after } });
+    downloadText(res.filename || 'h4k-assets-delta.md', res.markdown || '', 'text/markdown');
+    const counts = `+${res.added_count || 0} added · -${res.removed_count || 0} removed · ${res.changed_count || 0} changed`;
+    $('asset-delta-body').innerHTML = `<div data-testid="asset-delta-digest-done">downloaded ${esc(res.filename || 'Markdown digest')} — ${esc(counts)}</div>`;
+    log(`asset inventory delta digest: ${counts}`, 'success');
+  } catch (e) { $('asset-delta-body').textContent = `asset digest failed: ${e.message}`; }
+}
+
 async function auditSnmp() {
   const host = $('snmp-host').value.trim() || '127.0.0.1';
   const observations = $('snmp-obs').value;
@@ -3381,6 +3394,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-vulns-json-delta').addEventListener('click', diffFindingsJson);
   $('btn-assets-csv').addEventListener('click', downloadAssetInventoryCsv);
   $('btn-assets-delta').addEventListener('click', diffAssetInventoryCsv);
+  $('btn-assets-delta-digest').addEventListener('click', diffAssetInventoryCsvDigest);
   $('btn-kev').addEventListener('click', runKevCheck);
   $('btn-kev-refresh').addEventListener('click', runKevRefresh);
   $('btn-intel-import').addEventListener('click', runIntelImport);

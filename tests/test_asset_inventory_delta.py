@@ -17,10 +17,13 @@ from typing import Any
 import pytest
 from services.asset_inventory import CSV_COLUMNS, render_asset_inventory_csv
 from services.asset_inventory_delta import (
+    DIGEST_FILENAME,
     MAX_CSV_BYTES,
     MAX_CSV_ROWS,
+    MAX_DIGEST_ROWS,
     MAX_REPORTED_ERRORS,
     diff_asset_inventory_csv,
+    render_digest,
 )
 
 REPO = Path(__file__).resolve().parent.parent
@@ -352,15 +355,159 @@ def test_api_route_accepts_envelopes_and_reports_bad_input(
     assert invalid.status_code == 422
 
 
+def test_digest_reports_movement() -> None:
+    before = _csv(
+        [
+            _host("10.0.0.5", verified_access="no"),
+            _host("10.0.0.6"),
+            _host("10.0.0.9", os="Windows"),
+        ]
+    )
+    after = _csv(
+        [
+            _host("10.0.0.5", verified_access="yes", open_service_count="3"),
+            _host("10.0.0.9", os="Windows"),
+            _host("10.0.0.7", vendor="Ubuntu", service_classes="web"),
+        ]
+    )
+    digest = render_digest(diff_asset_inventory_csv(before, after))
+
+    assert digest.startswith("# Asset inventory retest digest\n")
+    assert "- Before: 3 host(s)" in digest
+    assert "- After: 3 host(s)" in digest
+    assert "- Delta: 0 host(s)" in digest
+    assert "- Added: 1 (only in the retest)" in digest
+    assert "- Removed: 1 (absent from the retest)" in digest
+    assert "- Changed: 1" in digest
+    assert "- Unchanged: 1" in digest
+    assert "- Verified access movement: 1" in digest
+    assert "- Changed: yes" in digest
+    assert "## Verified access movement (1)" in digest
+    assert "| 10.0.0.5 | no | yes |" in digest
+    assert "## Added (1)" in digest
+    assert "| 10.0.0.7 | web | no |" in digest
+    assert "## Removed (1)" in digest
+    assert "| 10.0.0.6 | remote-admin, web | no |" in digest
+    assert "## Changed (1)" in digest
+    assert "| 10.0.0.5 | open_service_count: 2 → 3, " in digest
+    assert "- Before: 0 duplicate row(s)" in digest
+    assert "- After: 0 duplicate row(s)" in digest
+    assert "No malformed rows." in digest
+
+
+def test_digest_for_an_unchanged_export() -> None:
+    text = _csv([_host("10.0.0.5")])
+    digest = render_digest(diff_asset_inventory_csv(text, text))
+    assert "- Changed: no" in digest
+    assert "- Verified access movement: 0" in digest
+    assert "No verified-access changes." in digest
+    assert "No hosts added." in digest
+    assert "No hosts removed." in digest
+    assert "No hosts changed." in digest
+
+
+def test_digest_bounds_rows_and_neutralises_cells() -> None:
+    before = _csv(
+        [
+            _host(f"10.0.0.{i % 250}", service_classes="old|class`0")
+            for i in range(MAX_DIGEST_ROWS + 3)
+        ]
+    )
+    after = _csv(
+        [
+            _host(
+                f"10.0.0.{i % 250}",
+                service_classes="pipe|class`0",
+                verified_access="yes",
+            )
+            for i in range(MAX_DIGEST_ROWS + 3)
+        ]
+    )
+    report = diff_asset_inventory_csv(before, after)
+    digest = render_digest(report)
+    assert "pipe\\|class'0" in digest
+    assert "old\\|class'0" in digest
+    assert "3 more row(s) omitted" in digest
+    assert digest.count("3 more row(s) omitted") == 2  # access + changed
+    assert digest == render_digest(diff_asset_inventory_csv(before, after))
+
+    added = _csv(
+        [
+            _host(f"10.0.0.{i % 250}", service_classes=f"added {i}")
+            for i in range(MAX_DIGEST_ROWS + 2)
+        ]
+    )
+    added_digest = render_digest(diff_asset_inventory_csv(None, added))
+    assert "## Added (42)" in added_digest
+    assert "2 more row(s) omitted" in added_digest
+
+
+def test_digest_counts_duplicates_and_skipped_rows() -> None:
+    text = "\r\n".join(
+        [
+            "host,os,verified_access",
+            "10.0.0.5,Linux,no",
+            "10.0.0.5,Windows,yes",
+            ",Missing,no",
+            "10.0.0.6,Linux,no,oops",
+            "10.0.0.7,Ubuntu,no",
+        ]
+    )
+    digest = render_digest(diff_asset_inventory_csv(None, text))
+    assert "- After: 1 duplicate row(s)" in digest
+    assert "## Skipped rows (2)" in digest
+    assert "- after[2]: host required" in digest
+    assert "- after[3]: more cells than the header" in digest
+
+
+def test_api_digest_route(tmp_path, monkeypatch) -> None:
+    client = _client(tmp_path, monkeypatch)
+    before = _csv([_host("10.0.0.5"), _host("10.0.0.6")])
+    after = _csv([_host("10.0.0.5", verified_access="yes"), _host("10.0.0.7")])
+
+    r = client.post(
+        "/api/assets/csv-delta/digest", json={"before": before, "after": after}
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["filename"] == DIGEST_FILENAME == "h4k-assets-delta.md"
+    assert body["changed"] is True
+    assert body["added_count"] == 1 and body["removed_count"] == 1
+    assert body["changed_count"] == 1
+    assert body["verified_access_changes_count"] == 1
+    assert body["count_delta"] == 0
+    assert "# Asset inventory retest digest" in body["markdown"]
+
+    bad = client.post(
+        "/api/assets/csv-delta/digest",
+        json={"before": "os\r\nLinux\r\n", "after": None},
+    )
+    assert bad.status_code == 400
+    assert "missing required column" in bad.json()["detail"]
+
+    invalid = client.post(
+        "/api/assets/csv-delta/digest", json={"before": 5, "after": None}
+    )
+    assert invalid.status_code == 422
+
+
 def test_ui_exposes_the_asset_delta() -> None:
     html = (WEB / "index.html").read_text(encoding="utf-8")
     js = (WEB / "app.js").read_text(encoding="utf-8")
 
     assert 'id="btn-assets-delta"' in html
     assert 'data-testid="btn-assets-delta"' in html
+    assert 'id="btn-assets-delta-digest"' in html
+    assert 'data-testid="btn-assets-delta-digest"' in html
     assert 'id="asset-delta-before"' in html and 'id="asset-delta-after"' in html
     assert (
         "$('btn-assets-delta').addEventListener('click', diffAssetInventoryCsv)" in js
     )
+    assert (
+        "$('btn-assets-delta-digest').addEventListener('click', diffAssetInventoryCsvDigest)"
+        in js
+    )
+    assert "/api/assets/csv-delta/digest" in js
     assert "/api/assets/csv-delta" in js
     assert 'data-cmd="assetsdelta"' in html
+    assert 'data-cmd="assetsdeltadigest"' in html
