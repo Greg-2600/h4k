@@ -1,5 +1,24 @@
 # h4k — Release Notes
 
+## Next up — Attack-surface Markdown digest
+
+`GET /api/engagement/{id}/attack-surface/digest` renders the stored per-host
+0-100 attack-surface ranking as a bounded, read-only Markdown handoff. It
+returns `markdown`, `filename` (`h4k-attack-surface-<id>.md`), `count`,
+`scored`, `top`, `top_score`, `bands`, `returned`, `truncated` and
+`read_only`. Rows are ranked by score then host, whitelist only host,
+hostname, OS, score/band, open-service count, verified-access and crown-jewel
+flags plus named factors with points/details, escape Markdown table cells, cap
+at 40 rows with an omitted note, and report malformed rows without failing.
+No credential fields, store writes, live calls or clock are involved; an
+unknown engagement is 404.
+
+Tests: `tests/test_attack_surface.py` covers digest building/rendering
+(ordering, escaping, whitelisting/no credential leak, determinism, summary
+bands/access/crown jewels), empty/truncated/malformed rows and filename
+sanitization; `tests/test_engagement_api.py` covers the HTTP route (content,
+summary, read-only ranking, 404).
+
 ## Next up — SMB share ledger delta
 
 `POST /api/smb/shares/delta` compares two stored SMB share-ledger snapshots

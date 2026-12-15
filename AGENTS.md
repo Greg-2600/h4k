@@ -177,7 +177,7 @@ Engagement (persistent memory + cred propagation, engagement router):
 - `POST /api/engagement/{id}/rescan` (recon-only scheduled-style pass now), `GET .../watch/digest` (markdown alert digest, `fmt=json` for data), watch `interval` cadence in config
 - `POST|GET /api/engagement/{id}/crown-jewels`, `DELETE .../crown-jewels/{id}`
 - `GET /api/engagement/{id}/attack-paths` (scored paths to crown jewels)
-- `GET /api/engagement/{id}/attack-surface` (per-host 0-100 attack-surface score: findings, service class, verified access, crown jewels, shares; named factors + bands; read-only/offline)
+- `GET /api/engagement/{id}/attack-surface` (per-host 0-100 attack-surface score: findings, service class, verified access, crown jewels, shares; named factors + bands; read-only/offline) + `GET .../attack-surface/digest` (bounded read-only Markdown handoff of the ranking; no credential material, clock or network)
 - `GET /api/engagement/{id}/attck` (technique mapping + detection guidance)
 - `GET /api/engagement/attck/techniques` (catalog)
 - `POST /api/engagement/sandbox-seed` (sandbox mode only: seeded demo engagement)
@@ -323,7 +323,7 @@ Health/diagnostic:
 | `findings_json_delta.py` | pure offline diff of two schema-versioned findings JSON exports (added/fixed/changed/unchanged, per-field native before/after preserving suppression/re-score, severity movement, bounded duplicate/error reporting; plus bounded Markdown digest; no store, clock or model) |
 | `asset_inventory_delta.py` | pure offline diff of two asset-inventory CSV exports (added/removed/changed/unchanged hosts, per-column before/after, verified-access movement, bounded duplicate/error reporting; plus bounded Markdown digest; no store, clock or model) |
 | `finding_workflow.py` | offline finding workflow board (bulk ops, saved filters, threads, todo/doing/done kanban) + bounded Markdown digest (severity/due-date order, overdue list, filter summary; no store, clock, network or model) |
-| `attack_surface.py` | deterministic per-host 0-100 attack-surface score from open service classes, live findings, verified logins, shares and crown jewels; named factors + severity bands; no network, tool, clock or model |
+| `attack_surface.py` | deterministic per-host 0-100 attack-surface score from open service classes, live findings, verified logins, shares and crown jewels; named factors + severity bands + bounded Markdown digest handoff; no network, tool, clock or model |
 | `rescan.py` | per-engagement scheduled recon passes (due-check + digest MD) |
 | `demo_seed.py` | one-click 5-minute talk seed: sandbox-only canned engagement + deterministic UI-backed run sheet (counts only, no credential values) |
 | `graph_canvas.py` | deterministic canvas layout for the asset graph (hosts circle, services ring, creds top row; powers the interactive SVG + PNG export) |

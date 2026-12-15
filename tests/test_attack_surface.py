@@ -10,9 +10,14 @@ from typing import Any
 
 from services.attack_surface import (
     CROWN_JEWEL_POINTS,
+    MAX_DIGEST_ROWS,
+    MAX_REPORTED_ERRORS,
     MAX_SCORE,
     VERIFIED_CREDENTIAL_POINTS,
+    attack_surface_digest_filename,
     build_attack_surface,
+    build_attack_surface_digest,
+    render_attack_surface_digest,
 )
 
 
@@ -279,3 +284,156 @@ def test_verified_credential_factor_constant():
     factor = next(f for f in row["factors"] if f["name"] == "verified_access")
     assert factor["points"] == VERIFIED_CREDENTIAL_POINTS
     assert row["score"] == VERIFIED_CREDENTIAL_POINTS
+
+
+def test_digest_renders_bands_factors_access_and_crown_jewels():
+    store = _FakeStore(
+        assets=[
+            {"host": "10.0.0.9", "hostname": "dc01|old", "os": "Windows\nServer"},
+            {"host": "10.0.0.5", "hostname": "web01", "os": "linux"},
+        ],
+        services=[
+            {"host": "10.0.0.5", "port": 22, "service": "ssh", "state": "open"},
+            {"host": "10.0.0.9", "port": 445, "service": "smb", "state": "open"},
+        ],
+        vulns=[{"host": "10.0.0.5", "name": "RCE", "severity": "critical"}],
+        credentials=[
+            {
+                "user": "root",
+                "password": "not-echoed",
+                "verified": True,
+                "hosts": [{"host": "10.0.0.5"}],
+            }
+        ],
+        crown_jewels=[{"host": "10.0.0.9", "label": "Domain | Controller"}],
+    )
+    report = build_attack_surface_digest(
+        build_attack_surface(store, "eng"),
+        engagement_id="eng",
+        name="Acme | Lab",
+    )
+    assert report["read_only"] is True
+    assert report["count"] == 2
+    assert report["truncated"] is False
+    assert report["summary"]["bands"]["critical"] == 0
+    assert report["summary"]["bands"]["high"] == 1
+    assert report["summary"]["bands"]["medium"] == 1
+    assert report["summary"]["top"] == "10.0.0.5"
+    rows = {row["host"]: row for row in report["rows"]}
+    assert rows["10.0.0.5"]["verified_access"] is True
+    assert rows["10.0.0.5"]["crown_jewel"] is False
+    assert rows["10.0.0.9"]["verified_access"] is False
+    assert rows["10.0.0.9"]["crown_jewel"] is True
+    assert {f["name"] for f in rows["10.0.0.5"]["factors"]} == {
+        "findings",
+        "open_services",
+        "verified_access",
+    }
+
+    markdown = render_attack_surface_digest(report)
+    assert markdown.startswith("# Attack-surface digest — Acme \\| Lab\n")
+    assert "- Engagement: `Acme \\| Lab` (`eng`)" in markdown
+    assert "- Scale: 0-100" in markdown
+    assert "- Hosts: 2 (2 scored)" in markdown
+    assert "- Top host: `10.0.0.5`" in markdown
+    assert "critical 0, high 1, medium 1, low 0, info 0, none 0" in markdown
+    assert "| Rank | Host | Hostname | OS | Score | Band | Verified |" in markdown
+    assert "| 1 | 10.0.0.5 | web01 | linux | 50 | high | yes | no |" in markdown
+    assert "findings +25: 1 critical; open_services +10:" in markdown
+    assert "verified_access +15: a verified login is recorded for this host" in markdown
+    assert (
+        "| 2 | 10.0.0.9 | dc01\\|old | Windows Server | 30 | medium | no | yes |"
+        in markdown
+    )
+    assert "crown_jewel +20: declared objective: Domain \\| Controller" in markdown
+    assert "yes | yes |" not in markdown
+    assert "not-echoed" not in markdown
+    assert "_Read-only digest" in markdown
+
+    reversed_report = build_attack_surface_digest(
+        {"hosts": list(reversed(build_attack_surface(store, "eng")["hosts"]))},
+        engagement_id="eng",
+        name="Acme | Lab",
+    )
+    assert render_attack_surface_digest(reversed_report) == markdown
+
+
+def test_digest_whitelists_drops_stray_credentials_and_sorts():
+    source = {
+        "hosts": [
+            {
+                "host": "10.0.0.9",
+                "score": 5,
+                "band": "info",
+                "password": "s3cret-value",
+                "user": "alice",
+                "token": "tok-123",
+                "factors": [
+                    {"name": "findings", "points": 5, "detail": "1 info", "raw": "x"}
+                ],
+            },
+            {"host": "10.0.0.5", "score": 20, "band": "low", "factors": []},
+        ]
+    }
+    report = build_attack_surface_digest(source, engagement_id="e1", name="Lab")
+    assert [row["host"] for row in report["rows"]] == ["10.0.0.5", "10.0.0.9"]
+    assert set(report["rows"][1]) == {
+        "host",
+        "hostname",
+        "os",
+        "score",
+        "raw_score",
+        "band",
+        "open_services",
+        "verified_access",
+        "crown_jewel",
+        "factors",
+    }
+    assert set(report["rows"][1]["factors"][0]) == {"name", "points", "detail"}
+    markdown = render_attack_surface_digest(report)
+    assert "s3cret-value" not in markdown
+    assert "alice" not in markdown
+    assert "tok-123" not in markdown
+
+
+def test_digest_empty_bounded_and_malformed():
+    empty = build_attack_surface_digest(None)
+    empty_md = render_attack_surface_digest(empty)
+    assert "- Top host: none" in empty_md
+    assert "## Hosts (0)" in empty_md
+    assert "No hosts recorded." in empty_md
+    assert "| Rank |" not in empty_md
+
+    many = [
+        {"host": f"10.0.0.{i}", "score": 100 - i, "band": "critical", "factors": []}
+        for i in range(MAX_DIGEST_ROWS + 5)
+    ]
+    report = build_attack_surface_digest({"hosts": many})
+    assert report["count"] == MAX_DIGEST_ROWS + 5
+    assert report["returned"] == MAX_DIGEST_ROWS
+    assert report["truncated"] is True
+    markdown = render_attack_surface_digest(report)
+    assert f"- Shown: {MAX_DIGEST_ROWS} of {MAX_DIGEST_ROWS + 5}" in markdown
+    assert "5 more host(s) omitted" in markdown
+    assert f"| {MAX_DIGEST_ROWS} | 10.0.0.{MAX_DIGEST_ROWS - 1}" in markdown
+
+    malformed = [
+        "not-a-row",
+        {"host": "", "score": 1},
+        *[{"bad": i} for i in range(MAX_REPORTED_ERRORS)],
+    ]
+    bad = build_attack_surface_digest({"hosts": malformed})  # type: ignore[arg-type]
+    assert bad["count"] == 0
+    assert bad["skipped_rows"] == len(malformed)
+    assert bad["errors_truncated"] is True
+    bad_md = render_attack_surface_digest(bad)
+    assert f"## Skipped rows ({len(malformed)})" in bad_md
+    assert "more omitted" in bad_md
+
+
+def test_digest_filename_sanitized():
+    assert (
+        attack_surface_digest_filename("abc-123_x") == "h4k-attack-surface-abc-123_x.md"
+    )
+    assert attack_surface_digest_filename("../bad id") == "h4k-attack-surface-badid.md"
+    assert attack_surface_digest_filename("") == "h4k-attack-surface-engagement.md"

@@ -1161,6 +1161,49 @@ def attack_surface_endpoint(engagement_id: str) -> dict[str, Any]:
     return build_attack_surface(store, engagement_id)
 
 
+@router.get("/{engagement_id}/attack-surface/digest")
+def attack_surface_digest_endpoint(engagement_id: str) -> dict[str, Any]:
+    """Read-only Markdown handoff of the per-host attack-surface score.
+
+    Renders the stored ranking as a bounded Markdown digest (bands, named
+    factors, verified access and crown-jewel exposure) with no credential
+    material, no store writes, no live calls and no clock read. An unknown
+    engagement is 404.
+    """
+    from services.attack_surface import (
+        attack_surface_digest_filename,
+        build_attack_surface,
+        build_attack_surface_digest,
+        render_attack_surface_digest,
+    )
+
+    store = get_store()
+    engagement = store.get_engagement(engagement_id)
+    if not engagement:
+        raise HTTPException(status_code=404, detail="engagement not found")
+    report = build_attack_surface_digest(
+        build_attack_surface(store, engagement_id),
+        engagement_id=engagement_id,
+        name=str(engagement.get("name") or ""),
+    )
+    summary = report["summary"]
+    return {
+        "fmt": "md",
+        "engagement_id": engagement_id,
+        "markdown": render_attack_surface_digest(report),
+        "filename": attack_surface_digest_filename(engagement_id),
+        "count": report["count"],
+        "scored": summary["scored"],
+        "top": summary["top"],
+        "top_score": summary["top_score"],
+        "bands": summary["bands"],
+        "returned": report["returned"],
+        "truncated": report["truncated"],
+        "skipped_rows": report["skipped_rows"],
+        "read_only": True,
+    }
+
+
 @router.get("/{engagement_id}/next-move")
 def next_move_endpoint(engagement_id: str) -> dict[str, Any]:
     """The ranked 'next move' queue for this engagement."""
