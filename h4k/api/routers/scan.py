@@ -116,6 +116,7 @@ from schemas import (
     StatefulFuzzResult,
     TlsFingerprintRequest,
     TlsFingerprintResult,
+    TlsInventoryDigestRequest,
     TlsInventoryRequest,
     TlsInventoryResult,
     TsharkRequest,
@@ -3635,6 +3636,44 @@ def tls_inventory_api(req: TlsInventoryRequest) -> TlsInventoryResult:
     return TlsInventoryResult(
         **{**result, "ingested": ingested, "skipped_out_of_scope": skipped}
     )
+
+
+@router.post("/tls/inventory/digest")
+def tls_inventory_digest_api(req: TlsInventoryDigestRequest) -> dict[str, Any]:
+    """Offline Markdown digest of a saved TLS certificate inventory.
+
+    Accepts the saved ``POST /api/tls/inventory`` result, a bare entry list,
+    raw JSON text, a content envelope or ``None`` and returns a bounded,
+    pastable Markdown handoff with whitelisted certificate/lead rows. No live
+    handshake, store write, clock read or credential material is involved.
+    """
+    from services.cert_inventory import (
+        INVENTORY_DIGEST_FILENAME,
+        build_inventory_digest,
+        render_inventory_digest,
+    )
+
+    try:
+        report = build_inventory_digest(req.inventory, label=req.label)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "fmt": "md",
+        "markdown": render_inventory_digest(report),
+        "filename": INVENTORY_DIGEST_FILENAME,
+        "label": report["label"],
+        "count": report["count"],
+        "hosts": report["hosts"],
+        "ok": report["ok"],
+        "failed": report["failed"],
+        "lead_count": report["lead_count"],
+        "lead_levels": report["lead_levels"],
+        "self_signed": report["self_signed"],
+        "returned": report["returned"],
+        "truncated": report["truncated"],
+        "skipped_rows": report["skipped_rows"],
+        "read_only": True,
+    }
 
 
 @router.get("/cpe/correlate")

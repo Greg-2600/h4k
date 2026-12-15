@@ -693,6 +693,18 @@ class TlsInventoryResult(BaseModel):
     sandbox: bool = False
 
 
+class TlsInventoryDigestRequest(BaseModel):
+    """Offline TLS certificate inventory digest request.
+
+    ``inventory`` accepts a saved ``POST /api/tls/inventory`` result
+    (``{"entries": [...]}``), a bare entry list, raw JSON text, a content
+    envelope or ``None``. Nothing is probed, stored or contacted.
+    """
+
+    inventory: str | list[Any] | dict[str, Any] | None = None
+    label: str = ""
+
+
 class KerberosRoastRequest(BaseModel):
     """AS-REP / Kerberos roast request (explicit, opt-in)."""
 
