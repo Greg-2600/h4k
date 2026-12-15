@@ -104,6 +104,7 @@ Conventions:
 | `POST` | `/api/findings/json-delta/digest` | Offline Markdown retest handoff of the findings JSON delta (`{before, after}`): schema version, counts, severity/suppression/re-score movement, bounded added/fixed/changed tables, duplicates/skipped rows; nothing stored |
 | `GET` | `/api/engagement/{id}/compare/{other_id}` | Read-only two-run diff: hosts/services/vulns/verified credentials/objectives + attack-path count/score deltas; `fmt=md`; passwords never included |
 | `POST` | `/api/engagement/snapshot-diff` | Offline diff of two exported engagement snapshots (`{before, after, before_paths?, after_paths?}`, snapshot objects / raw JSON / content envelopes): hosts (added/removed/changed), services, findings, verified credentials, objectives + path count/score deltas; no store, clock, network, model or password copying |
+| `POST` | `/api/engagement/snapshot-diff/digest` | Offline Markdown handoff of the snapshot diff (`{before, after, before_paths?, after_paths?}`): from/to labels, summary counts, bounded added/removed/changed host/service/finding/credential/objective tables and path count/score deltas; no store, clock, network, model or password copying |
 | `GET` | `/api/engagement/{id}/credentials` | Credentials + where each works |
 | `GET` | `/api/engagement/{id}/graph` | Nodes + edges (pivot edges only where verified) |
 | `POST` | `/api/session/scope` | `{engagement_id}` → activate; `null` → clear |

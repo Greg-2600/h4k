@@ -16,9 +16,12 @@ import pytest
 from services.engagement import EngagementStore, export_snapshot
 from services.engagement_compare import diff_engagement_snapshots
 from services.engagement_snapshot_diff import (
+    DIGEST_FILENAME,
+    MAX_DIGEST_ROWS,
     MAX_SNAPSHOT_BYTES,
     MAX_SNAPSHOT_ROWS,
     diff_offline_snapshots,
+    render_digest,
 )
 
 
@@ -375,6 +378,172 @@ def test_snapshot_diff_api_offline_contract(client: Any) -> None:
 
     invalid_shape = client.post(
         "/api/engagement/snapshot-diff",
+        json={"before": {}, "after": {}, "before_paths": "nope"},
+    )
+    assert invalid_shape.status_code == 422
+
+
+def test_digest_renders_all_sections_and_deltas() -> None:
+    report = diff_offline_snapshots(
+        _before(),
+        _after(),
+        {"summary": {"paths": 1, "best_score": 30, "footholds": 2}},
+        {"paths": 3, "best_score": 70, "footholds": 4},
+    )
+    digest = render_digest(report)
+
+    assert digest.startswith("# Engagement snapshot diff\n")
+    assert "- Source: offline engagement snapshot diff" in digest
+    assert "- From: week1 ('id-week1')" in digest
+    assert "- To: week2 ('id-week2')" in digest
+    assert "- Changed: yes" in digest
+    assert "- Hosts: +1 / -1 / ~1" in digest
+    assert "- Services: +1 / -1 / ~1" in digest
+    assert "- Findings: +1 / cleared 1 / re-rated 1" in digest
+    assert "- Verified credentials: +1 / -1" in digest
+    assert "- Objectives: +1 / -1" in digest
+    assert "- Attack paths: 1 → 3 (delta +2)" in digest
+    assert "- Best path score: 30 → 70 (delta +40)" in digest
+
+    assert "## Hosts added (1)" in digest
+    assert "| 10.0.0.7 |" in digest
+    assert "## Hosts removed (1)" in digest
+    assert "| 10.0.0.6 |" in digest
+    assert "## Hosts changed (1)" in digest
+    assert (
+        "| 10.0.0.5 | os: Linux → Ubuntu; vendor: Debian → Canonical; "
+        "technology: openssh → nginx, openssh |" in digest
+    )
+    assert "## Services added (1)" in digest
+    assert "| 10.0.0.7 | 80 | http | 2.4 |" in digest
+    assert "## Services removed (1)" in digest
+    assert "| 10.0.0.6 | 22 | ssh | 8.0 |" in digest
+    assert "## Services changed (1)" in digest
+    assert "| 10.0.0.5 | 22 | version: 8.0 → 9.0 |" in digest
+    assert "## Findings added (1)" in digest
+    assert "| 10.0.0.7 | New | critical |  |" in digest
+    assert "## Findings cleared (1)" in digest
+    assert "| 10.0.0.5 | Old | high |  |" in digest
+    assert "## Findings changed (1)" in digest
+    assert "| 10.0.0.5 | Shared | severity: low → medium |" in digest
+    assert "## Verified credentials added (1)" in digest
+    assert "| admin | smb |" in digest
+    assert "## Verified credentials removed (1)" in digest
+    assert "| root | ssh |" in digest
+    assert "## Objectives added (1)" in digest
+    assert "| 10.0.0.7 | DB | 90 |  |" in digest
+    assert "## Objectives removed (1)" in digest
+    assert "| 10.0.0.6 | DC | 80 |  |" in digest
+    assert "## Attack paths" in digest
+    assert "- Footholds: 2 → 4 (delta +2)" in digest
+
+    # Passwords must never appear in a digest either.
+    assert "Sup3rSecret" not in digest
+    assert digest == render_digest(
+        diff_offline_snapshots(
+            _before(),
+            _after(),
+            {"summary": {"paths": 1, "best_score": 30, "footholds": 2}},
+            {"paths": 3, "best_score": 70, "footholds": 4},
+        )
+    )
+
+
+def test_digest_handles_unchanged_and_empty_snapshots() -> None:
+    snap = _before()
+    same = render_digest(diff_offline_snapshots(snap, json.dumps(snap)))
+    assert "- Changed: no" in same
+    assert "- Hosts: +0 / -0 / ~0" in same
+    assert "- Attack paths: 0 → 0 (delta +0)" in same
+    for empty_text in (
+        "No hosts added.",
+        "No hosts removed.",
+        "No hosts changed.",
+        "No services added.",
+        "No findings added.",
+        "No findings cleared.",
+        "No findings changed.",
+        "No verified credentials added.",
+        "No objectives added.",
+    ):
+        assert empty_text in same
+
+    empty = render_digest(diff_offline_snapshots(None, "  "))
+    assert "- From: none" in empty
+    assert "- To: none" in empty
+    assert "- Changed: no" in empty
+
+
+def test_digest_bounds_rows_and_neutralises_cells() -> None:
+    count = MAX_DIGEST_ROWS + 3
+    before = {
+        "assets": [{"host": f"10.0.0.{i % 250}"} for i in range(count)],
+        "vulns": [
+            {"host": f"10.0.0.{i % 250}", "name": f"pipe|name`{i}", "severity": "low"}
+            for i in range(count)
+        ],
+    }
+    after = {
+        "assets": [{"host": f"10.1.0.{i % 250}"} for i in range(count)],
+        "vulns": [
+            {
+                "host": f"10.0.0.{i % 250}",
+                "name": f"pipe|name`{i}",
+                "severity": "critical",
+            }
+            for i in range(count)
+        ]
+        + [
+            {
+                "host": f"10.2.0.{i % 250}",
+                "name": f"added|{i}",
+                "severity": "high",
+            }
+            for i in range(count)
+        ],
+    }
+    digest = render_digest(diff_offline_snapshots(before, after))
+    assert f"## Hosts added ({count})" in digest
+    assert f"## Findings added ({count})" in digest
+    assert f"## Findings changed ({count})" in digest
+    assert "## Findings cleared (0)" in digest
+    assert "pipe\\|name'0" in digest
+    assert (
+        digest.count("3 more row(s) omitted") == 4
+    )  # added/removed hosts + added/changed findings
+    assert digest == render_digest(diff_offline_snapshots(before, after))
+
+
+def test_snapshot_diff_digest_api_offline_contract(client: Any) -> None:
+    res = client.post(
+        "/api/engagement/snapshot-diff/digest",
+        json={
+            "before": _before(),
+            "after": json.dumps(_after()),
+            "before_paths": {"summary": {"paths": 1, "best_score": 30}},
+            "after_paths": {"paths": 3, "best_score": 70},
+        },
+    )
+    assert res.status_code == 200, res.text
+    payload = res.json()
+    assert payload["filename"] == DIGEST_FILENAME == "h4k-snapshot-diff.md"
+    assert payload["changed"] is True
+    assert payload["from"] == {"id": "id-week1", "name": "week1"}
+    assert payload["to"] == {"id": "id-week2", "name": "week2"}
+    assert payload["summary"]["vulns_added"] == 1
+    assert payload["paths"]["paths_delta"] == 2
+    assert payload["markdown"].startswith("# Engagement snapshot diff\n")
+    assert "## Findings added (1)" in payload["markdown"]
+    assert "Sup3rSecret" not in res.text
+
+    bad = client.post(
+        "/api/engagement/snapshot-diff/digest",
+        json={"before": {"format": "other"}, "after": None},
+    )
+    assert bad.status_code == 400, bad.text
+
+    invalid_shape = client.post(
+        "/api/engagement/snapshot-diff/digest",
         json={"before": {}, "after": {}, "before_paths": "nope"},
     )
     assert invalid_shape.status_code == 422

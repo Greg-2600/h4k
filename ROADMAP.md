@@ -935,8 +935,21 @@ sandboxed (D5/D24). None is claimed by an open PR.
       (finding rows, bulk operations, saved filter results, overdue badge and
       a digest download); pure UI over the offline endpoints, sandbox canned,
       no persistence or wall clock.
-- [ ] **Offline snapshot diff Markdown digest** [debt] — render the existing
+- [x] **Offline snapshot diff Markdown digest** [debt] — render the existing
       offline engagement snapshot diff as a bounded Markdown handoff
       (added/cleared/changed host/service/finding/credential/objective tables
       plus path count/score deltas); pure offline, no store, clock, passwords
       or network.
+      (done: `services/engagement_snapshot_diff.py` `render_digest` renders a
+      bounded Markdown report (40 rows per section) from the computed offline
+      diff — from/to labels and change status, summary counts, bounded
+      added/removed/changed tables for hosts (OS/vendor/technology changes),
+      services, findings, verified credentials (account + service only) and
+      objectives, plus attack-path count/score/foothold deltas, with
+      pipes/backticks escaped and byte-identical output for identical input;
+      `POST /api/engagement/snapshot-diff/digest` takes the same
+      before/after/before_paths/after_paths body (400 bad snapshot, 422 schema),
+      returns `markdown` + `h4k-snapshot-diff.md` + `changed`/`from`/`to`/
+      `summary`/`paths`, and never reads the store, clock, network or a
+      password; unit + API `test_engagement_snapshot_diff*`. Offline only — no
+      store, clock, network or model.)

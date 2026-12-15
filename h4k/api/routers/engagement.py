@@ -95,6 +95,39 @@ def snapshot_diff(req: EngagementSnapshotDiffRequest) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+@router.post("/snapshot-diff/digest")
+def snapshot_diff_digest(req: EngagementSnapshotDiffRequest) -> dict[str, Any]:
+    """Render the offline snapshot diff as a bounded Markdown handoff.
+
+    Same inputs as ``POST /api/engagement/snapshot-diff``, but returns a
+    compact Markdown digest (from/to labels, summary counts, bounded
+    added/removed/changed host/service/finding/credential/objective tables and
+    attack-path count/score deltas) plus the report counts. Nothing is stored,
+    and no engagement store, clock, network, model or password is involved.
+    """
+    from services.engagement_snapshot_diff import (
+        DIGEST_FILENAME,
+        diff_offline_snapshots,
+        render_digest,
+    )
+
+    try:
+        report = diff_offline_snapshots(
+            req.before, req.after, req.before_paths, req.after_paths
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "markdown": render_digest(report),
+        "filename": DIGEST_FILENAME,
+        "changed": report["changed"],
+        "from": report["from"],
+        "to": report["to"],
+        "summary": report["summary"],
+        "paths": report["paths"],
+    }
+
+
 @router.get("/{engagement_id}")
 def get_engagement(engagement_id: str) -> dict[str, Any]:
     store = get_store()
