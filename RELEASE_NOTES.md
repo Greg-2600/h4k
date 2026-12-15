@@ -1,5 +1,24 @@
 # h4k — Release Notes
 
+## Next up — SMB share ledger Markdown digest
+
+`GET /api/engagement/{id}/shares/digest` renders the engagement's stored SMB
+share ledger as a bounded, read-only Markdown handoff. It returns `markdown`,
+`filename` (`h4k-shares-<id>.md`), `count`, `host_count`, normalized access
+counts (`readable`/`writable`/`no_access`/`unknown`), `returned`, `truncated`
+and `read_only`. Rows are deterministic (host/share sorted), whitelist only
+host, share, type, stored access, normalized access flags, comment and
+first-seen, escape Markdown table cells, cap at 40 rows with an omitted note
+and report malformed rows without failing. Access strings classify into
+`read`, `write`, `no_access` or `unknown`. No credential fields, store writes,
+live calls or clock are involved; an unknown engagement is 404. The Recon SMB
+card gains a "Ledger digest (.md)" button + palette entry.
+
+Tests: `tests/test_smb_shares.py` covers access flag classification, pure
+digest building/rendering (sorting, escaping, whitelisting/no credential leak,
+determinism), empty/truncated/malformed rows, filename sanitization and the
+HTTP route (200 content/summary, read-only ledger, 404).
+
 ## Next up — NTLM relay lab plan
 
 `POST /api/source/ntlm-relay-plan` finishes the old `ad_tools.relay_chain`

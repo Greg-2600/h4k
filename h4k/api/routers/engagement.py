@@ -466,6 +466,44 @@ def list_shares(engagement_id: str) -> dict[str, Any]:
     return {"shares": store.shares(engagement_id)}
 
 
+@router.get("/{engagement_id}/shares/digest")
+def shares_ledger_digest(engagement_id: str) -> dict[str, Any]:
+    """Read-only Markdown handoff of the stored SMB share ledger.
+
+    Renders the share inventory recorded for the engagement as a bounded
+    Markdown digest (host, share, type, stored access flags, comment and
+    first-seen) with no credential material, no store writes, no live calls
+    and no clock read. An unknown engagement is 404.
+    """
+    from services.smb_shares import (
+        build_shares_digest,
+        render_digest,
+        shares_digest_filename,
+    )
+
+    store = get_store()
+    engagement = store.get_engagement(engagement_id)
+    if not engagement:
+        raise HTTPException(status_code=404, detail="engagement not found")
+    report = build_shares_digest(
+        store.shares(engagement_id),
+        engagement_id=engagement_id,
+        name=str(engagement.get("name") or ""),
+    )
+    return {
+        "fmt": "md",
+        "engagement_id": engagement_id,
+        "markdown": render_digest(report),
+        "filename": shares_digest_filename(engagement_id),
+        "count": report["count"],
+        "host_count": report["host_count"],
+        "access": report["access"],
+        "returned": report["returned"],
+        "truncated": report["truncated"],
+        "read_only": True,
+    }
+
+
 @router.get("/{engagement_id}/timeline")
 def engagement_timeline(
     engagement_id: str, limit: int = 500, fmt: str = "json"

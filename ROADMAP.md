@@ -647,10 +647,30 @@ sandboxed (D5/D24). None is claimed by an open PR.
       sandbox canned); Fuzz-lab AFL++ row + palette; unit + API
       `test_afl_runner*`. Offline only — no compiler, fuzzer, process, file
       read, clock or network.)
-- [ ] **SMB share ledger Markdown digest** [debt] — render the engagement's
+- [x] **SMB share ledger Markdown digest** [debt] — render the engagement's
       stored share inventory as a bounded Markdown handoff (host, share,
       access flags and scope-safe rows, no credential material) for reports;
       pure read-only, no store write, network, clock or model.
+      (done: `services/smb_shares.py` `build_shares_digest` + `render_digest`
+      render stored ledger rows deterministically (host/share sorted) with a
+      normalized access summary (`read`/`write`/`no_access`/`unknown`),
+      whitelisted columns only (host, share, type, stored access, flags,
+      comment, first-seen — stray credential fields dropped), Markdown cell
+      escaping, 40-row cap with omitted note and bounded malformed-row
+      reporting; `GET /api/engagement/{id}/shares/digest` (404 unknown) returns
+      `markdown` + `h4k-shares-<id>.md` + counts/`access`/`read_only` and never
+      writes the store, calls live tools or reads the clock; Recon SMB card
+      gains a "Ledger digest (.md)" button + palette (`sharesdigest`); unit +
+      API + e2e `test_smb*`. Offline only — no store write, network, clock,
+      model or credential material.)
+- [ ] **SMB share ledger delta** [debt] — compare two stored share-ledger
+      snapshots offline into added, removed and access-changed shares (host,
+      share, normalized read/write flags), with bounded rows and no store
+      write, network, clock, model or credential material.
+- [ ] **Attack-surface Markdown digest** [debt] — render the existing per-host
+      0-100 attack-surface score (bands, named factors, verified access and
+      crown-jewel exposure) as a bounded pastable Markdown handoff; pure
+      read-only, no store write, network, clock or model.
 - [x] **NTLM relay lab plan** [risk] — complete the `ad_tools.relay_chain`
       stub as an offline, receipt-only plan (`mitm6` + `ntlmrelayx` +
       `secretsdump`) with explicit targets and cancellation, and no live

@@ -5,11 +5,17 @@ from __future__ import annotations
 from typing import Any
 
 from services.smb_shares import (
+    MAX_DIGEST_ROWS,
+    MAX_REPORTED_ERRORS,
     _merge,
+    build_shares_digest,
     enumerate_shares,
     parse_smbclient,
     parse_smbmap,
+    render_digest,
     sandbox_shares,
+    share_access_flags,
+    shares_digest_filename,
 )
 from services.toolkit import ToolkitRunner
 
@@ -197,6 +203,153 @@ def test_sandbox_shares_deterministic() -> None:
     assert a["sandbox"] is True
 
 
+def test_share_access_flags_classification() -> None:
+    assert share_access_flags("READ ONLY") == ["read"]
+    assert share_access_flags("READ+WRITE") == ["read", "write"]
+    assert share_access_flags("write only") == ["write"]
+    assert share_access_flags("NO ACCESS") == ["no_access"]
+    assert share_access_flags("  none ") == ["no_access"]
+    assert share_access_flags("") == ["unknown"]
+    assert share_access_flags("weird") == ["unknown"]
+    assert share_access_flags("R") == ["read"]
+    assert share_access_flags("RW") == ["read", "write"]
+
+
+def test_shares_digest_whitelists_sorts_escapes_and_summarizes() -> None:
+    shares = [
+        {
+            "host": "10.0.0.9",
+            "share": "SYSVOL|old`s",
+            "type": "Disk\nshare",
+            "comment": "line1\nline2 | pipe",
+            "access": "READ ONLY",
+            "first_seen": "2026-01-01T00:00:00Z",
+            "password": "s3cret-value",
+            "user": "alice",
+            "token": "tok-123",
+        },
+        {
+            "host": "10.0.0.5",
+            "share": "public",
+            "type": "Disk",
+            "comment": "lab drop",
+            "access": "READ+WRITE",
+            "first_seen": "2026-01-02T00:00:00Z",
+        },
+        {
+            "host": "10.0.0.5",
+            "share": "C$",
+            "type": "Disk",
+            "comment": "Default share",
+            "access": "NO ACCESS",
+            "first_seen": "2026-01-03T00:00:00Z",
+        },
+        {
+            "host": "10.0.0.5",
+            "share": "hidden",
+            "type": "Disk",
+            "comment": "",
+            "access": "",
+            "first_seen": "",
+        },
+    ]
+    report = build_shares_digest(shares, engagement_id="e1", name="Acme | Lab")
+    assert report["count"] == 4
+    assert report["host_count"] == 2
+    assert report["access"] == {
+        "readable": 2,
+        "writable": 1,
+        "no_access": 1,
+        "unknown": 1,
+    }
+    assert report["truncated"] is False
+    assert set(report["rows"][0]) == {
+        "host",
+        "share",
+        "type",
+        "comment",
+        "access",
+        "flags",
+        "first_seen",
+    }
+    markdown = render_digest(report)
+    assert markdown.startswith("# SMB share ledger digest — Acme \\| Lab\n")
+    assert "- Engagement: `Acme \\| Lab` (`e1`)" in markdown
+    assert "- Hosts: 2" in markdown
+    assert "- Shares: 4" in markdown
+    assert "- Readable: 2" in markdown
+    assert "- Writable: 1" in markdown
+    assert "- No access: 1" in markdown
+    assert "- Unknown access: 1" in markdown
+    assert "- Scope-safe:" in markdown
+    assert "s3cret-value" not in markdown
+    assert "alice" not in markdown
+    assert "tok-123" not in markdown
+    assert (
+        "| 10.0.0.5 | C$ | Disk | NO ACCESS | no_access | Default share |" in markdown
+    )
+    assert (
+        "| 10.0.0.9 | SYSVOL\\|old's | Disk share | READ ONLY | read | line1 line2 \\| pipe |"
+        in markdown
+    )
+    # Input order must not change output.
+    reversed_report = build_shares_digest(
+        list(reversed(shares)), engagement_id="e1", name="Acme | Lab"
+    )
+    assert render_digest(reversed_report) == markdown
+
+
+def test_shares_digest_empty_and_bounded_and_malformed() -> None:
+    empty = build_shares_digest([])
+    empty_md = render_digest(empty)
+    assert "## Shares (0)" in empty_md
+    assert "No shares recorded." in empty_md
+    assert empty["host_count"] == 0
+
+    many = [
+        {
+            "host": f"10.0.0.{i // 10}",
+            "share": f"share-{i:02d}",
+            "type": "Disk",
+            "comment": "",
+            "access": "READ ONLY",
+            "first_seen": "",
+        }
+        for i in range(MAX_DIGEST_ROWS + 5)
+    ]
+    report = build_shares_digest(many)
+    assert report["count"] == MAX_DIGEST_ROWS + 5
+    assert report["returned"] == MAX_DIGEST_ROWS
+    assert report["truncated"] is True
+    markdown = render_digest(report)
+    assert f"- Shown: {MAX_DIGEST_ROWS} of {MAX_DIGEST_ROWS + 5}" in markdown
+    assert "5 more row(s) omitted" in markdown
+    assert (
+        f"| 10.0.0.{MAX_DIGEST_ROWS // 10} | share-{MAX_DIGEST_ROWS:02d}"
+        not in markdown
+    )
+
+    malformed = [
+        "not-a-row",
+        {"host": "", "share": "x"},
+        {"host": "10.0.0.5"},
+        *[{"bad": i} for i in range(MAX_REPORTED_ERRORS)],
+    ]
+    bad = build_shares_digest(malformed)  # type: ignore[arg-type]
+    assert bad["count"] == 0
+    assert bad["skipped_rows"] == len(malformed)
+    assert bad["errors_truncated"] is True
+    bad_md = render_digest(bad)
+    assert f"## Skipped rows ({len(malformed)})" in bad_md
+    assert "more omitted" in bad_md
+
+
+def test_shares_digest_filename_sanitized() -> None:
+    assert shares_digest_filename("abc-123_x") == "h4k-shares-abc-123_x.md"
+    assert shares_digest_filename("../bad id") == "h4k-shares-badid.md"
+    assert shares_digest_filename("") == "h4k-shares-engagement.md"
+
+
 def test_smb_router_ledger_and_scope(tmp_path: Any, monkeypatch: Any) -> None:
     from contextlib import asynccontextmanager
 
@@ -229,12 +382,38 @@ def test_smb_router_ledger_and_scope(tmp_path: Any, monkeypatch: Any) -> None:
     assert len(c.get(f"/api/engagement/{eid}/graph").json()["shares"]) == 3
     assert len(c.get(f"/api/engagement/{eid}/shares").json()["shares"]) == 3
 
+    before_shares = store.shares(eid)
+    digest = c.get(f"/api/engagement/{eid}/shares/digest")
+    assert digest.status_code == 200, digest.text
+    body = digest.json()
+    assert body["fmt"] == "md"
+    assert body["engagement_id"] == eid
+    assert body["filename"] == f"h4k-shares-{eid}.md"
+    assert body["count"] == 3
+    assert body["host_count"] == 1
+    assert body["access"] == {
+        "readable": 1,
+        "writable": 0,
+        "no_access": 2,
+        "unknown": 0,
+    }
+    assert body["truncated"] is False and body["read_only"] is True
+    markdown = body["markdown"]
+    assert markdown.startswith("# SMB share ledger digest — acme\n")
+    assert "| 10.0.0.5 | public | Disk | READ ONLY | read | lab drop |" in markdown
+    assert (
+        "| 10.0.0.5 | C$ | Disk | NO ACCESS | no_access | Default share |" in markdown
+    )
+    # Read-only: rendering the digest must not alter the ledger.
+    assert store.shares(eid) == before_shares
+
     r = c.post("/api/smb/shares", json={"target": "8.8.8.8", "engagement_id": eid})
     assert r.status_code == 200
     assert r.json()["skipped_out_of_scope"] == ["8.8.8.8"]
     assert len(store.shares(eid)) == 3
 
     assert c.get("/api/engagement/nope/shares").status_code == 404
+    assert c.get("/api/engagement/nope/shares/digest").status_code == 404
     assert (
         c.post(
             "/api/smb/shares", json={"target": "10.0.0.5", "engagement_id": "nope"}
