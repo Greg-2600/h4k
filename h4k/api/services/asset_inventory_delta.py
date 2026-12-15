@@ -27,6 +27,8 @@ KEY_COLUMNS = ("host",)
 MAX_CSV_BYTES = 2 * 1024 * 1024
 MAX_CSV_ROWS = 5000
 MAX_REPORTED_ERRORS = 20
+MAX_DIGEST_ROWS = 40
+DIGEST_FILENAME = "h4k-assets-delta.md"
 
 
 def _csv_text(side: Any, label: str) -> str:
@@ -189,3 +191,143 @@ def diff_asset_inventory_csv(before: Any, after: Any) -> dict[str, Any]:
         "error_count": len(errors),
         "errors_truncated": len(errors) > MAX_REPORTED_ERRORS,
     }
+
+
+def _cell(value: Any, limit: int = 120) -> str:
+    """One Markdown table cell: whitespace collapsed, pipes/backticks tamed."""
+    text = " ".join(str(value or "").split())
+    return text.replace("|", "\\|").replace("`", "'")[:limit]
+
+
+def _row_table(rows: list[dict[str, Any]], columns: tuple[str, ...]) -> list[str]:
+    lines = [
+        "| " + " | ".join(columns) + " |",
+        "| " + " | ".join("---" for _ in columns) + " |",
+    ]
+    for row in rows[:MAX_DIGEST_ROWS]:
+        lines.append("| " + " | ".join(_cell(row.get(c)) for c in columns) + " |")
+    if len(rows) > MAX_DIGEST_ROWS:
+        lines.append(
+            "| "
+            + " | ".join(
+                ["…"]
+                + [f"{len(rows) - MAX_DIGEST_ROWS} more row(s) omitted"]
+                + [""] * (len(columns) - 2)
+            )
+            + " |"
+        )
+    return lines
+
+
+def render_digest(report: Mapping[str, Any]) -> str:
+    """Render a ``diff_asset_inventory_csv`` report as a pastable Markdown digest.
+
+    The digest is intentionally compact: per-side host counts and the delta,
+    verified-access movement, bounded added/removed/changed tables, duplicate
+    counts and skipped-row errors. It is pure — the report it reads is already
+    computed from the CSV exports, so no store is opened and identical input
+    always renders identical Markdown.
+    """
+    before = report.get("before") or {}
+    after = report.get("after") or {}
+    added = report.get("added") or []
+    removed = report.get("removed") or []
+    changed_rows = report.get("changed_rows") or []
+    access_changes = report.get("verified_access_changes") or []
+    duplicates = report.get("duplicates") or {}
+    dup_before = duplicates.get("before") or {}
+    dup_after = duplicates.get("after") or {}
+
+    lines = [
+        "# Asset inventory retest digest",
+        "",
+        f"- Before: {int(before.get('hosts', 0))} host(s)",
+        f"- After: {int(after.get('hosts', 0))} host(s)",
+        f"- Delta: {int(report.get('count_delta', 0))} host(s)",
+        f"- Added: {int(report.get('added_count', 0))} (only in the retest)",
+        f"- Removed: {int(report.get('removed_count', 0))} (absent from the retest)",
+        f"- Changed: {int(report.get('changed_count', 0))}",
+        f"- Unchanged: {int(report.get('unchanged_count', 0))}",
+        f"- Verified access movement: {len(access_changes)}",
+        f"- Changed: {'yes' if report.get('changed') else 'no'}",
+        "",
+        f"## Verified access movement ({len(access_changes)})",
+        "",
+    ]
+    if access_changes:
+        lines += [
+            "| Host | Before | After |",
+            "| --- | --- | --- |",
+        ]
+        for row in access_changes[:MAX_DIGEST_ROWS]:
+            lines.append(
+                f"| {_cell(row.get('host'))} | "
+                f"{_cell(row.get('before'))} | "
+                f"{_cell(row.get('after'))} |"
+            )
+        if len(access_changes) > MAX_DIGEST_ROWS:
+            lines.append(
+                f"| … | {len(access_changes) - MAX_DIGEST_ROWS} more row(s) "
+                "omitted | |"
+            )
+    else:
+        lines.append("No verified-access changes.")
+
+    lines += ["", f"## Added ({len(added)})", ""]
+    if added:
+        rows = [
+            {
+                "host": row.get("host"),
+                "service_classes": (row.get("row") or {}).get("service_classes", ""),
+                "verified_access": (row.get("row") or {}).get("verified_access", ""),
+            }
+            for row in added
+        ]
+        lines += _row_table(rows, ("host", "service_classes", "verified_access"))
+    else:
+        lines.append("No hosts added.")
+
+    lines += ["", f"## Removed ({len(removed)})", ""]
+    if removed:
+        rows = [
+            {
+                "host": row.get("host"),
+                "service_classes": (row.get("row") or {}).get("service_classes", ""),
+                "verified_access": (row.get("row") or {}).get("verified_access", ""),
+            }
+            for row in removed
+        ]
+        lines += _row_table(rows, ("host", "service_classes", "verified_access"))
+    else:
+        lines.append("No hosts removed.")
+
+    lines += ["", f"## Changed ({len(changed_rows)})", ""]
+    if changed_rows:
+        rows = []
+        for row in changed_rows:
+            changes = ", ".join(
+                f"{c.get('column')}: {c.get('before')} → {c.get('after')}"
+                for c in (row.get("changes") or [])
+            )
+            rows.append({"host": row.get("host"), "changes": changes})
+        lines += _row_table(rows, ("host", "changes"))
+    else:
+        lines.append("No hosts changed.")
+
+    lines += [
+        "",
+        "## Duplicates",
+        "",
+        f"- Before: {int(dup_before.get('entries', 0))} duplicate row(s)",
+        f"- After: {int(dup_after.get('entries', 0))} duplicate row(s)",
+    ]
+    error_count = int(report.get("error_count", 0))
+    lines += ["", f"## Skipped rows ({error_count})", ""]
+    if error_count:
+        for error in (report.get("errors") or [])[:MAX_REPORTED_ERRORS]:
+            lines.append(f"- {_cell(error)}")
+        if report.get("errors_truncated"):
+            lines.append(f"- … {error_count - MAX_REPORTED_ERRORS} more omitted")
+    else:
+        lines.append("No malformed rows.")
+    return "\n".join(lines) + "\n"

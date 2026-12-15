@@ -768,6 +768,7 @@
               <input type="file" id="asset-delta-before" data-testid="asset-delta-before" accept=".csv,text/csv" title="Older asset inventory CSV export" />
               <input type="file" id="asset-delta-after" data-testid="asset-delta-after" accept=".csv,text/csv" title="Newer asset inventory CSV export" />
               <button class="btn" id="btn-assets-delta" data-testid="btn-assets-delta" title="Offline diff of two asset inventory CSV exports">Diff exports</button>
+              <button class="btn" id="btn-assets-delta-digest" data-testid="btn-assets-delta-digest" title="Download the asset inventory CSV diff as a Markdown handoff">Digest (.md)</button>
             </div>
             <div id="assets-body" data-testid="assets-body" class="muted">One row per host: open services/ports, service class, verified access and share count.</div>
             <div id="asset-delta-body" data-testid="asset-delta-body" class="muted">Compare two asset inventory CSV exports: added, removed and changed hosts (read-only).</div>
@@ -1120,6 +1121,7 @@
         <div class="cmd-item" data-cmd="canvas-png" data-tab="score" data-btn="btn-canvas-png"><span>Score: PNG</span></div>
         <div class="cmd-item" data-cmd="assetscsv" data-tab="score" data-btn="btn-assets-csv"><span>Score: export asset inventory CSV</span></div>
         <div class="cmd-item" data-cmd="assetsdelta" data-tab="score" data-btn="btn-assets-delta"><span>Score: diff two asset inventory CSV exports</span></div>
+        <div class="cmd-item" data-cmd="assetsdeltadigest" data-tab="score" data-btn="btn-assets-delta-digest"><span>Score: asset inventory CSV delta as Markdown digest</span></div>
         <div class="cmd-item" data-cmd="watch-verify" data-tab="score" data-btn="btn-watch-verify"><span>Score: Verify now</span></div>
         <div class="cmd-item" data-cmd="watch-trends" data-tab="score" data-btn="btn-watch-trends"><span>Score: Trends</span></div>
         <div class="cmd-item" data-cmd="watch-baseline" data-tab="score" data-btn="btn-watch-baseline"><span>Score: Snapshot now</span></div>

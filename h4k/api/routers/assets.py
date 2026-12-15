@@ -29,3 +29,35 @@ def asset_inventory_csv_delta(req: AssetInventoryDeltaRequest) -> dict[str, Any]
         return diff_asset_inventory_csv(req.before, req.after)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/csv-delta/digest")
+def asset_inventory_csv_delta_digest(req: AssetInventoryDeltaRequest) -> dict[str, Any]:
+    """Offline Markdown digest of an asset-inventory CSV delta (nothing is stored).
+
+    Same inputs as ``POST /api/assets/csv-delta``, but returns a short Markdown
+    handoff (host counts, verified-access movement and bounded
+    added/removed/changed tables) so estate movement can be pasted into a report
+    without opening both sheets. No engagement store, clock, network or password
+    is involved.
+    """
+    from services.asset_inventory_delta import (
+        DIGEST_FILENAME,
+        diff_asset_inventory_csv,
+        render_digest,
+    )
+
+    try:
+        report = diff_asset_inventory_csv(req.before, req.after)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "markdown": render_digest(report),
+        "filename": DIGEST_FILENAME,
+        "changed": report["changed"],
+        "added_count": report["added_count"],
+        "removed_count": report["removed_count"],
+        "changed_count": report["changed_count"],
+        "verified_access_changes_count": len(report["verified_access_changes"]),
+        "count_delta": report["count_delta"],
+    }

@@ -1,5 +1,30 @@
 # h4k — Release Notes
 
+## Next up — asset inventory delta Markdown digest
+
+The asset-inventory CSV delta now renders as a compact Markdown retest
+handoff. `POST /api/assets/csv-delta/digest` takes the same raw CSV /
+export-envelope `before`/`after` sides as `POST /api/assets/csv-delta` and
+returns:
+
+- `markdown`: per-side host counts and delta, verified-access movement,
+  bounded added/removed/changed tables (40 rows per section, omitted counts
+  named), duplicate counts and skipped-row errors, with pipes/backticks
+  escaped for safe pasting into a report.
+- `filename` (`h4k-assets-delta.md`) plus `changed`, `added_count`,
+  `removed_count`, `changed_count`, `verified_access_changes_count` and
+  `count_delta`.
+- Identical input always renders byte-identical Markdown.
+
+Pure and offline: no engagement store, clock, network, password or model.
+Malformed sides and a missing host column are 400, schema violations 422.
+Score → Asset inventory gains a "Digest (.md)" button next to "Diff exports"
+and a palette entry (`assetsdeltadigest`).
+
+Tests: `tests/test_asset_inventory_delta.py` covers the digest content
+(movement, unchanged exports), row bounds, escaping, duplicates and truncated
+errors, determinism, the HTTP contract (200/400/422) and UI wiring.
+
 ## Next up — findings delta Markdown digest
 
 The findings CSV delta now renders as a compact Markdown retest handoff.

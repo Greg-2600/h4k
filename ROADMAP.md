@@ -867,10 +867,22 @@ sandboxed (D5/D24). None is claimed by an open PR.
       network or model; Recon → Suppress gains two JSON file pickers + a
       "Diff JSON" button + palette entry; unit + API
       `test_findings_json_delta*`.)
-- [ ] **Asset inventory delta Markdown digest** [debt] — render the existing
+- [x] **Asset inventory delta Markdown digest** [debt] — render the existing
       asset-inventory CSV delta as a short Markdown handoff (host counts,
       verified-access changes and bounded added/removed/changed tables) with
       the same offline guarantees; no store, clock or network.
+      (done: `services/asset_inventory_delta.py` `render_digest` renders a
+      bounded Markdown report (40 rows/section) from the computed delta —
+      per-side host counts and delta, verified-access movement,
+      added/removed/changed tables with pipe/backtick escaping, duplicate
+      counts and skipped-row errors — with byte-identical output for identical
+      input; `POST /api/assets/csv-delta/digest` takes the same
+      `before`/`after` bodies (400 missing host column/bad CSV/shape, 422
+      schema), returns `markdown` + `h4k-assets-delta.md` + counts, and never
+      touches the store, clock or network; Score → Asset inventory
+      "Digest (.md)" button + palette (`assetsdeltadigest`); unit + API
+      `test_asset_inventory_delta*`. Offline only — no store, clock, network
+      or model.)
 - [ ] **Findings JSON delta Markdown digest** [debt] — render the
       schema-versioned findings JSON delta as a short Markdown retest handoff
       preserving suppression and re-score movement in bounded tables; pure
