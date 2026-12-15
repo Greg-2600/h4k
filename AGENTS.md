@@ -206,6 +206,7 @@ Source analysis (source router):
 - `POST /source/iam-key-hygiene` (offline IAM access-key age/idle/root audit over supplied metadata; ids masked, scope-enforced ledger)
 - `POST /source/s3-policy-lint` (offline S3 bucket-policy/ACL public-exposure lint over supplied metadata; policy bodies never echoed, scope-enforced ledger)
 - `POST /source/dns-mail-hygiene` (offline SPF/DKIM/DMARC/CAA audit over supplied records; record values never echoed, no resolver call, scope-enforced ledger)
+- `POST /source/ntlm-relay-plan` (offline receipt-only NTLM relay lab plan: mitm6 + ntlmrelayx + secretsdump argv, explicit targets + cancellation, scope-enforced lab-escape ledger; no execution or credential material)
 - `POST /source/iac-scan` (offline Terraform/HCL misconfiguration scan over supplied files; secret values never echoed, scope-enforced ledger)
 - `POST /source/ossfuzz`
 
@@ -291,6 +292,7 @@ Health/diagnostic:
 | `binary_triage.py` | offline YARA/AV/Ghidra/capa/firmware metadata normalization into per-sample verdicts + capability tags + SBOM/secret rollup (values ignored); receipt-only `TriageRunner` stub; scope-enforced ledger, sandbox canned |
 | `iot_ot_pack.py` | offline IoT/OT metadata: curated default-cred match, read-only Modbus/S7 plans (writes refused), passive BACnet/MQTT, CoAP/SIP plans behind a receipt-only `ProbeRunner` stub; scope-enforced ledger, sandbox canned |
 | `ad_domain_pack.py` | offline AD domain audit: ADCS ESC1-ESC8 + ticket-forge signals + DCSync replication rights + LAPS rotation/exposure + GPO lint over operator-supplied metadata (no LDAP/SMB/nmap), scope-enforced ledger, sandbox canned |
+| `ntlm_relay_plan.py` | offline receipt-only NTLM relay lab plan: validated mitm6 + ntlmrelayx + secretsdump argv, explicit targets + cancellation, receipt-only runner seam, public-target lab-escape ledger; never executes or accepts credentials |
 | `bloodhound_ingest.py` | offline SharpHound/BloodHound JSON → typed nodes/edges + high-value BFS overlay (membership/sessions/admin/containment/delegation/ACL), scope-enforced ledger, sandbox canned |
 | `endpoint_telemetry.py` | offline endpoint-telemetry audit: Sysmon config lint (missing events, broad exclusions, hashing) + Velociraptor artifact plan (never run) + osquery/Wazuh agent status + coverage gaps, scope-enforced ledger, sandbox canned |
 | `web_headers_audit.py` | offline web response-config audit: missing/weak security headers, cookie Secure/HttpOnly/SameSite + prefix checks, CORS wildcard/reflection/null-origin checks (values never echoed), scope-enforced ledger, sandbox canned |

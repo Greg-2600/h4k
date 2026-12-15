@@ -3412,3 +3412,45 @@ class DnsMailHygieneResult(BaseModel):
     sandbox: bool = False
     ingested: int = 0
     skipped_out_of_scope: list[str] = Field(default_factory=list)
+
+
+# ---- NTLM relay lab plan (Next up) ----
+class NtlmRelayPlanRequest(BaseModel):
+    """Offline NTLM relay lab plan inputs; all operator-supplied.
+
+    `targets` is an explicit list of relay targets, each a string such as
+    `smb://10.10.10.20` (or `10.10.10.20:445`) or an object
+    `{scheme, host, port}`. `dc_ip` is the lab domain controller's IP literal.
+    Credential material is never accepted or echoed; secretsdump argv carries
+    placeholders. Nothing is executed or written: the result is an argv plan
+    with cancellation commands and a receipt-only runner seam. When
+    `engagement_id` is set, lab-escape issues are ledgered on `host` only if it
+    is in scope.
+    """
+
+    interface: str = "eth0"
+    domain: str = ""
+    dc_ip: str = ""
+    targets: list[Any] = Field(default_factory=list)
+    timeout_seconds: int = 600
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class NtlmRelayPlanResult(BaseModel):
+    interface: str = ""
+    domain: str = ""
+    dc_ip: str = ""
+    targets: list[dict[str, Any]] = Field(default_factory=list)
+    steps: list[dict[str, Any]] = Field(default_factory=list)
+    artifacts: list[dict[str, Any]] = Field(default_factory=list)
+    cancel: dict[str, Any] = Field(default_factory=dict)
+    execution: dict[str, Any] = Field(default_factory=dict)
+    issues: list[dict[str, Any]] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    target_notes: list[str] = Field(default_factory=list)
+    read_only: bool = True
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = Field(default_factory=list)

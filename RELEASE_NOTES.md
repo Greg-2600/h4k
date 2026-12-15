@@ -1,5 +1,34 @@
 # h4k — Release Notes
 
+## Next up — NTLM relay lab plan
+
+`POST /api/source/ntlm-relay-plan` finishes the old `ad_tools.relay_chain`
+stub as an offline, receipt-only lab plan. The operator supplies the interface,
+target domain, DC IP and explicit relay targets (`smb://host[:port]`,
+`ldaps://host`, `{scheme, host, port}`, IPv4/IPv6/hostnames, sorted/deduped);
+h4k validates them and returns:
+
+- `steps`: deterministic argv for `mitm6`, `impacket-ntlmrelayx` and
+  `impacket-secretsdump`, each with requirements, timeout and cancel signal.
+- `artifacts`: the rendered ntlmrelayx target file (content only, `written:
+  false`) and `cancel`: per-step SIGINT commands plus cleanup guidance.
+- `execution`: `mode: receipt-only`, `executed: false`, `sent: 0`,
+  `operator_started: false`; `RelayRunner.start/cancel` are receipt-only stubs
+  that never execute, write or send anything.
+- `issues`: public IP targets/DCs are HIGH lab-escape findings; with
+  `engagement_id` they are ledgered on `host` scope-enforced (out-of-scope
+  reported, not stored).
+
+Credential material is never accepted, echoed or stored (secretsdump carries
+placeholders). `ad_tools.relay_chain` now delegates to the plan instead of
+launching mitm6/BloodHound. Sandbox returns a canned plan; no process, file,
+socket, clock, model or dataset is touched.
+
+Tests: `tests/test_ntlm_relay_plan.py` covers argv/target normalization,
+cancellation, validation edges, public-target issues/ledger dedupe, the
+receipt-only runner, `ad_tools.relay_chain` delegation and the HTTP contract
+(200/400/404, sandbox, secret-input non-echo, scope-enforced ledger).
+
 ## Next up — offline snapshot diff Markdown digest
 
 The offline engagement snapshot diff now renders as a bounded Markdown handoff.

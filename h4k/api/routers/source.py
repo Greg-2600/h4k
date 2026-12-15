@@ -53,6 +53,8 @@ from schemas import (
     IotOtPackResult,
     MultilangScanRequest,
     MultilangScanResult,
+    NtlmRelayPlanRequest,
+    NtlmRelayPlanResult,
     OsPackageAuditRequest,
     OsPackageAuditResult,
     PatchReviewRequest,
@@ -2946,6 +2948,67 @@ def dns_mail_hygiene(req: DnsMailHygieneRequest) -> DnsMailHygieneResult:
                 if entry["host"] not in skipped:
                     skipped.append(entry["host"])
     return DnsMailHygieneResult(
+        **{
+            **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
+@router.post("/ntlm-relay-plan", response_model=NtlmRelayPlanResult)
+def ntlm_relay_plan(req: NtlmRelayPlanRequest) -> NtlmRelayPlanResult:
+    """Build the offline, receipt-only NTLM relay lab plan (Next up).
+
+    Renders mitm6 + ntlmrelayx + secretsdump argv, the ntlmrelayx target file,
+    per-step cancellation commands and a receipt-only execution seam. Nothing
+    runs or is written and credential material is never accepted or echoed.
+    With `engagement_id`, lab-escape issues (public targets/DC) are ledgered on
+    `host` scope-enforced; out-of-scope hosts are skipped and reported. Sandbox
+    returns canned data.
+    """
+    from services import sandbox as sandbox_mode
+    from services.ntlm_relay_plan import (
+        analyze,
+        sandbox_result,
+        to_ledger as to_vuln_ledger,
+    )
+
+    if not (req.domain or "").strip() or not req.targets:
+        raise HTTPException(
+            status_code=400,
+            detail="domain and at least one explicit target are required",
+        )
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        try:
+            result = analyze(
+                interface=req.interface,
+                domain=req.domain,
+                dc_ip=req.dc_ip,
+                targets=req.targets,
+                timeout_seconds=req.timeout_seconds,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_vuln_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return NtlmRelayPlanResult(
         **{
             **result,
             "ingested": ingested,

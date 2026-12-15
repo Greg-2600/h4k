@@ -137,34 +137,32 @@ class ADToolsService:
         interface: str,
         target_domain: str,
         target_dc_ip: str,
-        username: str,
-        password: str,
+        username: str | None = None,
+        password: str | None = None,
         timeout: int = 600,
+        targets: list[Any] | None = None,
     ) -> dict[str, Any]:
-        """Combined mitm6 + ntlmrelayx + BloodHound collection."""
-        results = {}
+        """Offline, receipt-only NTLM relay lab plan (mitm6/ntlmrelayx/secretsdump).
 
-        # Start mitm6 in background
-        self.progress("Starting mitm6", 10)
-        mitm6_result = self.mitm6_attack(interface, timeout=timeout)
-        results["mitm6"] = mitm6_result
+        The old stub launched mitm6 and then called BloodHound with empty
+        credentials. It now returns the deterministic plan from
+        ``services.ntlm_relay_plan`` and never starts a process: the operator
+        explicitly starts each step on their own lab host. `username` and
+        `password` are accepted only for backwards compatibility and are
+        ignored/never echoed; credential material is not needed for the plan.
+        """
+        del username, password
+        from services.ntlm_relay_plan import analyze
 
-        # Run ntlmrelayx via responder (simplified)
-        # Note: full relay chain needs ntlmrelayx.py from impacket
-        self.progress("NTLM relay chain not fully implemented", 50)
-
-        # If relay succeeds, collect BloodHound data
-        if mitm6_result.get("success"):
-            self.progress("Running BloodHound collection", 70)
-            bh_result = self.bloodhound_collect(
-                domain=target_domain,
-                username="",  # Would need relayed creds
-                password="",  # nosec B106 - placeholder for relayed creds
-                dc_ip=target_dc_ip,
-            )
-            results["bloodhound"] = bh_result
-
-        return results
+        self.progress("NTLM relay lab plan ready (receipt-only, not executed)", 0)
+        relay_targets = targets if targets is not None else [target_dc_ip]
+        return analyze(
+            interface=interface,
+            domain=target_domain,
+            dc_ip=target_dc_ip,
+            targets=relay_targets,
+            timeout_seconds=timeout,
+        )
 
 
 def _as_text(data: str | bytes | None) -> str:
