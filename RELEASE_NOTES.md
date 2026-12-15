@@ -1,5 +1,32 @@
 # h4k — Release Notes
 
+## Next up — findings JSON delta Markdown digest
+
+The schema-versioned findings JSON delta now renders as a compact Markdown
+retest handoff. `POST /api/findings/json-delta/digest` takes the same raw JSON
+/ export-document / content-envelope `before`/`after` sides as
+`POST /api/findings/json-delta` and returns:
+
+- `markdown`: per-side finding counts and schema version plus delta, severity,
+  suppression and re-score movement tables (native JSON values rendered as
+  `true`/`false`/`null`/JSON), bounded added/fixed/changed tables (40 rows per
+  section, omitted counts named), duplicate counts and skipped-row errors, with
+  pipes/backticks escaped for safe pasting into a report.
+- `filename` (`h4k-findings-json-delta.md`) plus `changed`, `added_count`,
+  `fixed_count`, `changed_count`, `severity_changes_count`,
+  `suppression_changes_count`, `rescore_changes_count` and `count_delta`.
+- Identical input always renders byte-identical Markdown.
+
+Pure and offline: no engagement store, clock, network, password or model.
+Malformed documents and wrong schema/kind/shapes are 400, schema violations
+422. Recon → Suppress gains a "Digest (.md)" button next to "Diff JSON" and a
+palette entry (`findingsjsondeltadigest`).
+
+Tests: `tests/test_findings_json_delta.py` covers the digest content
+(severity/suppression/re-score movement, unchanged and empty exports), row
+bounds, escaping, duplicates and truncated errors, determinism, the HTTP
+contract (200/400/422) and UI wiring.
+
 ## Next up — asset inventory delta Markdown digest
 
 The asset-inventory CSV delta now renders as a compact Markdown retest

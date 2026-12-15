@@ -30,6 +30,22 @@ KEY_COLUMNS = ("host", "finding")
 MAX_JSON_BYTES = 2 * 1024 * 1024
 MAX_JSON_ROWS = 5000
 MAX_REPORTED_ERRORS = 20
+MAX_DIGEST_ROWS = 40
+DIGEST_FILENAME = "h4k-findings-json-delta.md"
+SUPPRESSION_COLUMNS = (
+    "suppressed",
+    "suppression_reason",
+    "suppression_expires_at",
+)
+RESCORE_COLUMNS = (
+    "rescored",
+    "original_severity",
+    "cvss_score",
+    "cvss_vector",
+    "rescore_actor",
+    "rescore_rationale",
+    "rescored_at",
+)
 _SIDE_ERROR = (
     "{label} must be findings JSON text, an export document or an object with content"
 )
@@ -256,3 +272,214 @@ def diff_findings_json(before: Any, after: Any) -> dict[str, Any]:
         "error_count": len(errors),
         "errors_truncated": len(errors) > MAX_REPORTED_ERRORS,
     }
+
+
+def _inline_value(value: Any) -> str:
+    """Render a native JSON value compactly for a Markdown cell."""
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (dict, list)):
+        return json.dumps(value, sort_keys=True, ensure_ascii=False, default=str)
+    return str(value)
+
+
+def _cell(value: Any, limit: int = 120) -> str:
+    """One Markdown table cell: whitespace collapsed, pipes/backticks tamed."""
+    text = " ".join(_inline_value(value).split())
+    return text.replace("|", "\\|").replace("`", "'")[:limit]
+
+
+def _row_table(rows: list[dict[str, Any]], columns: tuple[str, ...]) -> list[str]:
+    lines = [
+        "| " + " | ".join(columns) + " |",
+        "| " + " | ".join("---" for _ in columns) + " |",
+    ]
+    for row in rows[:MAX_DIGEST_ROWS]:
+        lines.append("| " + " | ".join(_cell(row.get(c)) for c in columns) + " |")
+    if len(rows) > MAX_DIGEST_ROWS:
+        lines.append(
+            "| "
+            + " | ".join(
+                ["…"]
+                + [f"{len(rows) - MAX_DIGEST_ROWS} more row(s) omitted"]
+                + [""] * (len(columns) - 2)
+            )
+            + " |"
+        )
+    return lines
+
+
+def _movement(
+    changed_rows: list[dict[str, Any]], columns: tuple[str, ...]
+) -> list[dict[str, Any]]:
+    """Flatten changed-row entries whose field belongs to ``columns``."""
+    wanted = set(columns)
+    rows: list[dict[str, Any]] = []
+    for row in changed_rows:
+        for change in row.get("changes") or []:
+            column = change.get("column")
+            if column in wanted:
+                rows.append(
+                    {
+                        "host": row.get("host"),
+                        "finding": row.get("finding"),
+                        "field": column,
+                        "before": change.get("before"),
+                        "after": change.get("after"),
+                    }
+                )
+    return rows
+
+
+def _movement_section(
+    title: str, rows: list[dict[str, Any]], empty_text: str
+) -> list[str]:
+    lines = ["", f"## {title} ({len(rows)})", ""]
+    if not rows:
+        return [*lines, empty_text]
+    return [
+        *lines,
+        *_row_table(rows, ("host", "finding", "field", "before", "after")),
+    ]
+
+
+def render_digest(report: Mapping[str, Any]) -> str:
+    """Render a ``diff_findings_json`` report as a pastable Markdown digest.
+
+    The digest is intentionally compact: per-side finding counts and delta,
+    severity, suppression and re-score movement, bounded added/fixed/changed
+    tables, duplicate counts and skipped-row errors. Native JSON values are
+    rendered compactly (``true``/``false``/``null``/JSON) so suppression and
+    re-score movement stays readable. It is pure — the report it reads is
+    already computed from the JSON exports, so no store is opened and identical
+    input always renders identical Markdown.
+    """
+    before = report.get("before") or {}
+    after = report.get("after") or {}
+    added = report.get("added") or []
+    fixed = report.get("fixed") or []
+    changed_rows = report.get("changed_rows") or []
+    severity_changes = report.get("severity_changes") or []
+    suppression_changes = _movement(changed_rows, SUPPRESSION_COLUMNS)
+    rescore_changes = _movement(changed_rows, RESCORE_COLUMNS)
+    duplicates = report.get("duplicates") or {}
+    dup_before = duplicates.get("before") or {}
+    dup_after = duplicates.get("after") or {}
+    schema_before = before.get("schema_version")
+    schema_after = after.get("schema_version")
+
+    lines = [
+        "# Findings retest digest",
+        "",
+        "- Source: schema-versioned findings JSON export",
+        f"- Schema version: {schema_before if schema_before is not None else 'none'} → "
+        f"{schema_after if schema_after is not None else 'none'}",
+        f"- Before: {int(before.get('rows', 0))} finding(s)",
+        f"- After: {int(after.get('rows', 0))} finding(s)",
+        f"- Delta: {int(report.get('count_delta', 0))} finding(s)",
+        f"- Added: {int(report.get('added_count', 0))} (only in the retest)",
+        f"- Fixed: {int(report.get('fixed_count', 0))} (absent from the retest)",
+        f"- Changed: {int(report.get('changed_count', 0))}",
+        f"- Unchanged: {int(report.get('unchanged_count', 0))}",
+        f"- Severity movement: {len(severity_changes)}",
+        f"- Suppression movement: {len(suppression_changes)}",
+        f"- Re-score movement: {len(rescore_changes)}",
+        f"- Changed: {'yes' if report.get('changed') else 'no'}",
+        "",
+        f"## Severity movement ({len(severity_changes)})",
+        "",
+    ]
+    if severity_changes:
+        lines += [
+            "| Host | Finding | Before | After |",
+            "| --- | --- | --- | --- |",
+        ]
+        for row in severity_changes[:MAX_DIGEST_ROWS]:
+            lines.append(
+                f"| {_cell(row.get('host'))} | "
+                f"{_cell(row.get('finding'))} | "
+                f"{_cell(row.get('before'))} | "
+                f"{_cell(row.get('after'))} |"
+            )
+        if len(severity_changes) > MAX_DIGEST_ROWS:
+            lines.append(
+                f"| … | {len(severity_changes) - MAX_DIGEST_ROWS} more row(s) "
+                "omitted | | |"
+            )
+    else:
+        lines.append("No severity movement.")
+
+    lines += _movement_section(
+        "Suppression movement", suppression_changes, "No suppression movement."
+    )
+    lines += _movement_section(
+        "Re-score movement", rescore_changes, "No re-score movement."
+    )
+
+    lines += ["", f"## Added ({len(added)})", ""]
+    if added:
+        rows = [
+            {
+                "host": row.get("host"),
+                "finding": row.get("finding"),
+                "severity": (row.get("row") or {}).get("severity"),
+            }
+            for row in added
+        ]
+        lines += _row_table(rows, ("host", "finding", "severity"))
+    else:
+        lines.append("No findings added.")
+
+    lines += ["", f"## Fixed ({len(fixed)})", ""]
+    if fixed:
+        rows = [
+            {
+                "host": row.get("host"),
+                "finding": row.get("finding"),
+                "severity": (row.get("row") or {}).get("severity"),
+            }
+            for row in fixed
+        ]
+        lines += _row_table(rows, ("host", "finding", "severity"))
+    else:
+        lines.append("No findings fixed.")
+
+    lines += ["", f"## Changed ({len(changed_rows)})", ""]
+    if changed_rows:
+        rows = []
+        for row in changed_rows:
+            changes = ", ".join(
+                f"{c.get('column')}: {_inline_value(c.get('before'))} → "
+                f"{_inline_value(c.get('after'))}"
+                for c in (row.get("changes") or [])
+            )
+            rows.append(
+                {
+                    "host": row.get("host"),
+                    "finding": row.get("finding"),
+                    "changes": changes,
+                }
+            )
+        lines += _row_table(rows, ("host", "finding", "changes"))
+    else:
+        lines.append("No findings changed.")
+
+    lines += [
+        "",
+        "## Duplicates",
+        "",
+        f"- Before: {int(dup_before.get('entries', 0))} duplicate row(s)",
+        f"- After: {int(dup_after.get('entries', 0))} duplicate row(s)",
+    ]
+    error_count = int(report.get("error_count", 0))
+    lines += ["", f"## Skipped rows ({error_count})", ""]
+    if error_count:
+        for error in (report.get("errors") or [])[:MAX_REPORTED_ERRORS]:
+            lines.append(f"- {_cell(error)}")
+        if report.get("errors_truncated"):
+            lines.append(f"- … {error_count - MAX_REPORTED_ERRORS} more omitted")
+    else:
+        lines.append("No malformed rows.")
+    return "\n".join(lines) + "\n"
