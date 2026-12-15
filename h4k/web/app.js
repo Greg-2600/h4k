@@ -1515,6 +1515,19 @@ async function diffFindingsCsv() {
   } catch (e) { $('csv-delta-body').textContent = `CSV diff failed: ${e.message}`; }
 }
 
+async function diffFindingsCsvDigest() {
+  try {
+    const [before, after] = await Promise.all([
+      readFileText($('csv-delta-before')), readFileText($('csv-delta-after')),
+    ]);
+    const res = await apiOrThrow('/api/findings/csv-delta/digest', { method: 'POST', body: { before, after } });
+    downloadText(res.filename || 'h4k-findings-delta.md', res.markdown || '', 'text/markdown');
+    const counts = `+${res.added_count || 0} new · ${res.fixed_count || 0} fixed · ${res.changed_count || 0} changed`;
+    $('csv-delta-body').innerHTML = `<div data-testid="delta-digest-done">downloaded ${esc(res.filename || 'Markdown digest')} — ${esc(counts)}</div>`;
+    log(`findings CSV delta digest: ${counts}`, 'success');
+  } catch (e) { $('csv-delta-body').textContent = `CSV digest failed: ${e.message}`; }
+}
+
 async function diffFindingsJson() {
   try {
     const [before, after] = await Promise.all([
@@ -3364,6 +3377,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-vulns-csv').addEventListener('click', downloadFindingsCsv);
   $('btn-vulns-json').addEventListener('click', downloadFindingsJson);
   $('btn-vulns-delta').addEventListener('click', diffFindingsCsv);
+  $('btn-vulns-delta-digest').addEventListener('click', diffFindingsCsvDigest);
   $('btn-vulns-json-delta').addEventListener('click', diffFindingsJson);
   $('btn-assets-csv').addEventListener('click', downloadAssetInventoryCsv);
   $('btn-assets-delta').addEventListener('click', diffAssetInventoryCsv);

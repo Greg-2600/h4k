@@ -131,6 +131,38 @@ def findings_csv_delta(req: FindingsCsvDeltaRequest) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+@router.post("/csv-delta/digest")
+def findings_csv_delta_digest(req: FindingsCsvDeltaRequest) -> dict[str, Any]:
+    """Offline Markdown digest of a findings CSV delta (nothing is stored).
+
+    Same inputs as ``POST /api/findings/csv-delta``, but returns a short
+    Markdown retest handoff (counts, severity movement and bounded
+    added/fixed/changed tables) so movement can be pasted into a report
+    without opening both sheets. No engagement store, clock, network or
+    password is involved.
+    """
+    from services.findings_delta import (
+        DIGEST_FILENAME,
+        diff_findings_csv,
+        render_digest,
+    )
+
+    try:
+        report = diff_findings_csv(req.before, req.after)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "markdown": render_digest(report),
+        "filename": DIGEST_FILENAME,
+        "changed": report["changed"],
+        "added_count": report["added_count"],
+        "fixed_count": report["fixed_count"],
+        "changed_count": report["changed_count"],
+        "severity_changes_count": len(report["severity_changes"]),
+        "count_delta": report["count_delta"],
+    }
+
+
 @router.post("/json-delta")
 def findings_json_delta(req: FindingsJsonDeltaRequest) -> dict[str, Any]:
     """Offline diff of two schema-versioned findings JSON exports.

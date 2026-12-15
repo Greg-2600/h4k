@@ -16,10 +16,13 @@ from typing import Any
 import pytest
 from services.findings_csv import CSV_COLUMNS
 from services.findings_delta import (
+    DIGEST_FILENAME,
     MAX_CSV_BYTES,
     MAX_CSV_ROWS,
+    MAX_DIGEST_ROWS,
     MAX_REPORTED_ERRORS,
     diff_findings_csv,
+    render_digest,
 )
 
 REPO = Path(__file__).resolve().parent.parent
@@ -319,13 +322,163 @@ def test_api_route_accepts_envelopes_and_reports_bad_input(
     assert invalid.status_code == 422
 
 
+def test_digest_reports_movement() -> None:
+    before = _csv(
+        [
+            _finding("10.0.0.5", "OpenSSH outdated", "high"),
+            _finding("10.0.0.5", "Self-signed TLS", "medium"),
+            _finding("10.0.0.9", "Info leak", "info"),
+        ]
+    )
+    after = _csv(
+        [
+            _finding("10.0.0.5", "OpenSSH outdated", "critical", rescored="yes"),
+            _finding("10.0.0.9", "Info leak", "info"),
+            _finding("10.0.0.7", "New RCE", "critical"),
+        ]
+    )
+    digest = render_digest(diff_findings_csv(before, after))
+
+    assert digest.startswith("# Findings retest digest\n")
+    assert "- Before: 3 finding(s)" in digest
+    assert "- After: 3 finding(s)" in digest
+    assert "- Delta: 0 finding(s)" in digest
+    assert "- Added: 1 (only in the retest)" in digest
+    assert "- Fixed: 1 (absent from the retest)" in digest
+    assert "- Changed: 1" in digest
+    assert "- Unchanged: 1" in digest
+    assert "- Severity movement: 1" in digest
+    assert "- Changed: yes" in digest
+    assert "## Severity movement (1)" in digest
+    assert "| 10.0.0.5 | OpenSSH outdated | high | critical |" in digest
+    assert "## Added (1)" in digest
+    assert "| 10.0.0.7 | New RCE | critical |" in digest
+    assert "## Fixed (1)" in digest
+    assert "| 10.0.0.5 | Self-signed TLS | medium |" in digest
+    assert "## Changed (1)" in digest
+    assert "| 10.0.0.5 | OpenSSH outdated | severity: high → critical, " in digest
+    assert "- Before: 0 duplicate row(s)" in digest
+    assert "- After: 0 duplicate row(s)" in digest
+    assert "No malformed rows." in digest
+
+
+def test_digest_for_an_unchanged_export() -> None:
+    text = _csv([_finding("10.0.0.5", "OpenSSH outdated")])
+    digest = render_digest(diff_findings_csv(text, text))
+    assert "- Changed: no" in digest
+    assert "- Severity movement: 0" in digest
+    assert "No severity movement." in digest
+    assert "No findings added." in digest
+    assert "No findings fixed." in digest
+    assert "No findings changed." in digest
+
+
+def test_digest_bounds_rows_and_neutralises_cells() -> None:
+    before = _csv(
+        [
+            _finding(f"10.0.0.{i % 250}", f"pipe|name`{i}", "low")
+            for i in range(MAX_DIGEST_ROWS + 3)
+        ]
+    )
+    after = _csv(
+        [
+            _finding(f"10.0.0.{i % 250}", f"pipe|name`{i}", "critical")
+            for i in range(MAX_DIGEST_ROWS + 3)
+        ]
+    )
+    report = diff_findings_csv(before, after)
+    digest = render_digest(report)
+    assert "pipe\\|name'0" in digest
+    assert "3 more row(s) omitted" in digest
+    assert digest.count("3 more row(s) omitted") == 2  # severity + changed tables
+    assert digest == render_digest(diff_findings_csv(before, after))
+
+    added = _csv(
+        [
+            _finding(f"10.0.0.{i % 250}", f"added {i}")
+            for i in range(MAX_DIGEST_ROWS + 2)
+        ]
+    )
+    added_digest = render_digest(diff_findings_csv(None, added))
+    assert "## Added (42)" in added_digest
+    assert "2 more row(s) omitted" in added_digest
+
+
+def test_digest_counts_duplicates_and_skipped_rows() -> None:
+    text = "\r\n".join(
+        [
+            "host,finding,severity",
+            "10.0.0.5,dup,high",
+            "10.0.0.5,dup,low",
+            ",missing,high",
+            "10.0.0.6,extra,low,oops",
+            "10.0.0.6,valid,low",
+        ]
+    )
+    digest = render_digest(diff_findings_csv(None, text))
+    assert "- After: 1 duplicate row(s)" in digest
+    assert "## Skipped rows (2)" in digest
+    assert "after[2]: host and finding required" in digest
+
+    errors = "\r\n".join([",missing,high"] * (MAX_REPORTED_ERRORS + 2))
+    truncated = render_digest(
+        diff_findings_csv(None, "host,finding,severity\r\n" + errors)
+    )
+    assert f"## Skipped rows ({MAX_REPORTED_ERRORS + 2})" in truncated
+    assert "- … 2 more omitted" in truncated
+
+
+def test_api_digest_route(tmp_path, monkeypatch) -> None:
+    client = _client(tmp_path, monkeypatch)
+    before = _csv([_finding("10.0.0.5", "OpenSSH outdated", "high")])
+    after = _csv(
+        [
+            _finding("10.0.0.5", "OpenSSH outdated", "critical"),
+            _finding("10.0.0.7", "New RCE", "critical"),
+        ]
+    )
+
+    r = client.post(
+        "/api/findings/csv-delta/digest", json={"before": before, "after": after}
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["filename"] == DIGEST_FILENAME == "h4k-findings-delta.md"
+    assert body["changed"] is True
+    assert body["added_count"] == 1 and body["changed_count"] == 1
+    assert body["fixed_count"] == 0
+    assert body["severity_changes_count"] == 1
+    assert body["count_delta"] == 1
+    assert "# Findings retest digest" in body["markdown"]
+
+    bad = client.post(
+        "/api/findings/csv-delta/digest",
+        json={"before": "severity\r\nhigh\r\n", "after": None},
+    )
+    assert bad.status_code == 400
+    assert "missing required column" in bad.json()["detail"]
+
+    invalid = client.post(
+        "/api/findings/csv-delta/digest", json={"before": 5, "after": None}
+    )
+    assert invalid.status_code == 422
+
+
 def test_ui_exposes_the_csv_delta() -> None:
     html = (WEB / "index.html").read_text(encoding="utf-8")
     js = (WEB / "app.js").read_text(encoding="utf-8")
 
     assert 'id="btn-vulns-delta"' in html
     assert 'data-testid="btn-vulns-delta"' in html
+    assert 'id="btn-vulns-delta-digest"' in html
+    assert 'data-testid="btn-vulns-delta-digest"' in html
     assert 'id="csv-delta-before"' in html and 'id="csv-delta-after"' in html
     assert "$('btn-vulns-delta').addEventListener('click', diffFindingsCsv)" in js
+    assert (
+        "$('btn-vulns-delta-digest').addEventListener('click', diffFindingsCsvDigest)"
+        in js
+    )
+    assert "/api/findings/csv-delta/digest" in js
     assert "/api/findings/csv-delta" in js
     assert 'data-cmd="findingsdelta"' in html
+    assert 'data-cmd="findingsdeltadigest"' in html
