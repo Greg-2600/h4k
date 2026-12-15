@@ -22,6 +22,7 @@ MAX_REPORTED_ERRORS = 20
 MAX_SNAPSHOT_BYTES = 2 * 1024 * 1024
 MAX_SNAPSHOT_ROWS = 5000
 MAX_DELTA_ROWS = 200
+DELTA_DIGEST_FILENAME = "h4k-shares-delta.md"
 
 
 def shares_digest_filename(engagement_id: str) -> str:
@@ -384,6 +385,151 @@ def render_digest(report: Mapping[str, Any]) -> str:
     lines += [
         "",
         "_Read-only digest of the stored SMB share ledger — no credential "
+        "material, no live calls, no clock._",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def _render_delta_share_table(rows: list[Mapping[str, Any]], total: int) -> list[str]:
+    if not rows:
+        return []
+    table = [
+        "| Host | Share | Type | Access | Flags | Comment |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    shown = rows[:MAX_DIGEST_ROWS]
+    for row in shown:
+        flags = ", ".join(str(flag) for flag in (row.get("flags") or []))
+        table.append(
+            "| "
+            + " | ".join(
+                [
+                    _cell(row.get("host")),
+                    _cell(row.get("share")),
+                    _cell(row.get("type")),
+                    _cell(row.get("access")),
+                    _cell(flags),
+                    _cell(row.get("comment")),
+                ]
+            )
+            + " |"
+        )
+    if total > len(shown):
+        table.append(f"| … | {total - len(shown)} more row(s) omitted | | | | |")
+    return table
+
+
+def _render_access_changed_table(
+    rows: list[Mapping[str, Any]], total: int
+) -> list[str]:
+    if not rows:
+        return []
+    table = [
+        "| Host | Share | Before | After | Before flags | After flags |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    shown = rows[:MAX_DIGEST_ROWS]
+    for row in shown:
+        before_flags = ", ".join(str(flag) for flag in (row.get("before_flags") or []))
+        after_flags = ", ".join(str(flag) for flag in (row.get("after_flags") or []))
+        table.append(
+            "| "
+            + " | ".join(
+                [
+                    _cell(row.get("host")),
+                    _cell(row.get("share")),
+                    _cell(row.get("before_access")),
+                    _cell(row.get("after_access")),
+                    _cell(before_flags),
+                    _cell(after_flags),
+                ]
+            )
+            + " |"
+        )
+    if total > len(shown):
+        table.append(f"| … | {total - len(shown)} more row(s) omitted | | | | |")
+    return table
+
+
+def render_delta_digest(report: Mapping[str, Any]) -> str:
+    """Render a ``diff_shares`` report as a bounded Markdown retest handoff.
+
+    The digest is compact and deterministic: per-side share counts and the
+    delta, bounded added/removed/access-changed tables (at most
+    ``MAX_DIGEST_ROWS`` rows each), duplicate counts and skipped-row errors.
+    Pure: the report is already computed from the two snapshots, so no store,
+    clock, network or credential material is touched.
+    """
+    before = report.get("before") or {}
+    after = report.get("after") or {}
+    added = report.get("added") or []
+    removed = report.get("removed") or []
+    access_changed = report.get("access_changed") or []
+    added_count = int(report.get("added_count", len(added)))
+    removed_count = int(report.get("removed_count", len(removed)))
+    access_changed_count = int(report.get("access_changed_count", len(access_changed)))
+
+    lines = [
+        "# SMB share ledger retest digest",
+        "",
+        f"- Before: {int(before.get('shares', 0))} share(s)",
+        f"- After: {int(after.get('shares', 0))} share(s)",
+        f"- Delta: {int(report.get('count_delta', 0))} share(s)",
+        f"- Added: {added_count} (only in the retest)",
+        f"- Removed: {removed_count} (absent from the retest)",
+        f"- Access changed: {access_changed_count}",
+        f"- Unchanged: {int(report.get('unchanged_count', 0))}",
+        f"- Changed: {'yes' if report.get('changed') else 'no'}",
+        "- Scope-safe: whitelisted ledger rows only — no credential material",
+        "",
+        f"## Added ({added_count})",
+        "",
+    ]
+    if added:
+        lines += _render_delta_share_table(added, added_count)
+    else:
+        lines.append("No shares added.")
+
+    lines += ["", f"## Removed ({removed_count})", ""]
+    if removed:
+        lines += _render_delta_share_table(removed, removed_count)
+    else:
+        lines.append("No shares removed.")
+
+    lines += ["", f"## Access changed ({access_changed_count})", ""]
+    if access_changed:
+        lines += _render_access_changed_table(access_changed, access_changed_count)
+    else:
+        lines.append("No access changes.")
+
+    lines += [
+        "",
+        "## Duplicates",
+        "",
+        f"- Before: {int(before.get('duplicates', 0))} duplicate row(s)",
+        f"- After: {int(after.get('duplicates', 0))} duplicate row(s)",
+    ]
+    for label, side in (("Before", before), ("After", after)):
+        keys = side.get("duplicate_shares") or []
+        if keys:
+            rendered_keys = ", ".join(f"`{_cell(value)}`" for value in keys[:10])
+            lines.append(f"- {label} duplicate keys: {rendered_keys}")
+
+    error_count = int(report.get("error_count", 0))
+    lines += ["", f"## Skipped rows ({error_count})", ""]
+    if error_count:
+        errors = report.get("errors") or []
+        for error in errors[:MAX_REPORTED_ERRORS]:
+            lines.append(f"- {_cell(error)}")
+        if report.get("errors_truncated") or error_count > len(errors):
+            omitted = max(error_count - len(errors), 0)
+            lines.append(f"- … {omitted} more omitted")
+    else:
+        lines.append("No malformed rows.")
+
+    lines += [
+        "",
+        "_Read-only digest of two stored SMB share ledgers — no credential "
         "material, no live calls, no clock._",
     ]
     return "\n".join(lines) + "\n"

@@ -5236,6 +5236,44 @@ def smb_shares_delta(req: SmbSharesDeltaRequest) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+@router.post("/smb/shares/delta/digest")
+def smb_shares_delta_digest(req: SmbSharesDeltaRequest) -> dict[str, Any]:
+    """Offline Markdown digest of a share-ledger delta (nothing is stored).
+
+    Same inputs as ``POST /api/smb/shares/delta``, but returns a bounded,
+    pastable Markdown retest handoff (per-side counts, added/removed and
+    access-changed tables, duplicates and skipped rows). No engagement store,
+    clock, network or credential material is involved.
+    """
+    from services.smb_shares import (
+        DELTA_DIGEST_FILENAME,
+        diff_shares,
+        render_delta_digest,
+    )
+
+    try:
+        report = diff_shares(req.before, req.after)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "fmt": "md",
+        "markdown": render_delta_digest(report),
+        "filename": DELTA_DIGEST_FILENAME,
+        "changed": report["changed"],
+        "before_shares": report["before"]["shares"],
+        "after_shares": report["after"]["shares"],
+        "count_delta": report["count_delta"],
+        "added_count": report["added_count"],
+        "removed_count": report["removed_count"],
+        "access_changed_count": report["access_changed_count"],
+        "unchanged_count": report["unchanged_count"],
+        "returned": report["returned"],
+        "truncated": report["truncated"],
+        "error_count": report["error_count"],
+        "read_only": True,
+    }
+
+
 def _snmp_host(host: str) -> str:
     return (host or "127.0.0.1").strip()[:100] or "127.0.0.1"
 
