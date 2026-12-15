@@ -168,6 +168,7 @@ Engagement (persistent memory + cred propagation, engagement router):
 - `POST /api/assets/csv-delta` (offline diff of two asset-inventory CSV exports: added/removed/changed hosts, per-column before/after, verified-access movement; nothing stored)
 - `POST /api/assets/csv-delta/digest` (offline Markdown retest handoff of the asset-inventory delta: host counts, verified-access movement, bounded added/removed/changed tables, duplicates/skipped rows; nothing stored)
 - `GET /api/engagement/{id}/compare/{other_id}` (read-only two-run diff: hosts/services/vulns/verified credentials/objectives added-cleared-changed + attack-path count/score deltas; `fmt=md`; passwords never copied)
+- `POST /api/engagement/snapshot-diff` (offline diff of two exported engagement snapshots: same added/cleared/changed sections + path count/score deltas; no store, clock, network, model or password copying)
 - `POST /api/engagement/{id}/vulns/suppress` (reason + expiry, audit-trailed) + `DELETE .../vulns/suppress` + `GET .../vulns/suppressions|effective`
 - `POST /api/engagement/{id}/vulns/override` (CVSS v3.1/v4.0 re-score, append-only audit trail) + `GET .../vulns/overrides` (history; `effective` applies the newest)
 - `GET /api/engagement/{id}/vault` (masked loot: creds/flags/shares, `reveal=true` unmasks) + `GET .../vault/export` (md/json handoff)
@@ -273,6 +274,7 @@ Health/diagnostic:
 | `updater.py` | periodic tool/rule/data auto-refresh |
 | `engagement.py` | persistent engagement store (scope-enforced asset graph + crown jewels) |
 | `engagement_compare.py` | read-only two-run diff (hosts/services/vulns/creds/objectives + path deltas; passwords never copied) |
+| `engagement_snapshot_diff.py` | pure offline diff of two exported engagement snapshots (same sections/path deltas as live compare; bounded input, no store/clock/network/model, passwords never copied) |
 | `privesc_suggest.py` | read-only linPEAS-style checklist (10 checks, pass/fail + fix hints, sandbox canned) |
 | `kev.py` | KEV/EPSS enrichment from a real stamped snapshot + best-effort live refresh |
 | `cert_inventory.py` | TLS cert inventory across hosts (expiry/self-signed/weak, scope-enforced vuln ledger, sandbox canned) |

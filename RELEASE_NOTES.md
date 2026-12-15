@@ -1,5 +1,32 @@
 # h4k — Release Notes
 
+## Next up — offline engagement snapshot diff
+
+Two exported engagement snapshots can now be compared entirely offline.
+`POST /api/engagement/snapshot-diff` takes two sides as
+`GET /api/engagement/{id}/export` snapshot objects, raw JSON text, content
+envelopes or `None` for an empty snapshot, plus optional path summaries
+(`{"summary": {"paths", "best_score", ...}}` or the flat form; an embedded
+snapshot `paths` object is also honored), and returns:
+
+- the same added/cleared/changed sections as the live compare endpoint: hosts
+  (now with OS/vendor/technology `changed` rows), services, findings, verified
+  credentials (account + service only) and objectives, plus attack-path count,
+  score and foothold deltas.
+- `changed` plus bounded `from`/`to` labels, deterministic sorted output and
+  strict snapshot validation (format `h4k-engagement`, version 1, list/object
+  section shapes, 2 MiB / 5000-row caps).
+
+Pure and offline: no engagement store, clock, network, model or password
+copying. Malformed snapshots/JSON/path summaries are 400, schema violations
+422.
+
+Tests: `tests/test_engagement_snapshot_diff.py` covers offline parity with the
+live diff engine, added/cleared/changed sections and changed hosts, password
+safety, identical/empty sides, raw JSON/envelope/embedded-path inputs, bounded
+validation rejections, real export round-trips, the HTTP contract
+(200/400/422) and that the route never touches the engagement store.
+
 ## Next up — findings JSON delta Markdown digest
 
 The schema-versioned findings JSON delta now renders as a compact Markdown

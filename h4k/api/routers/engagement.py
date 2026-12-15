@@ -12,6 +12,7 @@ from schemas import (
     EngagementQueryRequest,
     EngagementQueryResult,
     EngagementRequest,
+    EngagementSnapshotDiffRequest,
     NmapImportRequest,
     PropagateRequest,
     SimilarBugRequest,
@@ -73,6 +74,25 @@ def parse_scope_endpoint(body: dict[str, Any]) -> dict[str, Any]:
     can reject a bad scope before an engagement is created."""
     text = str((body or {}).get("text") or "")
     return {"scope": parse_scope(text)}
+
+
+@router.post("/snapshot-diff")
+def snapshot_diff(req: EngagementSnapshotDiffRequest) -> dict[str, Any]:
+    """Offline diff of two exported engagement snapshots (nothing is stored).
+
+    Reports the same added/cleared/changed host, service, finding, verified
+    credential and objective sections as the live compare endpoint, plus
+    attack-path count/score deltas when supplied. No engagement store, clock,
+    network or password is involved.
+    """
+    from services.engagement_snapshot_diff import diff_offline_snapshots
+
+    try:
+        return diff_offline_snapshots(
+            req.before, req.after, req.before_paths, req.after_paths
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.get("/{engagement_id}")

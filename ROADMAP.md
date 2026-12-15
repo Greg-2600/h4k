@@ -899,11 +899,21 @@ sandboxed (D5/D24). None is claimed by an open PR.
       clock or network; Recon → Suppress "Digest (.md)" button + palette
       (`findingsjsondeltadigest`); unit + API `test_findings_json_delta*`.
       Offline only — no store, clock, network or model.)
-- [ ] **Offline engagement snapshot diff** [risk] — compare two exported
+- [x] **Offline engagement snapshot diff** [risk] — compare two exported
       engagement snapshots entirely offline with the same added/cleared/changed
       host/service/vuln/credential/objective sections and attack-path count/
       score deltas as the live compare endpoint; no store read, network, clock
       or password copying.
+      (done: `services/engagement_snapshot_diff.py` accepts two
+      `GET /api/engagement/{id}/export` snapshots as objects, raw JSON text,
+      content envelopes or `None`, validates format/version/section shapes and
+      applies 2 MiB / 5000-row caps; it reuses the live
+      `diff_engagement_snapshots` engine (now including changed host
+      OS/vendor/technology rows) with optional supplied/embedded path summaries
+      for count/score deltas, keeps credentials to verified account+service
+      pairs (passwords never copied), and adds `changed` plus from/to labels;
+      `POST /api/engagement/snapshot-diff` is pure offline with no store, clock,
+      network or model; unit + API `test_engagement_snapshot_diff*`.)
 - [ ] **Finding workflow board Markdown digest** [debt] — render the existing
       finding-workflow todo/doing/done board (severity/due-date order, overdue
       list, saved-filter summary) as a bounded Markdown handoff; pure offline,
