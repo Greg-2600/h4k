@@ -91,23 +91,28 @@ def test_ad_tools_run_edges(monkeypatch):
         is True
     )
 
-    # relay chain: mitm6 fails -> no bloodhound key
-    monkeypatch.setattr(
-        ad.ADToolsService, "mitm6_attack", lambda self, *a, **k: {"success": False}
-    )
-    res = svc.relay_chain("eth0", "LAB", "1.2.3.4", "u", "p")
-    assert "mitm6" in res and "bloodhound" not in res
-    # relay chain: mitm6 succeeds -> bloodhound collected
-    monkeypatch.setattr(
-        ad.ADToolsService, "mitm6_attack", lambda self, *a, **k: {"success": True}
-    )
-    monkeypatch.setattr(
-        ad.ADToolsService,
-        "bloodhound_collect",
-        lambda self, *a, **k: {"success": True},
-    )
-    res = svc.relay_chain("eth0", "LAB", "1.2.3.4", "u", "p")
-    assert "bloodhound" in res
+    # relay chain is now an offline, receipt-only plan: it never calls mitm6 or
+    # BloodHound, never echoes the legacy credential parameters and reports the
+    # steps as not executed.
+    def _fail_if_called(*a, **k):
+        raise AssertionError("relay_chain must not execute tools")
+
+    orig_mitm6 = ad.ADToolsService.mitm6_attack
+    orig_bloodhound = ad.ADToolsService.bloodhound_collect
+    monkeypatch.setattr(ad.ADToolsService, "mitm6_attack", _fail_if_called)
+    monkeypatch.setattr(ad.ADToolsService, "bloodhound_collect", _fail_if_called)
+    res = svc.relay_chain("eth0", "lab.local", "10.10.10.10", "u", "super-secret")
+    monkeypatch.setattr(ad.ADToolsService, "mitm6_attack", orig_mitm6)
+    monkeypatch.setattr(ad.ADToolsService, "bloodhound_collect", orig_bloodhound)
+    assert [step["id"] for step in res["steps"]] == [
+        "mitm6",
+        "ntlmrelayx",
+        "secretsdump",
+    ]
+    assert res["execution"]["executed"] is False
+    assert res["execution"]["sent"] == 0
+    assert "super-secret" not in str(res)
+    assert res["cancel"]["supported"] is True
 
     # _as_text variants + module-level wrappers
     assert ad._as_text(None) == ""

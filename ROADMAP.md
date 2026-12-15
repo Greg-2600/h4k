@@ -647,10 +647,26 @@ sandboxed (D5/D24). None is claimed by an open PR.
       sandbox canned); Fuzz-lab AFL++ row + palette; unit + API
       `test_afl_runner*`. Offline only — no compiler, fuzzer, process, file
       read, clock or network.)
-- [ ] **NTLM relay lab plan** [risk] — complete the `ad_tools.relay_chain`
+- [ ] **SMB share ledger Markdown digest** [debt] — render the engagement's
+      stored share inventory as a bounded Markdown handoff (host, share,
+      access flags and scope-safe rows, no credential material) for reports;
+      pure read-only, no store write, network, clock or model.
+- [x] **NTLM relay lab plan** [risk] — complete the `ad_tools.relay_chain`
       stub as an offline, receipt-only plan (`mitm6` + `ntlmrelayx` +
       `secretsdump`) with explicit targets and cancellation, and no live
       execution unless the operator starts it; sandbox canned.
+      (done: `services/ntlm_relay_plan.py` validates interface/domain/DC
+      IP/explicit sorted deduped targets (scheme + host + port, IPv4/IPv6),
+      renders the three step argv lists, a non-written ntlmrelayx targets file
+      and per-step cancellation commands/cleanup, and exposes a receipt-only
+      `RelayRunner` seam (`executed`/`sent` always false/0); credential
+      material is never accepted or echoed. Public target/DC IPs are flagged
+      as HIGH lab-escape issues and ledgered on the labeled host scope-enforced
+      when `engagement_id` is set. `ad_tools.relay_chain` now delegates to the
+      plan instead of launching mitm6/BloodHound; `POST
+      /api/source/ntlm-relay-plan` (400 validation, 404 unknown engagement)
+      returns canned data in sandbox; unit + API `test_ntlm_relay_plan*`.
+      Offline only — no process, socket, file, clock, model or dataset.)
 - [x] **DNS mail-record hygiene** [risk] — offline audit of operator-supplied
       SPF/DKIM/DMARC/CAA records: missing or `+all` SPF, soft-fail or absent
       DMARC policy, DKIM key/selector gaps and no CAA; pure parsing with no

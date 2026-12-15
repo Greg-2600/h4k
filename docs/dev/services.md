@@ -133,6 +133,7 @@ One line per service: what it does, what it touches, and how to test it.
 | `session_fuzz.py` | offline header/cookie session-fuzz triage: strip/empty/swap/role/case/duplicate mutations → auth-bypass + privilege-escalation leads (markers never echoed); scope-enforced ledger, sandbox canned |
 | `dns_mail_hygiene.py` | offline SPF/DKIM/DMARC/CAA audit over supplied records: permissive/missing SPF, revoked/weak DKIM keys, absent/weak DMARC policy and missing CAA; record values never echoed, no resolver call, scope-enforced ledger, sandbox canned |
 | `web_enum.py` | explicit ffuf/WPScan endpoints: target validation, curated wordlists/enumeration via `toolkit.py` argv builders, text/JSON parsing, pre-run scope check + ledger mapping, sandbox canned |
+| `ntlm_relay_plan.py` | offline receipt-only NTLM relay lab plan: validated mitm6/ntlmrelayx/secretsdump argv, explicit targets + cancellation, receipt-only `RelayRunner` seam, public-target lab-escape ledger, sandbox canned |
 
 ## Infrastructure
 
