@@ -98,6 +98,7 @@ Conventions:
 | `GET` | `/api/engagement/{id}/timeline` | Read-only chronology (`fmt=md` for markdown, `limit=` newest N); phases, milestones, gaps, no password values |
 | `GET` | `/api/engagement/{id}/vulns/export` | Read-only handoff of effective findings (severity, host, CWE, CVSS, suppression + re-score state); `fmt=json` for schema-versioned JSON (`schema_version: 1`), default CSV; `include_suppressed=false` for active-only; no passwords |
 | `POST` | `/api/findings/csv-delta` | Offline diff of two findings CSV exports (`{before, after}`, raw CSV or export envelope): added/fixed/changed rows, per-column before/after, severity movement; nothing stored |
+| `POST` | `/api/findings/csv-delta/digest` | Offline Markdown retest handoff of the findings CSV delta (`{before, after}`): counts, severity movement, bounded added/fixed/changed tables, duplicates/skipped rows; nothing stored |
 | `POST` | `/api/findings/json-delta` | Offline diff of two schema-versioned findings JSON exports (`{before, after}`, raw JSON, export document or content envelope): added/fixed/changed rows, per-field native before/after preserving suppression/re-score, severity movement; nothing stored |
 | `GET` | `/api/engagement/{id}/compare/{other_id}` | Read-only two-run diff: hosts/services/vulns/verified credentials/objectives + attack-path count/score deltas; `fmt=md`; passwords never included |
 | `GET` | `/api/engagement/{id}/credentials` | Credentials + where each works |

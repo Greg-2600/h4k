@@ -834,11 +834,22 @@ sandboxed (D5/D24). None is claimed by an open PR.
       Score → Asset inventory gains two CSV file pickers + a "Diff exports"
       button + palette (`assetsdelta`); unit + API `test_asset_inventory_delta*`.
       Offline only — no store read/write, live call, clock or model.)
-- [ ] **Findings delta Markdown digest** [debt] — render the existing
+- [x] **Findings delta Markdown digest** [debt] — render the existing
       findings CSV delta as a short Markdown retest handoff (counts, severity
       movement, bounded added/fixed/changed tables) so movement can be pasted
       into a report without opening both sheets; pure offline, no store, clock
       or network.
+      (done: `services/findings_delta.py` `render_digest` renders a bounded
+      Markdown report (40 rows/section) from the computed delta — per-side
+      counts and delta, severity movement, added/fixed/changed tables with
+      pipe/backtick escaping, duplicate counts and skipped-row errors — with
+      byte-identical output for identical input; `POST
+      /api/findings/csv-delta/digest` takes the same `before`/`after` bodies
+      (400 missing key column/bad CSV/shape, 422 schema), returns `markdown` +
+      `h4k-findings-delta.md` + counts, and never touches the store, clock or
+      network; Recon → Suppress "Digest (.md)" button + palette
+      (`findingsdeltadigest`); unit + API `test_findings_delta*`. Offline only
+      — no store, clock, network or model.)
 - [x] **Findings JSON delta** [debt] — compare two schema-versioned findings
       JSON exports offline into added, fixed and changed findings, preserving
       suppression and re-score fields, with bounded rows and no store, clock or
@@ -856,3 +867,11 @@ sandboxed (D5/D24). None is claimed by an open PR.
       network or model; Recon → Suppress gains two JSON file pickers + a
       "Diff JSON" button + palette entry; unit + API
       `test_findings_json_delta*`.)
+- [ ] **Asset inventory delta Markdown digest** [debt] — render the existing
+      asset-inventory CSV delta as a short Markdown handoff (host counts,
+      verified-access changes and bounded added/removed/changed tables) with
+      the same offline guarantees; no store, clock or network.
+- [ ] **Findings JSON delta Markdown digest** [debt] — render the
+      schema-versioned findings JSON delta as a short Markdown retest handoff
+      preserving suppression and re-score movement in bounded tables; pure
+      offline, no store, clock or network.

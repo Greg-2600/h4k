@@ -1,5 +1,28 @@
 # h4k — Release Notes
 
+## Next up — findings delta Markdown digest
+
+The findings CSV delta now renders as a compact Markdown retest handoff.
+`POST /api/findings/csv-delta/digest` takes the same raw CSV / export-envelope
+`before`/`after` sides as `POST /api/findings/csv-delta` and returns:
+
+- `markdown`: per-side finding counts and delta, severity movement, bounded
+  added/fixed/changed tables (40 rows per section, omitted counts named),
+  duplicate counts and skipped-row errors, with pipes/backticks escaped for
+  safe pasting into a report.
+- `filename` (`h4k-findings-delta.md`) plus `changed`, `added_count`,
+  `fixed_count`, `changed_count`, `severity_changes_count` and `count_delta`.
+- Identical input always renders byte-identical Markdown.
+
+Pure and offline: no engagement store, clock, network, password or model.
+Malformed sides and missing key columns are 400, schema violations 422.
+Recon → Suppress gains a "Digest (.md)" button next to "Diff exports" and a
+palette entry (`findingsdeltadigest`).
+
+Tests: `tests/test_findings_delta.py` covers the digest content (movement,
+unchanged exports), row bounds, escaping, duplicates and truncated errors,
+determinism, the HTTP contract (200/400/422) and UI wiring.
+
 ## Next up — asset inventory delta
 
 The asset inventory CSV export is now diffable for retest handoffs.
