@@ -663,10 +663,22 @@ sandboxed (D5/D24). None is claimed by an open PR.
       gains a "Ledger digest (.md)" button + palette (`sharesdigest`); unit +
       API + e2e `test_smb*`. Offline only — no store write, network, clock,
       model or credential material.)
-- [ ] **SMB share ledger delta** [debt] — compare two stored share-ledger
+- [x] **SMB share ledger delta** [debt] — compare two stored share-ledger
       snapshots offline into added, removed and access-changed shares (host,
       share, normalized read/write flags), with bounded rows and no store
       write, network, clock, model or credential material.
+      (done: `services/smb_shares.py` `diff_shares(before, after)` accepts
+      row lists, `GET .../shares` (`shares`) or digest (`rows`) envelopes, raw
+      JSON text, content envelopes or `None`; keys shares by case-insensitive
+      `(host, share)`, reports added/removed rows (whitelisted host, share,
+      type, comment, access, normalized flags) and access-changed rows
+      (`before_flags`/`after_flags` + raw access), counts, duplicates, bounded
+      malformed-row errors and 200-row output cap with `returned`/`truncated`;
+      input capped at 2 MiB / 5000 rows; `POST /api/smb/shares/delta` (400 bad
+      JSON/shape, 422 schema) returns `read_only: true`, never echoes
+      credential fields and touches no store, clock, network, model or live
+      tool; unit + API `test_smb_shares.py`. Offline only — no store write,
+      network, clock, model or credential material.)
 - [ ] **Attack-surface Markdown digest** [debt] — render the existing per-host
       0-100 attack-surface score (bands, named factors, verified access and
       crown-jewel exposure) as a bounded pastable Markdown handoff; pure

@@ -1,5 +1,33 @@
 # h4k — Release Notes
 
+## Next up — SMB share ledger delta
+
+`POST /api/smb/shares/delta` compares two stored SMB share-ledger snapshots
+entirely offline. Each side may be a share-row list, a saved
+`GET /api/engagement/{id}/shares` envelope (`{"shares": [...]}`), a ledger
+digest report (`{"rows": [...]}`), raw JSON text, a content envelope or `None`
+for an empty side. Shares are keyed by case-insensitive `(host, share)`:
+
+- `added`: shares only in `after` (whitelisted host, share, type, comment,
+  stored access and normalized flags);
+- `removed`: shares only in `before`;
+- `access_changed`: shares in both whose normalized read/write/no-access/
+  unknown flags changed (`before_flags` / `after_flags` + raw access strings);
+- full `added_count` / `removed_count` / `access_changed_count` /
+  `unchanged_count` / `count_delta`, per-side duplicate counts, bounded
+  malformed-row errors and `read_only: true`.
+
+Output lists are capped at 200 rows (full counts and `returned`/`truncated`
+remain in the report). Snapshots are bounded to 2 MiB / 5000 rows; invalid
+JSON or shape is 400 and schema violations 422. Credential fields on input
+rows are never read or echoed, and no store, clock, network or model is
+touched.
+
+Tests: `tests/test_smb_shares.py` covers added/removed/access-changed rows,
+flag normalization, case-insensitive keys, whitelisting/no credential leak,
+envelopes/JSON/empty inputs, duplicates/malformed/bounded rows, size/row caps,
+determinism and the HTTP route (200, read-only ledger, 400/422).
+
 ## Next up — SMB share ledger Markdown digest
 
 `GET /api/engagement/{id}/shares/digest` renders the engagement's stored SMB

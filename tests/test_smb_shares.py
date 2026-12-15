@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
+import pytest
 from services.smb_shares import (
+    MAX_DELTA_ROWS,
     MAX_DIGEST_ROWS,
     MAX_REPORTED_ERRORS,
+    MAX_SNAPSHOT_ROWS,
     _merge,
     build_shares_digest,
+    diff_shares,
     enumerate_shares,
     parse_smbclient,
     parse_smbmap,
@@ -350,6 +355,204 @@ def test_shares_digest_filename_sanitized() -> None:
     assert shares_digest_filename("") == "h4k-shares-engagement.md"
 
 
+def test_shares_delta_added_removed_access_changed_and_whitelist() -> None:
+    before = [
+        {
+            "host": "10.0.0.5",
+            "share": "public",
+            "type": "Disk",
+            "comment": "lab drop",
+            "access": "READ ONLY",
+            "first_seen": "2026-01-01T00:00:00Z",
+            "password": "s3cret-value",
+            "user": "alice",
+        },
+        {
+            "host": "10.0.0.5",
+            "share": "C$",
+            "type": "Disk",
+            "comment": "Default share",
+            "access": "NO ACCESS",
+        },
+        {
+            "host": "10.0.0.9",
+            "share": "old",
+            "type": "Disk",
+            "comment": "gone",
+            "access": "READ",
+            "token": "tok-123",
+        },
+    ]
+    after = [
+        {
+            "host": "10.0.0.5",
+            "share": "public",
+            "type": "Disk",
+            "comment": "lab drop",
+            "access": "READ+WRITE",
+        },
+        {
+            "host": "10.0.0.5",
+            "share": "c$",
+            "type": "Disk",
+            "comment": "Default share",
+            "access": "NO ACCESS",
+        },
+        {
+            "host": "10.0.0.6",
+            "share": "drop",
+            "type": "Disk",
+            "comment": "",
+            "access": "WRITE ONLY",
+            "credential": "never-echo-me",
+        },
+    ]
+    report = diff_shares(before, after)
+    assert report["fmt"] == "json"
+    assert report["read_only"] is True
+    assert report["before"]["shares"] == 3
+    assert report["after"]["shares"] == 3
+    assert report["count_delta"] == 0
+    assert report["added_count"] == 1
+    assert report["removed_count"] == 1
+    assert report["access_changed_count"] == 1
+    assert report["unchanged_count"] == 1
+    assert report["changed"] is True
+    assert report["truncated"] is False
+    assert report["added"] == [
+        {
+            "host": "10.0.0.6",
+            "share": "drop",
+            "type": "Disk",
+            "comment": "",
+            "access": "WRITE ONLY",
+            "flags": ["write"],
+        }
+    ]
+    assert report["removed"] == [
+        {
+            "host": "10.0.0.9",
+            "share": "old",
+            "type": "Disk",
+            "comment": "gone",
+            "access": "READ",
+            "flags": ["read"],
+        }
+    ]
+    assert report["access_changed"] == [
+        {
+            "host": "10.0.0.5",
+            "share": "public",
+            "before_access": "READ ONLY",
+            "after_access": "READ+WRITE",
+            "before_flags": ["read"],
+            "after_flags": ["read", "write"],
+        }
+    ]
+    text = str(report)
+    for secret in ("s3cret-value", "alice", "tok-123", "never-echo-me"):
+        assert secret not in text
+    # Input order must not change the report.
+    reversed_report = diff_shares(list(reversed(before)), list(reversed(after)))
+    assert reversed_report == report
+
+
+def test_shares_delta_accepts_envelopes_json_and_empty() -> None:
+    before_rows = [
+        {"host": "10.0.0.5", "share": "public", "access": "READ"},
+    ]
+    after_rows = [
+        {"host": "10.0.0.5", "share": "public", "access": "READ ONLY"},
+        {"host": "10.0.0.5", "share": "new", "access": "READ WRITE"},
+    ]
+    base = diff_shares(before_rows, after_rows)
+    variants = [
+        diff_shares({"shares": before_rows}, {"shares": after_rows}),
+        diff_shares({"rows": before_rows}, {"rows": after_rows}),
+        diff_shares(json.dumps(before_rows), json.dumps(after_rows)),
+        diff_shares(
+            {"content": json.dumps(before_rows)},
+            {"content": json.dumps(after_rows)},
+        ),
+    ]
+    for variant in variants:
+        assert variant == base
+    # READ vs READ ONLY normalize to the same flags.
+    assert base["access_changed_count"] == 0
+    assert base["added_count"] == 1
+    assert base["unchanged_count"] == 1
+
+    empty = diff_shares(None, "  ")
+    assert empty["before"]["shares"] == 0
+    assert empty["after"]["shares"] == 0
+    assert empty["changed"] is False
+    assert empty["added"] == [] and empty["removed"] == []
+    assert empty["access_changed"] == []
+
+
+def test_shares_delta_duplicates_malformed_and_bounds() -> None:
+    before = [
+        {"host": "10.0.0.5", "share": "dup", "access": "READ"},
+        {"host": "10.0.0.5", "share": "DUP", "access": "WRITE"},
+        "not-an-object",
+        {"host": "", "share": "missing-host"},
+        {"host": "10.0.0.5"},
+    ]
+    report = diff_shares(before, [])
+    assert report["before"]["shares"] == 1
+    assert report["before"]["duplicates"] == 1
+    assert report["before"]["duplicate_shares"] == ["10.0.0.5\\dup"]
+    assert report["error_count"] == 3
+    assert "not-an-object" not in str(report)
+    assert report["removed_count"] == 1
+    assert report["changed"] is True
+
+    many = [
+        {"host": "10.0.0.5", "share": f"share-{i:03d}", "access": "READ"}
+        for i in range(MAX_DELTA_ROWS + 5)
+    ]
+    bounded = diff_shares([], many)
+    assert bounded["added_count"] == MAX_DELTA_ROWS + 5
+    assert len(bounded["added"]) == MAX_DELTA_ROWS
+    assert bounded["returned"]["added"] == MAX_DELTA_ROWS
+    assert bounded["truncated"] is True
+    assert bounded["added"][0]["share"] == "share-000"
+    assert bounded["added"][-1]["share"] == f"share-{MAX_DELTA_ROWS - 1:03d}"
+
+    many_errors = [{"host": "", "share": f"s{i}"} for i in range(25)]
+    bad = diff_shares(many_errors, [])
+    assert bad["error_count"] == 25
+    assert len(bad["errors"]) == MAX_REPORTED_ERRORS
+    assert bad["errors_truncated"] is True
+
+    too_many = [
+        {"host": "10.0.0.5", "share": f"s{i}", "access": "READ"}
+        for i in range(MAX_SNAPSHOT_ROWS + 1)
+    ]
+    with pytest.raises(ValueError, match="exceeds"):
+        diff_shares(too_many, [])
+    with pytest.raises(ValueError, match="valid JSON"):
+        diff_shares("{not json", [])
+    with pytest.raises(ValueError, match="list of shares"):
+        diff_shares(42, [])
+    with pytest.raises(ValueError, match="object with shares"):
+        diff_shares({"unrelated": []}, [])
+    with pytest.raises(ValueError, match="must be a list"):
+        diff_shares({"shares": "nope"}, [])
+    with pytest.raises(ValueError, match="content envelope"):
+        diff_shares({"content": 3}, [])
+
+
+def test_shares_delta_snapshot_size_cap(monkeypatch: Any) -> None:
+    monkeypatch.setattr("services.smb_shares.MAX_SNAPSHOT_BYTES", 40)
+    with pytest.raises(ValueError, match="exceeds 40 bytes"):
+        diff_shares(" " * 41, [])
+    with pytest.raises(ValueError, match="exceeds 40 bytes"):
+        diff_shares([{"host": "10.0.0.5", "share": "x", "access": "READ"}], [])
+    with pytest.raises(ValueError, match="not JSON-serializable"):
+        diff_shares([{"host": "10.0.0.5", "share": "x", "bad": {1, 2}}], [])
+
+
 def test_smb_router_ledger_and_scope(tmp_path: Any, monkeypatch: Any) -> None:
     from contextlib import asynccontextmanager
 
@@ -406,6 +609,36 @@ def test_smb_router_ledger_and_scope(tmp_path: Any, monkeypatch: Any) -> None:
     )
     # Read-only: rendering the digest must not alter the ledger.
     assert store.shares(eid) == before_shares
+
+    after_shares = [dict(row) for row in before_shares]
+    for row in after_shares:
+        if row["share"] == "public":
+            row["access"] = "READ+WRITE"
+    after_shares.append(
+        {"host": "10.0.0.5", "share": "new", "access": "WRITE", "password": "pw"}
+    )
+    delta = c.post(
+        "/api/smb/shares/delta",
+        json={"before": {"shares": before_shares}, "after": {"shares": after_shares}},
+    )
+    assert delta.status_code == 200, delta.text
+    dbody = delta.json()
+    assert dbody["added_count"] == 1
+    assert dbody["access_changed_count"] == 1
+    assert dbody["removed_count"] == 0
+    assert dbody["read_only"] is True
+    assert "pw" not in str(dbody)
+    assert store.shares(eid) == before_shares
+    assert (
+        c.post(
+            "/api/smb/shares/delta", json={"before": "{not json", "after": []}
+        ).status_code
+        == 400
+    )
+    assert (
+        c.post("/api/smb/shares/delta", json={"before": 123, "after": []}).status_code
+        == 422
+    )
 
     r = c.post("/api/smb/shares", json={"target": "8.8.8.8", "engagement_id": eid})
     assert r.status_code == 200

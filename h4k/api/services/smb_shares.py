@@ -8,6 +8,7 @@ shares. With `engagement_id` the shares are recorded per host
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 from collections.abc import Iterable, Mapping
@@ -18,6 +19,9 @@ logger = logging.getLogger("h4k.smb_shares")
 MAX_DIGEST_ROWS = 40
 MAX_FIELD_CHARS = 120
 MAX_REPORTED_ERRORS = 20
+MAX_SNAPSHOT_BYTES = 2 * 1024 * 1024
+MAX_SNAPSHOT_ROWS = 5000
+MAX_DELTA_ROWS = 200
 
 
 def shares_digest_filename(engagement_id: str) -> str:
@@ -107,6 +111,197 @@ def build_shares_digest(
         "truncated": len(rows) > returned,
         "skipped_rows": len(errors),
         "errors": errors[:MAX_REPORTED_ERRORS],
+        "errors_truncated": len(errors) > MAX_REPORTED_ERRORS,
+        "read_only": True,
+    }
+
+
+def _snapshot_bytes(value: Any, label: str) -> int:
+    try:
+        encoded = json.dumps(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{label} snapshot is not JSON-serializable") from exc
+    return len(encoded.encode("utf-8"))
+
+
+def _parse_share_snapshot(value: Any, label: str) -> list[Any]:
+    """Accept a row list, saved shares envelope, raw JSON text or None."""
+    if value is None:
+        return []
+    if isinstance(value, str):
+        if len(value.encode("utf-8")) > MAX_SNAPSHOT_BYTES:
+            raise ValueError(f"{label} snapshot exceeds {MAX_SNAPSHOT_BYTES} bytes")
+        if not value.strip():
+            return []
+        try:
+            value = json.loads(value)
+        except (json.JSONDecodeError, ValueError) as exc:
+            raise ValueError(f"{label} snapshot is not valid JSON") from exc
+
+    if isinstance(value, Mapping):
+        if "content" in value and "shares" not in value and "rows" not in value:
+            inner = value["content"]
+            if isinstance(inner, (str, Mapping, list)):
+                return _parse_share_snapshot(inner, label)
+            raise ValueError(
+                f"{label} snapshot must be share rows, JSON text or "
+                "a content envelope"
+            )
+        if "shares" in value:
+            rows = value["shares"]
+        elif "rows" in value:
+            rows = value["rows"]
+        else:
+            raise ValueError(
+                f"{label} snapshot must be a list of shares or an object " "with shares"
+            )
+    elif isinstance(value, list):
+        rows = value
+    else:
+        raise ValueError(
+            f"{label} snapshot must be a list of shares, JSON text or "
+            "an object with shares"
+        )
+
+    if not isinstance(rows, list):
+        raise ValueError(f"{label} snapshot shares must be a list")
+    if len(rows) > MAX_SNAPSHOT_ROWS:
+        raise ValueError(f"{label} snapshot exceeds {MAX_SNAPSHOT_ROWS} rows")
+    if _snapshot_bytes(rows, label) > MAX_SNAPSHOT_BYTES:
+        raise ValueError(f"{label} snapshot exceeds {MAX_SNAPSHOT_BYTES} bytes")
+    return rows
+
+
+def _normalise_share_rows(
+    rows: list[Any], label: str
+) -> tuple[dict[tuple[str, str], dict[str, Any]], int, list[str], list[str]]:
+    """Key whitelisted share rows by case-insensitive (host, share)."""
+    keyed: dict[tuple[str, str], dict[str, Any]] = {}
+    duplicates = 0
+    duplicate_keys: set[str] = set()
+    errors: list[str] = []
+    for index, raw in enumerate(rows):
+        if not isinstance(raw, Mapping):
+            errors.append(f"{label}[{index}]: not an object")
+            continue
+        host = str(raw.get("host") or "").strip()
+        share_name = str(raw.get("share") or raw.get("name") or "").strip()
+        if not host or not share_name:
+            errors.append(f"{label}[{index}]: host and share are required")
+            continue
+        access = str(raw.get("access") or "").strip()
+        key = (host.casefold(), share_name.casefold())
+        if key in keyed:
+            duplicates += 1
+            duplicate_keys.add(f"{key[0]}\\{key[1]}")
+            continue
+        keyed[key] = {
+            "host": host,
+            "share": share_name,
+            "type": str(raw.get("type") or "").strip(),
+            "comment": str(raw.get("comment") or "").strip(),
+            "access": access,
+            "flags": share_access_flags(access),
+        }
+    return keyed, duplicates, sorted(duplicate_keys), errors
+
+
+def _share_sort_key(row: Mapping[str, Any]) -> tuple[str, str, str, str]:
+    host = str(row.get("host") or "")
+    share_name = str(row.get("share") or "")
+    return (host.casefold(), host, share_name.casefold(), share_name)
+
+
+def diff_shares(before: Any, after: Any) -> dict[str, Any]:
+    """Diff two stored SMB share-ledger snapshots entirely offline.
+
+    Each side may be a list of share rows, a saved `{"shares": [...]}` or
+    digest `{"rows": [...]}` envelope, raw JSON text, a content envelope or
+    ``None`` (empty). Shares are keyed by case-insensitive ``(host, share)``
+    and only whitelisted inventory fields are read — credential fields are
+    ignored and never echoed. ``after``-only rows are **added**,
+    ``before``-only rows are **removed** and shared rows whose normalized
+    access flags differ are **access changed**. Result arrays are bounded to
+    ``MAX_DELTA_ROWS`` while full counts stay in the report. Pure: no store,
+    clock, network, model or credential material.
+    """
+    before_keyed, before_dups, before_dup_keys, before_errors = _normalise_share_rows(
+        _parse_share_snapshot(before, "before"), "before"
+    )
+    after_keyed, after_dups, after_dup_keys, after_errors = _normalise_share_rows(
+        _parse_share_snapshot(after, "after"), "after"
+    )
+
+    before_keys = set(before_keyed)
+    after_keys = set(after_keyed)
+    added = [
+        dict(after_keyed[key])
+        for key in sorted(
+            after_keys - before_keys, key=lambda key: _share_sort_key(after_keyed[key])
+        )
+    ]
+    removed = [
+        dict(before_keyed[key])
+        for key in sorted(
+            before_keys - after_keys,
+            key=lambda key: _share_sort_key(before_keyed[key]),
+        )
+    ]
+    access_changed: list[dict[str, Any]] = []
+    for key in sorted(
+        before_keys & after_keys, key=lambda key: _share_sort_key(after_keyed[key])
+    ):
+        old = before_keyed[key]
+        new = after_keyed[key]
+        if old["flags"] == new["flags"]:
+            continue
+        access_changed.append(
+            {
+                "host": new["host"],
+                "share": new["share"],
+                "before_access": old["access"],
+                "after_access": new["access"],
+                "before_flags": list(old["flags"]),
+                "after_flags": list(new["flags"]),
+            }
+        )
+
+    errors = before_errors + after_errors
+    returned = {
+        "added": min(len(added), MAX_DELTA_ROWS),
+        "removed": min(len(removed), MAX_DELTA_ROWS),
+        "access_changed": min(len(access_changed), MAX_DELTA_ROWS),
+    }
+    truncated = (
+        len(added) > MAX_DELTA_ROWS
+        or len(removed) > MAX_DELTA_ROWS
+        or len(access_changed) > MAX_DELTA_ROWS
+    )
+    return {
+        "fmt": "json",
+        "before": {
+            "shares": len(before_keyed),
+            "duplicates": before_dups,
+            "duplicate_shares": before_dup_keys,
+        },
+        "after": {
+            "shares": len(after_keyed),
+            "duplicates": after_dups,
+            "duplicate_shares": after_dup_keys,
+        },
+        "count_delta": len(after_keyed) - len(before_keyed),
+        "added": added[:MAX_DELTA_ROWS],
+        "removed": removed[:MAX_DELTA_ROWS],
+        "access_changed": access_changed[:MAX_DELTA_ROWS],
+        "added_count": len(added),
+        "removed_count": len(removed),
+        "access_changed_count": len(access_changed),
+        "unchanged_count": len(before_keys & after_keys) - len(access_changed),
+        "changed": bool(added or removed or access_changed),
+        "returned": returned,
+        "truncated": truncated,
+        "errors": errors[:MAX_REPORTED_ERRORS],
+        "error_count": len(errors),
         "errors_truncated": len(errors) > MAX_REPORTED_ERRORS,
         "read_only": True,
     }

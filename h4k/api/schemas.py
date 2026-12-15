@@ -738,6 +738,19 @@ class SmbSharesResult(BaseModel):
     skipped_out_of_scope: list[str] = []
 
 
+class SmbSharesDeltaRequest(BaseModel):
+    """Two stored SMB share-ledger snapshots to diff offline.
+
+    Each side is a list of share rows, a saved `GET /api/engagement/{id}/shares`
+    envelope (`{"shares": [...]}`), a share-ledger digest report
+    (`{"rows": [...]}`), raw JSON text, a content envelope or `None` for an
+    empty snapshot. Nothing is stored or contacted.
+    """
+
+    before: str | list[dict[str, Any]] | dict[str, Any] | None = None
+    after: str | list[dict[str, Any]] | dict[str, Any] | None = None
+
+
 class SnmpAuditRequest(BaseModel):
     """Offline SNMP community and walk hygiene audit (operator-supplied).
 
