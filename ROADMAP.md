@@ -679,10 +679,23 @@ sandboxed (D5/D24). None is claimed by an open PR.
       credential fields and touches no store, clock, network, model or live
       tool; unit + API `test_smb_shares.py`. Offline only — no store write,
       network, clock, model or credential material.)
-- [ ] **Attack-surface Markdown digest** [debt] — render the existing per-host
+- [x] **Attack-surface Markdown digest** [debt] — render the existing per-host
       0-100 attack-surface score (bands, named factors, verified access and
       crown-jewel exposure) as a bounded pastable Markdown handoff; pure
       read-only, no store write, network, clock or model.
+      (done: `services/attack_surface.py` `build_attack_surface_digest` +
+      `render_attack_surface_digest` whitelist scoring fields (host, hostname,
+      OS, score, band, verified access, crown-jewel flag, named factors with
+      points/details), sort by score then host, escape Markdown cells, cap at
+      40 rows with an omitted note and report malformed rows; `GET
+      /api/engagement/{id}/attack-surface/digest` (404 unknown) returns
+      `markdown` + `h4k-attack-surface-<id>.md` + counts/bands/top/`read_only`
+      without writing the store, calling live tools or reading the clock;
+      unit + API `test_attack_surface*`.)
+- [ ] **SMB share ledger delta Markdown digest** [debt] — render the existing
+      offline share-ledger delta (added, removed and access-changed shares) as
+      a bounded pastable Markdown retest handoff; pure offline, no store write,
+      clock, network, model or credential material.
 - [x] **NTLM relay lab plan** [risk] — complete the `ad_tools.relay_chain`
       stub as an offline, receipt-only plan (`mitm6` + `ntlmrelayx` +
       `secretsdump`) with explicit targets and cancellation, and no live

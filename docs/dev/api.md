@@ -240,6 +240,7 @@ Conventions:
 | `DELETE` | `/api/engagement/{id}/flags/{flag_id}` | Remove a flag |
 | `GET` | `/api/engagement/{id}/next-move` | Ranked 'next move' queue for this engagement |
 | `GET` | `/api/engagement/{id}/attack-surface` | Per-host 0-100 attack-surface score with named factors, bands and a summary |
+| `GET` | `/api/engagement/{id}/attack-surface/digest` | Bounded read-only Markdown handoff of the attack-surface ranking (bands, factors, verified access, crown-jewel exposure; no credential material) |
 
 The auto-scan starts automatically on boot when `H4K_AUTO_SCAN=1` (the
 default). It detects the local subnet from the default route, creates a
