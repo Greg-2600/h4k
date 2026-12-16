@@ -1759,6 +1759,18 @@ class AssetInventoryDeltaRequest(BaseModel):
     after: str | dict[str, Any] | None = None
 
 
+class AssetInventoryDigestRequest(BaseModel):
+    """Offline asset-inventory Markdown digest request.
+
+    ``inventory`` accepts the saved `GET /api/engagement/{id}/assets/export`
+    envelope (`{"content": "..."}`), raw CSV text, a list of per-host row
+    objects or ``None`` for an empty inventory. Nothing is stored or fetched.
+    """
+
+    inventory: str | list[Any] | dict[str, Any] | None = None
+    label: str = ""
+
+
 class EngagementSnapshotDiffRequest(BaseModel):
     """Two exported engagement snapshots to diff offline (nothing is stored).
 
