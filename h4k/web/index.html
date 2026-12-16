@@ -360,6 +360,25 @@
           </div>
         </div>
         <div class="card">
+          <div class="card-head"><h2>Cache deception + host-header audit</h2><span class="spacer"></span><span class="muted">cacheable private pages + host-header poisoning · offline</span></div>
+          <div class="card-body">
+            <div class="row">
+              <input type="text" id="cache-host-audit-host" data-testid="cache-host-audit-host" value="127.0.0.1" title="Host label for the ledger (nothing is sent here)" />
+              <input type="text" id="cache-host-audit-url" data-testid="cache-host-audit-url" class="grow" placeholder="https://lab.example (expected host; optional)" title="Expected request origin; its host is always allowed" />
+              <input type="text" id="cache-host-audit-allowed-hosts" data-testid="cache-host-audit-allowed-hosts" class="grow" placeholder="allowed hosts (comma or newline separated)" title="Extra expected hosts for the allowlist" />
+            </div>
+            <div class="row">
+              <textarea id="cache-host-audit-deception" data-testid="cache-host-audit-deception" rows="2" class="grow" placeholder='Deception JSON: [{"path": "/account/profile", "variant_path": "/account/profile.css", "status": 200, "authenticated": true, "cache_status": "HIT", "headers": {"Cache-Control": "public, max-age=600"}}]'></textarea>
+              <textarea id="cache-host-audit-host-header" data-testid="cache-host-audit-host-header" rows="2" class="grow" placeholder='Host-header JSON: [{"host": "lab.example", "sent_host": "evil.example", "status": 200, "body_contains_host": true, "cache_status": "HIT"}]'></textarea>
+            </div>
+            <div class="row">
+              <button class="btn primary" id="btn-cache-host-audit" data-testid="btn-cache-host-audit" title="Audit supplied cache-deception and host-header observations offline">Audit cache + host headers</button>
+              <span class="muted" id="cache-host-audit-status" data-testid="cache-host-audit-status"></span>
+            </div>
+            <div id="cache-host-audit-body" data-testid="cache-host-audit-body" class="muted">Paste cache-deception and/or host-header observations. Offline only: nothing is requested, and response body content is never accepted or rendered.</div>
+          </div>
+        </div>
+        <div class="card">
           <div class="card-head"><h2>Web assessment</h2><span class="spacer"></span><span class="muted">nikto + gobuster + nuclei · opt-in</span></div>
           <div class="card-body">
             <div class="row">
@@ -1191,6 +1210,7 @@
         <div class="cmd-item" data-cmd="addomainaudit" data-tab="recon" data-btn="btn-ad-domain-audit"><span>Recon: AD domain audit (offline)</span></div>
         <div class="cmd-item" data-cmd="addomainauditdigest" data-tab="recon" data-btn="btn-ad-domain-audit-digest"><span>Recon: AD domain audit Markdown digest</span></div>
         <div class="cmd-item" data-cmd="ntlmrelay" data-tab="recon" data-btn="btn-ntlm-relay-plan"><span>Recon: offline NTLM relay lab plan</span></div>
+        <div class="cmd-item" data-cmd="cachehostaudit" data-tab="recon" data-btn="btn-cache-host-audit"><span>Recon: offline cache deception + host-header audit</span></div>
         <div class="cmd-item" data-cmd="spider" data-tab="recon" data-btn="btn-spider"><span>Recon: DAST spider crawl (same-origin + auth)</span></div>
         <div class="cmd-item" data-cmd="ssrfprobe" data-tab="recon" data-btn="btn-ssrf-probe"><span>Recon: SSRF metadata pack (opt-in)</span></div>
         <div class="cmd-item" data-cmd="jwttest" data-tab="recon" data-btn="btn-jwt-test"><span>Recon: JWT audit + alg-confusion</span></div>

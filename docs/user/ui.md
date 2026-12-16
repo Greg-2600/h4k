@@ -86,6 +86,11 @@ target input + mode/depth, Scan, Neighbors (ARP), passive auto-scan state
   `secretsdump` argv, cancellation commands and lab-escape issues for public
   targets/DC. Nothing is started or written, and credential material is never
   accepted or echoed.
++ **Cache deception + host-header audit** — paste offline cache-deception
+  and/or host-header observations (plus an expected origin URL and extra
+  allowed hosts) for a risk/finding readout with static finding rows. Nothing
+  is requested, and response body content, headers and operator-supplied
+  targets are never rendered.
 
 ### 3. Exploit — win the first shell
 

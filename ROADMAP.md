@@ -1271,8 +1271,20 @@ sandboxed (D5/D24). None is claimed by an open PR.
       (`POST /api/docker/guard`) into the Container surfaces card with a
       supplied snapshot paste box, finding/policy readout and score; pure UI
       over the offline endpoint, no daemon call or socket open.
-- [ ] **Cache deception + host-header poisoning UI card** [wow] — wire the
+- [x] **Cache deception + host-header poisoning UI card** [wow] — wire the
       existing offline cache/host-header audit
       (`POST /api/source/cache-host-audit`) into a native Recon card with
       observation paste boxes and a finding readout; pure UI over the offline
       endpoint, no request, body content or credential material rendered.
+      (done: Recon → Cache deception + host-header audit gains
+      `cache-host-audit-host`, `cache-host-audit-url`,
+      `cache-host-audit-allowed-hosts`, `cache-host-audit-deception` and
+      `cache-host-audit-host-header` inputs plus an "Audit cache + host headers"
+      button and a compact readout over `POST /api/source/cache-host-audit`
+      showing risk score/band, finding and per-section observation counts,
+      sandbox/ledger state and static finding rows (severity, kind, title),
+      with palette entry `cachehostaudit`; static UI contract in
+      `test_cache_host_pack.py` and Selenium `test_cache_host_ui.py`. Pure UI
+      over the offline endpoint — nothing is requested or written, and
+      operator-supplied targets, headers, body content and evidence are never
+      rendered.)

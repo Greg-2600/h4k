@@ -1,5 +1,23 @@
 # h4k — Release Notes
 
+## Next up — Cache deception + host-header audit UI card
+
+Recon → **Cache deception + host-header audit** now wires the existing offline
+`POST /api/source/cache-host-audit` endpoint into a native card: ledger host
+label, expected origin URL, extra allowed hosts (comma or newline separated),
+and JSON paste boxes for cache-deception and host-header observations plus
+**Audit cache + host headers**. The compact readout shows risk score/band,
+finding and per-section observation counts, ledger/sandbox state, and static
+finding rows (severity, kind, title). Operator-supplied targets, headers, body
+flags and evidence are never rendered, and nothing is requested, written or
+sent. Operator-supplied rows are validated client-side (JSON array required, at
+least one section) before any request. Command palette entry `cachehostaudit`
+dispatches the same button.
+
+Tests: `tests/test_cache_host_pack.py` asserts the static UI/palette contract
+and `tests/e2e/test_cache_host_ui.py` drives the card, readout and bad-JSON/
+empty-payload guards in headless Chromium.
+
 ## Next up — NTLM relay lab plan UI card
 
 Recon → **NTLM relay lab plan** now wires the existing offline, receipt-only
