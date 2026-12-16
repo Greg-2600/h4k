@@ -1,5 +1,31 @@
 # h4k — Release Notes
 
+## Next up — Endpoint telemetry Markdown digest
+
+`POST /api/source/endpoint-telemetry/digest` renders a saved offline
+endpoint-telemetry audit (Sysmon lint, Velociraptor artifact plan,
+osquery/Wazuh agent status and coverage gaps) as a bounded, pastable Markdown
+handoff. The request accepts a saved `POST /api/source/endpoint-telemetry`
+result, raw JSON text, a content envelope or `None` via `audit`, plus an
+optional `label`, and returns `markdown`, `filename`
+(`h4k-endpoint-telemetry.md`), `label`, normalized `sysmon`/`velociraptor`/
+`osquery`/`wazuh`/`coverage` sections, finding counts, `summary`, `issue_count`,
+`issues`, `skipped_rows`, `errors` and `read_only`. The digest whitelists fields
+only (raw Sysmon XML, free-form finding evidence and stray credential fields
+are dropped), forces Velociraptor `executed` and summary `executed`/`deployed`
+false, recomputes severity counts and risk from the accepted findings, sorts
+findings severity-first, escapes Markdown table cells, caps lists and tables at
+40 rows and reported errors at 20 with omitted notes, and reports analysis
+issues and malformed rows under bounded sections. No deploy, collector, query,
+file read, socket, engagement store write, clock read, network call, model or
+credential material is involved; invalid JSON/shape is 400 and schema
+violations 422.
+
+Tests: `tests/test_endpoint_telemetry.py` covers the digest report/render
+helpers (whitelisting/no secret leak, counts, determinism, input shapes,
+escaping/row bounds, issues and malformed rows, bad input) plus the HTTP route
+(200, read-only, 400/422).
+
 ## Next up — Session recon Markdown digest
 
 `POST /api/source/session-recon/digest` renders a saved offline session recon

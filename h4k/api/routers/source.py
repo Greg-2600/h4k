@@ -33,6 +33,7 @@ from schemas import (
     DisclosurePackResult,
     DnsMailHygieneRequest,
     DnsMailHygieneResult,
+    EndpointTelemetryDigestRequest,
     EndpointTelemetryPackRequest,
     EndpointTelemetryPackResult,
     EvidenceLockerRequest,
@@ -2491,6 +2492,55 @@ def endpoint_telemetry(
             "skipped_out_of_scope": skipped,
         }
     )
+
+
+@router.post("/endpoint-telemetry/digest")
+def endpoint_telemetry_digest(req: EndpointTelemetryDigestRequest) -> dict[str, Any]:
+    """Offline Markdown digest of a saved endpoint-telemetry audit (#94).
+
+    Accepts the saved ``POST /api/source/endpoint-telemetry`` result, raw JSON
+    text, a content envelope or ``None`` and returns a bounded, pastable
+    Markdown handoff with whitelisted Sysmon lint, Velociraptor artifact plan,
+    osquery/Wazuh agent status, coverage gaps and sorted finding rows. Raw
+    Sysmon XML, free-form evidence and stray credential fields never leave the
+    helper; no deploy, collector, query, file, socket, clock, store write,
+    network or model is involved.
+    """
+    from services.endpoint_telemetry import (
+        TELEMETRY_DIGEST_FILENAME,
+        build_digest,
+        render_digest,
+    )
+
+    try:
+        report = build_digest(req.audit, label=req.label)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    findings = report["findings"]
+    return {
+        "fmt": "md",
+        "markdown": render_digest(report),
+        "filename": TELEMETRY_DIGEST_FILENAME,
+        "label": report["label"],
+        "sysmon": report["sysmon"],
+        "velociraptor": report["velociraptor"],
+        "osquery": report["osquery"],
+        "wazuh": report["wazuh"],
+        "coverage": report["coverage"],
+        "findings": {
+            "count": findings["count"],
+            "returned": findings["returned"],
+            "truncated": findings["truncated"],
+        },
+        "summary": report["summary"],
+        "issue_count": report["issue_count"],
+        "issues": report["issues"],
+        "issues_truncated": report["issues_truncated"],
+        "skipped_rows": report["skipped_rows"],
+        "errors": report["errors"],
+        "errors_truncated": report["errors_truncated"],
+        "read_only": True,
+    }
 
 
 @router.post("/web-headers-audit", response_model=WebHeadersAuditResult)

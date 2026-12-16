@@ -208,6 +208,7 @@ Source analysis (source router):
 - `POST /source/dns-mail-hygiene` (offline SPF/DKIM/DMARC/CAA audit over supplied records; record values never echoed, no resolver call, scope-enforced ledger)
 - `POST /source/ntlm-relay-plan` (offline receipt-only NTLM relay lab plan: mitm6 + ntlmrelayx + secretsdump argv, explicit targets + cancellation, scope-enforced lab-escape ledger; no execution or credential material)
 - `POST /source/session-recon/digest` (offline bounded Markdown digest of a saved session recon result: identity, system facts, network addresses/peers, process signals, environment names only, masked loot labels; no secret values, session, process, file, socket, clock or network)
+- `POST /source/endpoint-telemetry/digest` (offline bounded Markdown digest of a saved endpoint-telemetry audit: Sysmon lint, Velociraptor artifact plan (never run), osquery/Wazuh agent status and coverage gaps with sorted findings; no deploy, collector, query, file, socket, clock or network)
 - `POST /source/iac-scan` (offline Terraform/HCL misconfiguration scan over supplied files; secret values never echoed, scope-enforced ledger)
 - `POST /source/ossfuzz`
 
@@ -295,7 +296,7 @@ Health/diagnostic:
 | `ad_domain_pack.py` | offline AD domain audit: ADCS ESC1-ESC8 + ticket-forge signals + DCSync replication rights + LAPS rotation/exposure + GPO lint over operator-supplied metadata (no LDAP/SMB/nmap), scope-enforced ledger, sandbox canned + pure offline bounded Markdown audit digest |
 | `ntlm_relay_plan.py` | offline receipt-only NTLM relay lab plan: validated mitm6 + ntlmrelayx + secretsdump argv, explicit targets + cancellation, receipt-only runner seam, public-target lab-escape ledger; never executes or accepts credentials |
 | `bloodhound_ingest.py` | offline SharpHound/BloodHound JSON → typed nodes/edges + high-value BFS overlay (membership/sessions/admin/containment/delegation/ACL), scope-enforced ledger, sandbox canned |
-| `endpoint_telemetry.py` | offline endpoint-telemetry audit: Sysmon config lint (missing events, broad exclusions, hashing) + Velociraptor artifact plan (never run) + osquery/Wazuh agent status + coverage gaps, scope-enforced ledger, sandbox canned |
+| `endpoint_telemetry.py` | offline endpoint-telemetry audit: Sysmon config lint (missing events, broad exclusions, hashing) + Velociraptor artifact plan (never run) + osquery/Wazuh agent status + coverage gaps + bounded Markdown digest, scope-enforced ledger, sandbox canned |
 | `web_headers_audit.py` | offline web response-config audit: missing/weak security headers, cookie Secure/HttpOnly/SameSite + prefix checks, CORS wildcard/reflection/null-origin checks (values never echoed), scope-enforced ledger, sandbox canned |
 | `cache_host_pack.py` | offline cache-deception (static-suffixed private paths, cacheable authenticated responses) + host-header poisoning (reflection, unknown-host acceptance, cache poison, X-Forwarded-Host trust) audit over operator-supplied observations, scope-enforced ledger, sandbox canned |
 | `web_inject_pack.py` | offline web-injection audit: SSTI markers/timing/engine errors, XXE file/OOB/DOCTYPE, deserialization sink index + magic leads (no payloads), SSRF metadata/internal/redirect/scheme, allowlist confusion tester (userinfo, encoding, numeric IP) |
