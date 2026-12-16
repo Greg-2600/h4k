@@ -8,12 +8,16 @@ from typing import Any
 
 import pytest
 from services.ad_domain_pack import (
+    AUDIT_DIGEST_FILENAME,
+    MAX_DIGEST_ROWS,
     analyze,
+    build_digest,
     normalize_adcs,
     normalize_gpo,
     normalize_laps,
     normalize_replication,
     normalize_tickets,
+    render_digest,
     sandbox_result,
     to_ledger,
 )
@@ -451,3 +455,191 @@ def test_helper_edge_cases_are_rejected_or_ignored() -> None:
     assert len(rows) == 1
     assert rows[0]["name"] == "ad-domain: dcsync"
     assert rows[0]["detail"] == ""
+
+
+def test_digest_renders_whitelisted_findings_and_hides_secrets() -> None:
+    secret = "Sup3r-Secret-Password!"
+    result = sandbox_result()
+    result["gpo"]["raw_settings"] = {"DefaultPassword": secret}
+    result["findings"][0]["password"] = secret
+    result["findings"][0]["evidence"] = {"cpassword": secret}
+    report = build_digest(result, label="lab|corp")
+    assert report["label"] == "lab|corp"
+    assert report["count"] == len(result["findings"])
+    assert report["count"] >= 10
+    assert report["returned"] == report["count"]
+    assert report["truncated"] is False
+    assert report["read_only"] is True
+    assert report["by_severity"]["CRITICAL"] >= 1
+    assert sum(report["by_severity"].values()) == report["count"]
+    assert sum(report["by_category"].values()) == report["count"]
+    assert report["sections"]["adcs_templates"] == 2
+    assert report["sections"]["gpos"] == 2
+    assert report["risk_score"] > 0
+    assert report["risk"] in ("critical", "high", "medium", "low")
+    assert secret not in str(report)
+    severities = [row["severity"] for row in report["rows"]]
+    assert severities == sorted(
+        severities, key=lambda s: ("CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO").index(s)
+    )
+    assert all(
+        set(row)
+        == {
+            "kind",
+            "title",
+            "severity",
+            "category",
+            "cwe",
+            "technique",
+            "targets",
+            "count",
+            "detail",
+            "remediation",
+        }
+        for row in report["rows"]
+    )
+
+    markdown = render_digest(report)
+    assert markdown == render_digest(report)
+    assert markdown.startswith("# AD domain audit digest — lab\\|corp\n")
+    assert "- Label: `lab\\|corp`" in markdown
+    assert f"- Findings: {report['count']}" in markdown
+    assert "- Sections: ADCS templates 2, ADCS CAs 1" in markdown
+    assert "GPOs 2" in markdown
+    assert "| CRITICAL | adcs | adcs_esc1 |" in markdown
+    assert (
+        "no LDAP/SMB/nmap, file, socket, clock, credential material or model"
+        in markdown
+    )
+    assert secret not in markdown
+
+
+def test_digest_accepts_all_input_shapes_and_empty() -> None:
+    findings = [
+        {
+            "kind": "dcsync",
+            "title": "DCSync-capable replication rights",
+            "severity": "CRITICAL",
+            "category": "replication",
+            "targets": ["LAB\\helpdesk"],
+        }
+    ]
+    for value in (
+        findings,
+        {"findings": findings},
+        json.dumps({"findings": findings}),
+        {"content": json.dumps(findings)},
+        {"content": {"findings": findings}},
+    ):
+        report = build_digest(value)
+        assert report["count"] == 1
+        assert report["by_severity"]["CRITICAL"] == 1
+        assert report["rows"][0]["targets"] == ["LAB\\helpdesk"]
+        assert report["by_category"] == {"replication": 1}
+    empty = build_digest(None)
+    assert empty["count"] == 0
+    assert empty["risk"] == "low"
+    assert "No AD domain findings recorded." in render_digest(empty)
+    assert build_digest("")["count"] == 0
+
+
+def test_digest_reports_malformed_caps_rows_and_issues() -> None:
+    rows: list[Any] = [{"kind": ""}, "not-an-object", {"kind": "dcsync"}]
+    rows += [
+        {
+            "kind": f"gpo_test_{i}",
+            "title": "GPO finding",
+            "severity": "HIGH",
+            "category": "gpo",
+            "targets": ["x|y`z"],
+        }
+        for i in range(MAX_DIGEST_ROWS + 5)
+    ]
+    report = build_digest(
+        {"findings": rows, "issues": [f"issue {i}" for i in range(25)]}
+    )
+    assert report["skipped_rows"] == 2
+    assert report["count"] == MAX_DIGEST_ROWS + 6
+    assert report["returned"] == MAX_DIGEST_ROWS
+    assert report["truncated"] is True
+    assert report["issue_count"] == 25
+    assert report["issues_truncated"] is True
+    markdown = render_digest(report)
+    assert "| … | 6 more finding(s) omitted |" in markdown
+    assert "## Issues (25)" in markdown
+    assert "more omitted" in markdown
+    assert "## Skipped rows (2)" in markdown
+    assert "findings[0]: kind or title is required" in markdown
+    assert "findings[1]: not an object" in markdown
+    assert "x\\|y'z" in markdown
+
+    too_many = [f"bad-{i}" for i in range(25)]
+    noisy = build_digest(too_many)
+    assert noisy["skipped_rows"] == 25
+    assert noisy["errors_truncated"] is True
+
+
+def test_digest_rejects_bad_input() -> None:
+    with pytest.raises(ValueError, match="not valid JSON"):
+        build_digest("{not json")
+    with pytest.raises(ValueError, match="audit result"):
+        build_digest(123)
+    with pytest.raises(ValueError, match="audit result"):
+        build_digest({"rows": []})
+    with pytest.raises(ValueError, match="findings must be a list"):
+        build_digest({"findings": "bad"})
+    with pytest.raises(ValueError, match="exceeds"):
+        build_digest(" " * (2 * 1024 * 1024 + 1))
+    with pytest.raises(ValueError, match="exceeds 5000 findings"):
+        build_digest([{"kind": "x"}] * 5001)
+
+
+def test_digest_router(tmp_path: Any, monkeypatch: Any) -> None:
+    client = _client(tmp_path, monkeypatch, sandbox=True)
+    audit = client.post(
+        "/api/source/ad-domain-audit",
+        json={
+            "gpo": [
+                {
+                    "name": "Lab",
+                    "settings": {"DefaultPassword": "Sup3r-Secret-Password!"},
+                }
+            ]
+        },
+    )
+    assert audit.status_code == 200, audit.text
+    digest = client.post(
+        "/api/source/ad-domain-audit/digest",
+        json={"audit": audit.json(), "label": "lab"},
+    )
+    assert digest.status_code == 200, digest.text
+    body = digest.json()
+    assert body["fmt"] == "md"
+    assert body["filename"] == AUDIT_DIGEST_FILENAME
+    assert body["label"] == "lab"
+    assert body["count"] == audit.json()["summary"]["findings"]
+    assert body["read_only"] is True
+    assert body["truncated"] is False
+    assert body["by_severity"]["CRITICAL"] >= 1
+    assert body["sections"]["gpos"] == 2
+    assert "# AD domain audit digest — lab" in body["markdown"]
+    assert "Sup3r-Secret-Password!" not in digest.text
+
+    raw = client.post(
+        "/api/source/ad-domain-audit/digest",
+        json={"audit": [{"kind": "dcsync", "title": "DCSync", "severity": "CRITICAL"}]},
+    )
+    assert raw.status_code == 200
+    assert raw.json()["count"] == 1
+    assert (
+        client.post(
+            "/api/source/ad-domain-audit/digest", json={"audit": "{not json"}
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            "/api/source/ad-domain-audit/digest", json={"audit": 123}
+        ).status_code
+        == 422
+    )

@@ -190,6 +190,7 @@ Conventions:
 | `POST` | `/api/source/dns-mail-hygiene` | Offline SPF/DKIM/DMARC/CAA audit over supplied records: permissive/missing SPF, revoked/weak DKIM keys, absent/weak DMARC policy and missing CAA; record values never echoed, no resolver call |
 | `POST` | `/api/source/ntlm-relay-plan` | Offline receipt-only NTLM relay lab plan: validated mitm6/ntlmrelayx/secretsdump argv, explicit targets file content + cancellation commands, receipt-only runner seam; no execution, no file write, credentials never accepted or echoed |
 | `POST` | `/api/source/finding-workflow/digest` | Offline Markdown handoff of the finding-workflow board (`findings`/`operations`/`filters`/`as_of`): summary counts, bounded todo/doing/done columns in severity/due-date order, overdue list and saved-filter summary; ignores `engagement_id`, no store, clock, network or persistence |
+| `POST` | `/api/source/ad-domain-audit/digest` | Offline Markdown digest of a saved AD domain audit (`{audit, label?}`; saved result, finding list, raw JSON, content envelope or `None`): severity/category/section counts, risk score, bounded finding rows, issues and malformed rows; whitelisted fields only, no LDAP/SMB/nmap, file, socket, store, clock, network, model or credential material |
 
 ---
 

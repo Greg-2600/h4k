@@ -1020,11 +1020,26 @@ sandboxed (D5/D24). None is claimed by an open PR.
       `test_smb_shares.py` and Selenium `test_smb_ui.py`. Pure UI over the
       offline endpoints — no store write, clock, network or credential
       material.)
-- [ ] **AD domain audit Markdown digest** [debt] — render the existing
+- [x] **AD domain audit Markdown digest** [debt] — render the existing
       offline AD domain audit (ADCS ESC checks, ticket-forge signals, DCSync
       replication rights, LAPS exposure, GPO lint) as a bounded pastable
       Markdown handoff; pure offline, no LDAP/SMB/nmap, file, socket, clock,
       model or credential material.
+      (done: `services/ad_domain_pack.py` `build_digest(value, label=)` +
+      `render_digest(report)` accept a saved `POST /api/source/ad-domain-audit`
+      result, bare finding list, raw JSON, content envelope or `None`,
+      whitelist finding fields (kind, title, severity, category, CWE, ATT&CK
+      technique, targets, detail, remediation — raw GPO settings, passwords,
+      cpasswords and stray credential fields dropped), sort severity-first
+      deterministically, count by severity/category plus section totals/risk
+      and bounded issues, escape Markdown cells, cap the table at 40 rows with
+      an omitted note and report malformed rows; `POST
+      /api/source/ad-domain-audit/digest` (400 bad JSON/shape, 422 schema)
+      returns `markdown` + `h4k-ad-domain-audit.md` + counts/risk/sections/
+      `read_only` and touches no LDAP/SMB/nmap, file, socket, store, clock,
+      network, model or credential material; unit + API `test_ad_domain_pack*`.
+      Offline only — no LDAP/SMB/nmap, file, socket, clock, model or credential
+      material.)
 - [ ] **Session recon Markdown digest** [debt] — render the existing offline
       session post-exploit recon (identity, system facts, network addresses,
       process endpoint signals, masked loot labels) as a bounded pastable
