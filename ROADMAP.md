@@ -1012,11 +1012,30 @@ sandboxed (D5/D24). None is claimed by an open PR.
       boxes, loot labels, identity/system/signal readout and digest download);
       pure UI over the offline endpoints, sandbox canned, no execution,
       persistence or secret values.
-- [ ] **Endpoint telemetry Markdown digest** [debt] — render a saved offline
+- [x] **Endpoint telemetry Markdown digest** [debt] — render a saved offline
       endpoint-telemetry audit (Sysmon lint issues, Velociraptor artifact plan,
       osquery/Wazuh agent status and coverage gaps) as a bounded pastable
       Markdown handoff; pure offline, no deploy, collector, query, file,
       socket, clock, model or credential material.
+      (done: `services/endpoint_telemetry.py` `build_digest(value, label=)` +
+      `render_digest(report)` accept a saved
+      `POST /api/source/endpoint-telemetry` result, raw JSON text, a content
+      envelope or `None`, whitelist normalized Sysmon lint, Velociraptor
+      artifact plan (executed forced false), osquery/Wazuh agent status,
+      coverage gaps and finding fields (kind, title, severity, category, CWE,
+      ATT&CK technique, bounded targets, detail, remediation — raw Sysmon XML,
+      free-form evidence and stray credential fields dropped), recompute
+      severity counts/risk, sort findings severity-first deterministically,
+      escape Markdown cells, cap lists/tables at 40 rows and reported errors at
+      20 with omitted notes, report analysis issues and malformed rows, and
+      keep executed/deployed false; `POST
+      /api/source/endpoint-telemetry/digest` (400 bad JSON/shape, 422 schema)
+      returns `markdown` + `h4k-endpoint-telemetry.md` +
+      sysmon/velociraptor/osquery/wazuh/coverage/summary/findings counts/
+      `read_only` and touches no deploy, collector, query, file, socket, store,
+      clock, network, model or credential material; unit + API
+      `test_endpoint_telemetry*`. Offline only — no deploy, collector, query,
+      file, socket, clock, model or credential material.)
 - [x] **SMB share ledger delta UI card** [wow] — wire the offline
       share-ledger delta and its Markdown digest into the Recon SMB card with
       two snapshot JSON file pickers, a digest download and a palette entry;

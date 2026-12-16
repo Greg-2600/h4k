@@ -2778,6 +2778,19 @@ class EndpointTelemetryPackResult(BaseModel):
     skipped_out_of_scope: list[str] = Field(default_factory=list)
 
 
+class EndpointTelemetryDigestRequest(BaseModel):
+    """Offline endpoint-telemetry Markdown digest request.
+
+    `audit` accepts a saved `POST /api/source/endpoint-telemetry` result, raw
+    JSON text, a content envelope or `None`. Only whitelisted fields are
+    rendered (raw Sysmon XML, free-form evidence and stray credential fields
+    are dropped); nothing is deployed, executed, queried or stored.
+    """
+
+    audit: str | dict[str, Any] | None = None
+    label: str = ""
+
+
 # ---- web headers + cookies + CORS audit (#95) ----
 class WebHeadersAuditRequest(BaseModel):
     """Offline HTTP response metadata; all operator-supplied.
