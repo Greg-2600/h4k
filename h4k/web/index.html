@@ -209,6 +209,25 @@
           </div>
         </div>
         <div class="card">
+          <div class="card-head"><h2>Finding workflow</h2><span class="spacer"></span><span class="muted">bulk ops + tags + filters + kanban · offline</span></div>
+          <div class="card-body">
+            <div class="row">
+              <input type="text" id="finding-workflow-host" data-testid="finding-workflow-host" value="127.0.0.1" title="Host label for overdue ledger rows (nothing is sent here)" />
+              <input type="text" id="finding-workflow-as-of" data-testid="finding-workflow-as-of" placeholder="as of YYYY-MM-DD (optional)" title="As-of date for overdue math; defaults to the latest supplied finding or comment date" />
+              <button class="btn primary" id="btn-finding-workflow" data-testid="btn-finding-workflow" title="Compute the offline finding-workflow board">Compute board</button>
+              <button class="btn" id="btn-finding-workflow-digest" data-testid="btn-finding-workflow-digest" title="Download the finding-workflow board as a Markdown handoff">Digest (.md)</button>
+              <span class="muted" id="finding-workflow-status" data-testid="finding-workflow-status"></span>
+            </div>
+            <textarea id="finding-workflow-findings" data-testid="finding-workflow-findings" rows="3" class="grow" placeholder='Findings JSON: [{"id": "F-1", "name": "SQL injection", "severity": "HIGH", "host": "10.10.10.5", "status": "todo", "due_at": "2020-02-01"}]'></textarea>
+            <div class="row">
+              <textarea id="finding-workflow-operations" data-testid="finding-workflow-operations" rows="2" class="grow" placeholder='Operations JSON (optional): [{"action": "assign", "finding_ids": ["F-1"], "value": "bob"}]'></textarea>
+              <textarea id="finding-workflow-filters" data-testid="finding-workflow-filters" rows="2" class="grow" placeholder='Saved filters JSON (optional): [{"name": "overdue", "overdue": true}]'></textarea>
+            </div>
+            <div id="finding-workflow-body" data-testid="finding-workflow-body" class="muted">Paste findings plus optional bulk operations and saved filters. Offline only: nothing is persisted, no wall clock or network is read, and overdue active findings are ledgered only when an engagement is selected.</div>
+            <div id="finding-workflow-digest-done" data-testid="finding-workflow-digest-done" class="muted" hidden></div>
+          </div>
+        </div>
+        <div class="card">
           <div class="card-head"><h2>SMB shares</h2><span class="spacer"></span><span class="muted">read-only enum · opt-in</span></div>
           <div class="card-body">
             <div class="row">
@@ -1111,6 +1130,8 @@
         <div class="cmd-item" data-cmd="ssrfprobe" data-tab="recon" data-btn="btn-ssrf-probe"><span>Recon: SSRF metadata pack (opt-in)</span></div>
         <div class="cmd-item" data-cmd="jwttest" data-tab="recon" data-btn="btn-jwt-test"><span>Recon: JWT audit + alg-confusion</span></div>
         <div class="cmd-item" data-cmd="suppress" data-tab="recon" data-btn="btn-suppress"><span>Recon: suppress a finding</span></div>
+        <div class="cmd-item" data-cmd="findingworkflow" data-tab="recon" data-btn="btn-finding-workflow"><span>Recon: offline finding workflow board</span></div>
+        <div class="cmd-item" data-cmd="findingworkflowdigest" data-tab="recon" data-btn="btn-finding-workflow-digest"><span>Recon: finding workflow board Markdown digest</span></div>
         <div class="cmd-item" data-cmd="findingsdelta" data-tab="recon" data-btn="btn-vulns-delta"><span>Recon: diff two findings CSV exports</span></div>
         <div class="cmd-item" data-cmd="findingsdeltadigest" data-tab="recon" data-btn="btn-vulns-delta-digest"><span>Recon: findings CSV delta as Markdown digest</span></div>
         <div class="cmd-item" data-cmd="findingsjsondelta" data-tab="recon" data-btn="btn-vulns-json-delta"><span>Recon: diff two findings JSON exports</span></div>

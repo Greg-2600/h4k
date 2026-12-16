@@ -557,6 +557,55 @@ def test_router_real_analysis_and_validation(tmp_path: Any, monkeypatch: Any) ->
     )
 
 
+def test_ui_exposes_the_finding_workflow_card() -> None:
+    from pathlib import Path
+
+    web = Path(__file__).resolve().parents[1] / "h4k" / "web"
+    html = (web / "index.html").read_text(encoding="utf-8")
+    js = (web / "app.js").read_text(encoding="utf-8")
+
+    assert 'id="btn-finding-workflow"' in html
+    assert 'data-testid="btn-finding-workflow"' in html
+    assert 'id="btn-finding-workflow-digest"' in html
+    assert 'data-testid="btn-finding-workflow-digest"' in html
+    for ident in (
+        "finding-workflow-host",
+        "finding-workflow-as-of",
+        "finding-workflow-findings",
+        "finding-workflow-operations",
+        "finding-workflow-filters",
+        "finding-workflow-status",
+        "finding-workflow-body",
+        "finding-workflow-digest-done",
+    ):
+        assert f'id="{ident}"' in html
+        assert f'data-testid="{ident}"' in html
+    assert "nothing is persisted, no wall clock or network is read" in html
+    assert (
+        "$('btn-finding-workflow').addEventListener("
+        "'click', runFindingWorkflow)" in js
+    )
+    assert (
+        "$('btn-finding-workflow-digest').addEventListener("
+        "'click', downloadFindingWorkflowDigest)" in js
+    )
+    assert "'/api/source/finding-workflow'" in js
+    assert "'/api/source/finding-workflow/digest'" in js
+    assert 'data-testid="finding-workflow-result"' in js
+    assert 'data-testid="finding-workflow-row"' in js
+    assert 'data-cmd="findingworkflow"' in html
+    assert 'data-cmd="findingworkflowdigest"' in html
+    # The readout renders only whitelisted summary/finding row fields, never
+    # raw comment bodies.
+    render_fn = js.split("function renderFindingWorkflow")[1].split(
+        "async function runFindingWorkflow"
+    )[0]
+    assert "res.sandbox" in render_fn
+    assert "summary.overdue" in render_fn
+    assert "res.findings" in render_fn
+    assert "comments" not in render_fn
+
+
 def test_digest_router_sandbox_and_real_are_offline(
     tmp_path: Any, monkeypatch: Any
 ) -> None:

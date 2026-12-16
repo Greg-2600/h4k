@@ -1848,6 +1848,113 @@ async function downloadEndpointTelemetryDigest() {
   }
 }
 
+function collectFindingWorkflow() {
+  const rawFindings = ($('finding-workflow-findings')?.value || '').trim();
+  if (!rawFindings) throw new Error('findings JSON is required');
+  let findings;
+  try { findings = JSON.parse(rawFindings); } catch { throw new Error('findings must be valid JSON'); }
+  if (!Array.isArray(findings)) throw new Error('findings must be a JSON array');
+  const parseOptionalRows = (id, label) => {
+    const raw = ($(id)?.value || '').trim();
+    if (!raw) return [];
+    let rows;
+    try { rows = JSON.parse(raw); } catch { throw new Error(`${label} must be valid JSON`); }
+    if (!Array.isArray(rows)) throw new Error(`${label} must be a JSON array`);
+    return rows;
+  };
+  const operations = parseOptionalRows('finding-workflow-operations', 'operations');
+  const filters = parseOptionalRows('finding-workflow-filters', 'filters');
+  const payload = {
+    findings,
+    operations,
+    filters,
+    host: ($('finding-workflow-host')?.value || '').trim() || '127.0.0.1',
+  };
+  const asOf = ($('finding-workflow-as-of')?.value || '').trim();
+  if (asOf) payload.as_of = asOf;
+  return payload;
+}
+
+function renderFindingWorkflow(res) {
+  const summary = res.summary || {};
+  const board = res.board || {};
+  const byStatus = summary.by_status || board.by_status || {};
+  const findings = res.findings || [];
+  const filters = res.filters || [];
+  const bulk = res.bulk || {};
+  const overdue = summary.overdue ?? (summary.overdue_ids || []).length;
+  const filterBits = filters.slice(0, 6).map((f) => `${f.name || 'filter'} (${f.count ?? 0})`).join(', ');
+  const bits = [
+    `${summary.findings ?? findings.length} finding(s)`,
+    `overdue ${overdue}`,
+    `todo ${byStatus.todo ?? 0} / doing ${byStatus.doing ?? 0} / done ${byStatus.done ?? 0}`,
+    `saved filter(s) ${filters.length}${filterBits ? `: ${filterBits}` : ''}`,
+    `changed ${summary.changed ?? (bulk.changed_findings || []).length} · bulk errors ${bulk.failed ?? summary.errors ?? 0}`,
+  ];
+  if (res.sandbox) bits.push('sandbox');
+  if (res.ingested) bits.push(`${res.ingested} in ledger`);
+  if ((res.skipped_out_of_scope || []).length) bits.push('out of scope (not stored)');
+  const rows = findings.slice(0, 12).map((f) => {
+    const owner = f.owner || 'unassigned';
+    const due = f.due_at ? ` · due ${f.due_at}` : '';
+    const tags = (f.tags || []).length ? ` · [${(f.tags || []).join(', ')}]` : '';
+    return `<div data-testid="finding-workflow-row">${esc(`${f.id || '?'} · ${f.severity || 'UNKNOWN'} · ${f.status || 'todo'} · ${f.name || ''} · ${owner}${due}${tags}`)}</div>`;
+  }).join('');
+  $('finding-workflow-body').innerHTML = `<div data-testid="finding-workflow-result">${esc(bits.join(' · '))}</div>${rows ? `<div data-testid="finding-workflow-rows">${rows}</div>` : ''}`;
+  $('finding-workflow-status').textContent = `${summary.findings ?? findings.length} finding(s) · overdue ${overdue}`;
+}
+
+async function runFindingWorkflow() {
+  let payload;
+  try { payload = collectFindingWorkflow(); } catch (e) {
+    $('finding-workflow-body').textContent = e.message;
+    log(`finding workflow: ${e.message}`, 'warn');
+    return;
+  }
+  $('finding-workflow-body').textContent = 'computing finding workflow board (offline)…';
+  $('finding-workflow-status').textContent = '';
+  $('finding-workflow-digest-done').hidden = true;
+  try {
+    const engId = await currentEngagementId();
+    const res = await apiOrThrow('/api/source/finding-workflow', {
+      method: 'POST',
+      body: { ...payload, engagement_id: engId || null },
+    });
+    renderFindingWorkflow(res);
+    log(`finding workflow: ${(res.summary || {}).findings || 0} finding(s)`, 'success');
+  } catch (e) {
+    $('finding-workflow-body').textContent = `finding workflow failed: ${e.message}`;
+    log(`finding workflow failed: ${e.message}`, 'error');
+  }
+}
+
+async function downloadFindingWorkflowDigest() {
+  let payload;
+  try { payload = collectFindingWorkflow(); } catch (e) {
+    $('finding-workflow-body').textContent = e.message;
+    log(`finding workflow digest: ${e.message}`, 'warn');
+    return;
+  }
+  $('finding-workflow-body').textContent = 'rendering finding workflow digest…';
+  $('finding-workflow-digest-done').hidden = true;
+  try {
+    const res = await apiOrThrow('/api/source/finding-workflow/digest', {
+      method: 'POST',
+      body: payload,
+    });
+    downloadText(res.filename || 'h4k-finding-workflow.md', res.markdown || '', 'text/markdown');
+    const text = `downloaded ${res.filename || 'h4k-finding-workflow.md'} — ${res.findings ?? 0} finding(s) · overdue ${res.overdue ?? 0}`;
+    const done = $('finding-workflow-digest-done');
+    done.textContent = text;
+    done.hidden = false;
+    $('finding-workflow-body').textContent = 'digest rendered (offline, read-only).';
+    log(`finding workflow digest: ${text}`, 'success');
+  } catch (e) {
+    $('finding-workflow-body').textContent = `finding workflow digest failed: ${e.message}`;
+    log(`finding workflow digest failed: ${e.message}`, 'error');
+  }
+}
+
 async function runSmbEnum() {
   const target = $('smb-target').value.trim() || $('target').value.trim();
   if (!target) { log('smb needs a target', 'warn'); return; }
@@ -3672,6 +3779,8 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-vulns-json').addEventListener('click', downloadFindingsJson);
   $('btn-vulns-delta').addEventListener('click', diffFindingsCsv);
   $('btn-vulns-delta-digest').addEventListener('click', diffFindingsCsvDigest);
+  $('btn-finding-workflow').addEventListener('click', runFindingWorkflow);
+  $('btn-finding-workflow-digest').addEventListener('click', downloadFindingWorkflowDigest);
   $('btn-vulns-json-delta').addEventListener('click', diffFindingsJson);
   $('btn-vulns-json-delta-digest').addEventListener('click', diffFindingsJsonDigest);
   $('btn-assets-csv').addEventListener('click', downloadAssetInventoryCsv);
