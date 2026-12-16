@@ -1,5 +1,22 @@
 # h4k — Release Notes
 
+## Next up — Session recon UI card
+
+Pivot → **Session recon** now exposes the offline post-exploit recon pack
+directly: host/platform inputs, six section text boxes
+(`sysinfo`/`getuid`/`env`/network/processes/persistence), a loot-labels JSON
+field (labels only, never secret values), **Analyze session** (compact
+identity/system/signal/finding readout) and **Digest (.md)** (downloads
+`h4k-session-recon.md`). Both actions call the existing offline
+`POST /api/source/session-recon` and `POST /api/source/session-recon/digest`
+endpoints; nothing is executed, persisted, stored or fetched, and raw section
+output, environment values and loot values are never rendered. Command palette
+entries `sessionrecon` and `sessionrecondigest` dispatch the same buttons.
+
+Tests: `tests/test_session_recon.py` asserts the static UI/palette contract and
+`tests/e2e/test_session_recon_ui.py` drives the card, readout, digest download
+and bad-JSON guard in headless Chromium.
+
 ## Next up — Endpoint telemetry Markdown digest
 
 `POST /api/source/endpoint-telemetry/digest` renders a saved offline
