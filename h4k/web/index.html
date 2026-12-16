@@ -298,6 +298,29 @@
           </div>
         </div>
         <div class="card">
+          <div class="card-head"><h2>AD domain audit</h2><span class="spacer"></span><span class="muted">ADCS + tickets + DCSync + LAPS + GPO · offline</span></div>
+          <div class="card-body">
+            <div class="row">
+              <input type="text" id="ad-domain-audit-host" data-testid="ad-domain-audit-host" value="127.0.0.1" title="Host label for the ledger (nothing is sent here)" />
+              <input type="number" id="ad-domain-audit-krbtgt-days" data-testid="ad-domain-audit-krbtgt-days" min="0" placeholder="krbtgt age (days)" title="Supplied krbtgt age in days (never the wall clock)" />
+              <button class="btn primary" id="btn-ad-domain-audit" data-testid="btn-ad-domain-audit" title="Audit supplied AD domain metadata offline">Audit AD domain</button>
+              <button class="btn" id="btn-ad-domain-audit-digest" data-testid="btn-ad-domain-audit-digest" title="Download the AD domain audit as a Markdown handoff">Digest (.md)</button>
+              <span class="muted" id="ad-domain-audit-status" data-testid="ad-domain-audit-status"></span>
+            </div>
+            <div class="row">
+              <textarea id="ad-domain-audit-adcs" data-testid="ad-domain-audit-adcs" rows="2" class="grow" placeholder='ADCS JSON: {"templates": [...], "cas": [...]}'></textarea>
+              <textarea id="ad-domain-audit-tickets" data-testid="ad-domain-audit-tickets" rows="2" class="grow" placeholder='Tickets JSON: [{"user": "svc-web", "service": "HTTP/web01", "encryption": "rc4"}]'></textarea>
+            </div>
+            <div class="row">
+              <textarea id="ad-domain-audit-replication" data-testid="ad-domain-audit-replication" rows="2" class="grow" placeholder='Replication rights JSON: [{"principal": "LAB\\helpdesk", "rights": ["DS-Replication-Get-Changes", "DS-Replication-Get-Changes-All"]}]'></textarea>
+              <textarea id="ad-domain-audit-laps" data-testid="ad-domain-audit-laps" rows="2" class="grow" placeholder='LAPS JSON: [{"computer": "DC01", "password_age_days": 200, "rotation_days": 30}]'></textarea>
+            </div>
+            <textarea id="ad-domain-audit-gpo" data-testid="ad-domain-audit-gpo" rows="2" class="grow" placeholder='GPO JSON: [{"name": "Lab-Security", "settings": {"AlwaysInstallElevated": 1}}]'></textarea>
+            <div id="ad-domain-audit-body" data-testid="ad-domain-audit-body" class="muted">Paste supplied AD domain metadata. Offline only: nothing is contacted, and passwords/cpasswords and raw GPO settings are never rendered.</div>
+            <div id="ad-domain-audit-digest-done" data-testid="ad-domain-audit-digest-done" class="muted" hidden></div>
+          </div>
+        </div>
+        <div class="card">
           <div class="card-head"><h2>Web assessment</h2><span class="spacer"></span><span class="muted">nikto + gobuster + nuclei · opt-in</span></div>
           <div class="card-body">
             <div class="row">
@@ -1126,6 +1149,8 @@
         <div class="cmd-item" data-cmd="intel" data-tab="recon" data-btn="btn-intel-import"><span>Recon: intel import (BYO Shodan/Censys JSON)</span></div>
         <div class="cmd-item" data-cmd="endpointtelemetry" data-tab="recon" data-btn="btn-endpoint-telemetry"><span>Recon: endpoint telemetry audit (offline)</span></div>
         <div class="cmd-item" data-cmd="endpointtelemetrydigest" data-tab="recon" data-btn="btn-endpoint-telemetry-digest"><span>Recon: endpoint telemetry Markdown digest</span></div>
+        <div class="cmd-item" data-cmd="addomainaudit" data-tab="recon" data-btn="btn-ad-domain-audit"><span>Recon: AD domain audit (offline)</span></div>
+        <div class="cmd-item" data-cmd="addomainauditdigest" data-tab="recon" data-btn="btn-ad-domain-audit-digest"><span>Recon: AD domain audit Markdown digest</span></div>
         <div class="cmd-item" data-cmd="spider" data-tab="recon" data-btn="btn-spider"><span>Recon: DAST spider crawl (same-origin + auth)</span></div>
         <div class="cmd-item" data-cmd="ssrfprobe" data-tab="recon" data-btn="btn-ssrf-probe"><span>Recon: SSRF metadata pack (opt-in)</span></div>
         <div class="cmd-item" data-cmd="jwttest" data-tab="recon" data-btn="btn-jwt-test"><span>Recon: JWT audit + alg-confusion</span></div>

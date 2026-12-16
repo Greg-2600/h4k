@@ -60,6 +60,11 @@ target input + mode/depth, Scan, Neighbors (ARP), passive auto-scan state
   rows) for a risk/finding/coverage readout and a Markdown digest download.
   Nothing is deployed, executed or queried, and raw config or credential
   values are never rendered.
++ **AD domain audit** — paste offline AD domain metadata (ADCS template/CA
+  flags, ticket-forge signals, DCSync replication rights, LAPS records and GPO
+  settings) plus a supplied krbtgt age for a risk/finding/section readout and
+  a Markdown digest download. Nothing is contacted, and passwords/cpasswords,
+  raw GPO settings and credential values are never rendered.
 + **Finding workflow** — paste findings plus optional bulk operations
   (tag/suppress/assign/status/due/comment) and saved filters for an offline
   kanban board readout with overdue counts and a Markdown digest download.

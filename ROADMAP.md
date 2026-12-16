@@ -1163,11 +1163,20 @@ sandboxed (D5/D24). None is claimed by an open PR.
       `test_endpoint_telemetry_ui.py`. Pure UI over the offline endpoints — no
       deploy, collector, query, execution, persistence, clock, network or
       credential material.)
-- [ ] **AD domain audit UI card** [wow] — wire the offline AD domain audit
+- [x] **AD domain audit UI card** [wow] — wire the offline AD domain audit
       (ADCS ESC checks, ticket-forge signals, DCSync rights, LAPS exposure and
       GPO lint) and its Markdown digest into a native card with metadata paste
       boxes, finding readout and digest download; pure UI over the offline
       endpoints, sandbox canned, no LDAP/SMB/nmap, password values or storage.
+      (done: Recon → AD domain audit gains `ad-domain-audit-host` and
+      supplied krbtgt-age inputs, ADCS/tickets/replication/LAPS/GPO JSON boxes,
+      "Audit AD domain" and "Digest (.md)" buttons plus a compact risk/finding/
+      section readout over `POST /api/source/ad-domain-audit` and
+      `POST /api/source/ad-domain-audit/digest`, with palette entries
+      `addomainaudit`/`addomainauditdigest`; static UI contract in
+      `test_ad_domain_pack.py` and Selenium `test_ad_domain_ui.py`. Pure UI over
+      the offline endpoints — no LDAP/SMB/nmap, execution, persistence, clock,
+      network, credential material or raw GPO settings rendered.)
 - [ ] **TLS certificate inventory UI card** [wow] — wire the existing
       multi-host TLS certificate inventory and its Markdown digest into the
       Recon TLS card with a target list, bounded readout and digest download;
@@ -1191,3 +1200,12 @@ sandboxed (D5/D24). None is claimed by an open PR.
       store, clock, network or credential material; unit + API
       `test_asset_inventory*`. Offline only — no store write, network, clock,
       passwords or model.)
+- [ ] **LLMNR/NBT-NS poison lab plan** [risk] — finish Backlog #29: an offline,
+      receipt-only container-only listener/capture plan (`responder` + capture
+      filter + explicit cancellation) over supplied interface/domain inputs
+      with public-target lab-escape checks, scope-enforced ledger output and no
+      live listener by default; sandbox canned.
+- [ ] **Evidence locker UI card** [wow] — wire the existing offline evidence
+      locker / custody chain / manifest / air-gap import checks into a native
+      Recon card with payload and custody paste boxes, integrity readout and
+      no filesystem writes; pure UI over the offline endpoint, sandbox canned.

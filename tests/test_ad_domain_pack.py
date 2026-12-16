@@ -643,3 +643,51 @@ def test_digest_router(tmp_path: Any, monkeypatch: Any) -> None:
         ).status_code
         == 422
     )
+
+
+def test_ui_exposes_the_ad_domain_audit_card() -> None:
+    from pathlib import Path
+
+    web = Path(__file__).resolve().parents[1] / "h4k" / "web"
+    html = (web / "index.html").read_text(encoding="utf-8")
+    js = (web / "app.js").read_text(encoding="utf-8")
+
+    assert 'id="btn-ad-domain-audit"' in html
+    assert 'data-testid="btn-ad-domain-audit"' in html
+    assert 'id="btn-ad-domain-audit-digest"' in html
+    assert 'data-testid="btn-ad-domain-audit-digest"' in html
+    for ident in (
+        "ad-domain-audit-host",
+        "ad-domain-audit-krbtgt-days",
+        "ad-domain-audit-adcs",
+        "ad-domain-audit-tickets",
+        "ad-domain-audit-replication",
+        "ad-domain-audit-laps",
+        "ad-domain-audit-gpo",
+        "ad-domain-audit-status",
+        "ad-domain-audit-body",
+        "ad-domain-audit-digest-done",
+    ):
+        assert f'id="{ident}"' in html
+        assert f'data-testid="{ident}"' in html
+    assert "nothing is contacted" in html
+    assert "$('btn-ad-domain-audit').addEventListener('click', runAdDomainAudit)" in js
+    assert (
+        "$('btn-ad-domain-audit-digest').addEventListener("
+        "'click', downloadAdDomainAuditDigest)" in js
+    )
+    assert "'/api/source/ad-domain-audit'" in js
+    assert "/api/source/ad-domain-audit/digest" in js
+    assert 'data-testid="ad-domain-audit-result"' in js
+    assert 'data-cmd="addomainaudit"' in html
+    assert 'data-cmd="addomainauditdigest"' in html
+    # Readout only renders counts, risk and finding kinds — never raw metadata,
+    # GPO settings or password/cpassword values.
+    assert "res.sandbox" in js
+    assert "res.findings" in js
+    render_js = js.split("function renderAdDomainAudit")[1].split(
+        "async function runAdDomainAudit"
+    )[0]
+    assert "DefaultPassword" not in render_js
+    assert "cpassword" not in render_js
+    assert "settings" not in render_js

@@ -1726,6 +1726,126 @@ async function downloadSessionReconDigest() {
   }
 }
 
+function collectAdDomainAudit() {
+  const body = {};
+  const parseRows = (id, label) => {
+    const raw = ($(id)?.value || '').trim();
+    if (!raw) return [];
+    let rows;
+    try { rows = JSON.parse(raw); } catch { throw new Error(`${label} must be valid JSON`); }
+    if (!Array.isArray(rows)) throw new Error(`${label} must be a JSON array`);
+    return rows;
+  };
+  const rawAdcs = ($('ad-domain-audit-adcs')?.value || '').trim();
+  if (rawAdcs) {
+    let adcs;
+    try { adcs = JSON.parse(rawAdcs); } catch { throw new Error('ADCS metadata must be valid JSON'); }
+    if (!adcs || typeof adcs !== 'object' || Array.isArray(adcs)) throw new Error('ADCS metadata must be a JSON object');
+    if (Object.keys(adcs).length) body.adcs = adcs;
+  }
+  const tickets = parseRows('ad-domain-audit-tickets', 'tickets');
+  if (tickets.length) body.tickets = tickets;
+  const replication = parseRows('ad-domain-audit-replication', 'replication rights');
+  if (replication.length) body.replication = replication;
+  const laps = parseRows('ad-domain-audit-laps', 'LAPS records');
+  if (laps.length) body.laps = laps;
+  const gpo = parseRows('ad-domain-audit-gpo', 'GPO rows');
+  if (gpo.length) body.gpo = gpo;
+  const rawAge = ($('ad-domain-audit-krbtgt-days')?.value || '').trim();
+  if (rawAge) {
+    const age = Number(rawAge);
+    if (!Number.isInteger(age) || age < 0) throw new Error('krbtgt age must be a non-negative whole number');
+    body.krbtgt_age_days = age;
+  }
+  if (!Object.keys(body).length) {
+    throw new Error('paste at least one AD domain audit section');
+  }
+  body.host = ($('ad-domain-audit-host')?.value || '').trim() || '127.0.0.1';
+  return body;
+}
+
+function renderAdDomainAudit(res) {
+  const summary = res.summary || {};
+  const findings = res.findings || [];
+  const adcs = res.adcs || {};
+  const tickets = res.tickets || {};
+  const replication = res.replication || {};
+  const laps = res.laps || {};
+  const gpo = res.gpo || {};
+  const count = summary.findings ?? findings.length;
+  const bits = [
+    `risk ${res.risk || summary.risk || 'unknown'} (${res.risk_score ?? summary.risk_score ?? 0}/100)`,
+    `${count} finding(s)`,
+    `${summary.issues ?? (res.issues || []).length} issue(s)`,
+    `adcs ${adcs.templates ?? 0} template(s)/${adcs.cas ?? 0} CA(s)`,
+    `tickets ${tickets.tickets ?? 0}`,
+    `replication ${replication.acls ?? 0} ACL(s)`,
+    `laps ${laps.records ?? 0} record(s)`,
+    `gpo ${gpo.gpos ?? 0}`,
+  ];
+  if (res.sandbox) bits.push('sandbox');
+  if (res.ingested) bits.push(`${res.ingested} in ledger`);
+  if ((res.skipped_out_of_scope || []).length) bits.push('out of scope (not stored)');
+  const kinds = [...new Set(findings.map((f) => f && f.kind).filter(Boolean))].slice(0, 8).join(', ');
+  $('ad-domain-audit-body').innerHTML = `<div data-testid="ad-domain-audit-result">${esc(`${bits.join(' · ')}${kinds ? ` — ${kinds}` : ''}`)}</div>`;
+  $('ad-domain-audit-status').textContent = `${count} finding(s) · risk ${res.risk || summary.risk || 'unknown'}`;
+}
+
+async function runAdDomainAudit() {
+  let payload;
+  try { payload = collectAdDomainAudit(); } catch (e) {
+    $('ad-domain-audit-body').textContent = e.message;
+    log(`AD domain audit: ${e.message}`, 'warn');
+    return;
+  }
+  $('ad-domain-audit-body').textContent = 'auditing AD domain metadata (offline)…';
+  $('ad-domain-audit-status').textContent = '';
+  $('ad-domain-audit-digest-done').hidden = true;
+  try {
+    const engId = await currentEngagementId();
+    const res = await apiOrThrow('/api/source/ad-domain-audit', {
+      method: 'POST',
+      body: { ...payload, engagement_id: engId || null },
+    });
+    renderAdDomainAudit(res);
+    log(`AD domain audit: ${(res.summary || {}).findings || 0} finding(s)`, 'success');
+  } catch (e) {
+    $('ad-domain-audit-body').textContent = `AD domain audit failed: ${e.message}`;
+    log(`AD domain audit failed: ${e.message}`, 'error');
+  }
+}
+
+async function downloadAdDomainAuditDigest() {
+  let payload;
+  try { payload = collectAdDomainAudit(); } catch (e) {
+    $('ad-domain-audit-body').textContent = e.message;
+    log(`AD domain audit digest: ${e.message}`, 'warn');
+    return;
+  }
+  $('ad-domain-audit-body').textContent = 'rendering AD domain audit digest…';
+  $('ad-domain-audit-digest-done').hidden = true;
+  try {
+    const analyzed = await apiOrThrow('/api/source/ad-domain-audit', {
+      method: 'POST',
+      body: { ...payload, engagement_id: null },
+    });
+    const res = await apiOrThrow('/api/source/ad-domain-audit/digest', {
+      method: 'POST',
+      body: { audit: analyzed, label: payload.host === '127.0.0.1' ? '' : payload.host },
+    });
+    downloadText(res.filename || 'h4k-ad-domain-audit.md', res.markdown || '', 'text/markdown');
+    const text = `downloaded ${res.filename || 'h4k-ad-domain-audit.md'} — ${res.count ?? 0} finding(s) · risk ${res.risk || 'unknown'}`;
+    const done = $('ad-domain-audit-digest-done');
+    done.textContent = text;
+    done.hidden = false;
+    $('ad-domain-audit-body').textContent = 'digest rendered (offline, read-only).';
+    log(`AD domain audit digest: ${text}`, 'success');
+  } catch (e) {
+    $('ad-domain-audit-body').textContent = `AD domain audit digest failed: ${e.message}`;
+    log(`AD domain audit digest failed: ${e.message}`, 'error');
+  }
+}
+
 function collectEndpointTelemetry() {
   const body = {};
   const sysmon = {};
@@ -3791,6 +3911,8 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-intel-import').addEventListener('click', runIntelImport);
   $('btn-endpoint-telemetry').addEventListener('click', runEndpointTelemetry);
   $('btn-endpoint-telemetry-digest').addEventListener('click', downloadEndpointTelemetryDigest);
+  $('btn-ad-domain-audit').addEventListener('click', runAdDomainAudit);
+  $('btn-ad-domain-audit-digest').addEventListener('click', downloadAdDomainAuditDigest);
   $('btn-tls-run').addEventListener('click', runTlsFingerprint);
   $('btn-tls-inv').addEventListener('click', runTlsInventory);
   $('btn-krb-asrep').addEventListener('click', () => krbRoast('asrep'));

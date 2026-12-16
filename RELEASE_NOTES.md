@@ -1,5 +1,21 @@
 # h4k — Release Notes
 
+## Next up — AD domain audit UI card
+
+Recon → **AD domain audit** now exposes the offline AD domain audit directly:
+host and supplied krbtgt-age inputs, ADCS/tickets/replication-rights/LAPS/GPO
+JSON boxes, plus **Audit AD domain** (compact risk/finding/section readout with
+finding kinds only) and **Digest (.md)** (downloads `h4k-ad-domain-audit.md`).
+Both actions call the existing offline `POST /api/source/ad-domain-audit` and
+`POST /api/source/ad-domain-audit/digest` endpoints; nothing is contacted,
+executed, persisted or fetched, and passwords/cpasswords, raw GPO settings and
+credential values are never rendered. Command palette entries `addomainaudit`
+and `addomainauditdigest` dispatch the same buttons.
+
+Tests: `tests/test_ad_domain_pack.py` asserts the static UI/palette contract
+and `tests/e2e/test_ad_domain_ui.py` drives the card, readout, digest download
+and bad-JSON/empty guards in headless Chromium.
+
 ## Next up — Asset inventory Markdown digest
 
 `POST /api/assets/digest` renders a saved asset-inventory export (the
