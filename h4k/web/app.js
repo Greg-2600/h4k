@@ -1401,23 +1401,85 @@ async function runTlsFingerprint() {
   } catch (e) { $('tls-body').textContent = `tls failed: ${e.message}`; }
 }
 
+const MAX_TLS_INV_ROWS = 12;
+const MAX_TLS_INV_LEADS = 4;
+const MAX_TLS_INV_LEAD_CHARS = 160;
+let lastTlsInventory = null;
+let lastTlsInventoryLabel = '';
+
+function renderTlsInventory(res) {
+  const entries = Array.isArray(res.entries) ? res.entries : [];
+  const okCount = entries.filter((e) => e && e.ok).length;
+  const failedCount = entries.length - okCount;
+  const hosts = new Set(entries.map((e) => e && e.host).filter(Boolean)).size || entries.length;
+  const leadCount = entries.reduce((n, e) => n + ((e && Array.isArray(e.leads)) ? e.leads.length : 0), 0);
+  const bits = [`${hosts} host(s)`, `${okCount} ok`, `${failedCount} failed`, `${leadCount} lead(s)`];
+  if (res.sandbox) bits.push('sandbox');
+  if (res.ingested) bits.push(`${res.ingested} in ledger`);
+  if ((res.skipped_out_of_scope || []).length) bits.push('out of scope (not stored)');
+  const shown = entries.slice(0, MAX_TLS_INV_ROWS);
+  const rows = shown.map((e) => {
+    if (!e || typeof e !== 'object') return '';
+    const leads = (Array.isArray(e.leads) ? e.leads : []).slice(0, MAX_TLS_INV_LEADS)
+      .map((l) => `[${l.level || 'info'}] ${String(l.lead || '').slice(0, MAX_TLS_INV_LEAD_CHARS)}`).join('; ');
+    const fp = (e.fingerprint || '').slice(0, 16);
+    const detail = e.ok
+      ? `${esc(e.version || '?')}${fp ? ` <span class="mono">${esc(fp)}…</span>` : ''}`
+      : `<span class="muted">${esc(String(e.error || 'probe failed').slice(0, MAX_TLS_INV_LEAD_CHARS))}</span>`;
+    const state = e.ok ? '' : ' <span class="muted">[failed]</span>';
+    return `<div data-testid="tls-inv-entry"><b>${esc(e.host || '?')}:${esc(e.port ?? '?')}</b>${state} ${detail}${leads ? `<br />⚠ ${esc(leads)}` : ''}</div>`;
+  }).join('');
+  const omitted = entries.length > shown.length
+    ? `<div data-testid="tls-inv-omitted" class="muted">… ${entries.length - shown.length} more entry(ies) omitted (bounded readout)</div>`
+    : '';
+  $('tls-inv-body').innerHTML = `<div data-testid="tls-inv-summary">${esc(bits.join(' · '))}</div>${rows || '<div class="muted">no TLS services answered</div>'}${omitted}`;
+  $('tls-inv-status').textContent = `${hosts} host(s) · ${leadCount} lead(s)`;
+}
+
 async function runTlsInventory() {
   const raw = $('tls-inv-targets').value.trim() || $('tls-target').value.trim();
   if (!raw) { log('tls inventory needs targets', 'warn'); return; }
   $('tls-inv-body').textContent = 'inventorying certs…';
+  $('tls-inv-status').textContent = '';
+  $('tls-inv-digest-done').hidden = true;
+  lastTlsInventory = null;
+  lastTlsInventoryLabel = '';
   try {
     const engId = await currentEngagementId();
-    const res = await api('/api/tls/inventory', {
+    const targets = raw.split(',').map((s) => s.trim()).filter(Boolean);
+    const res = await apiOrThrow('/api/tls/inventory', {
       method: 'POST',
-      body: { targets: raw.split(',').map((s) => s.trim()).filter(Boolean), engagement_id: engId || null },
+      body: { targets, engagement_id: engId || null },
     });
-    const rows = (res.entries || []).filter((e) => e.ok).map((e) => {
-      const leads = (e.leads || []).map((l) => `[${l.level}] ${l.lead}`).join('; ');
-      return `<div data-testid="tls-inv-entry"><b>${esc(e.host)}:${e.port}</b> ${esc(e.version || '?')} <span class="mono">${esc((e.fingerprint || '').slice(0, 16))}…</span>${leads ? `<br />⚠ ${esc(leads)}` : ''}</div>`;
-    }).join('');
-    $('tls-inv-body').innerHTML = rows || 'no TLS services answered';
+    lastTlsInventory = res;
+    lastTlsInventoryLabel = raw.slice(0, 120);
+    renderTlsInventory(res);
     log(`tls inventory: ${res.count || 0} host(s), ${res.lead_count || 0} lead(s)${res.ingested ? `, ${res.ingested} ledgered` : ''}`, 'success');
   } catch (e) { $('tls-inv-body').textContent = `tls inventory failed: ${e.message}`; }
+}
+
+async function downloadTlsInventoryDigest() {
+  $('tls-inv-digest-done').hidden = true;
+  if (!lastTlsInventory) {
+    $('tls-inv-body').textContent = 'run cert inventory first — the digest is offline over the last result and never probes again.';
+    log('tls inventory digest: run cert inventory first', 'warn');
+    return;
+  }
+  try {
+    const res = await apiOrThrow('/api/tls/inventory/digest', {
+      method: 'POST',
+      body: { inventory: lastTlsInventory, label: lastTlsInventoryLabel },
+    });
+    downloadText(res.filename || 'h4k-tls-inventory.md', res.markdown || '', 'text/markdown');
+    const text = `downloaded ${res.filename || 'h4k-tls-inventory.md'} — ${res.hosts ?? 0} host(s) · ${res.count ?? 0} entries · ${res.lead_count ?? 0} lead(s)`;
+    const done = $('tls-inv-digest-done');
+    done.textContent = text;
+    done.hidden = false;
+    log(`tls inventory digest: ${text}`, 'success');
+  } catch (e) {
+    $('tls-inv-body').textContent = `tls inventory digest failed: ${e.message}`;
+    log(`tls inventory digest failed: ${e.message}`, 'error');
+  }
 }
 
 async function runKevCheck() {
@@ -3915,6 +3977,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-ad-domain-audit-digest').addEventListener('click', downloadAdDomainAuditDigest);
   $('btn-tls-run').addEventListener('click', runTlsFingerprint);
   $('btn-tls-inv').addEventListener('click', runTlsInventory);
+  $('btn-tls-inv-digest').addEventListener('click', downloadTlsInventoryDigest);
   $('btn-krb-asrep').addEventListener('click', () => krbRoast('asrep'));
   $('btn-krb-roast').addEventListener('click', () => krbRoast('kerberoast'));
   $('btn-nse-suggest').addEventListener('click', runNseSuggest);

@@ -382,3 +382,52 @@ def test_inventory_ledger_scope(tmp_path: Any, monkeypatch: Any) -> None:
         "/api/tls/inventory", json={"targets": ["8.8.8.8"], "engagement_id": eid}
     )
     assert r.json()["skipped_out_of_scope"] == ["8.8.8.8"]
+
+
+def test_ui_exposes_the_tls_inventory_card() -> None:
+    from pathlib import Path
+
+    web = Path(__file__).resolve().parents[1] / "h4k" / "web"
+    html = (web / "index.html").read_text(encoding="utf-8")
+    js = (web / "app.js").read_text(encoding="utf-8")
+
+    for ident in (
+        "tls-inv-targets",
+        "btn-tls-inv",
+        "btn-tls-inv-digest",
+        "tls-inv-status",
+        "tls-inv-body",
+        "tls-inv-digest-done",
+    ):
+        assert f'id="{ident}"' in html
+        assert f'data-testid="{ident}"' in html
+    assert "$('btn-tls-inv').addEventListener('click', runTlsInventory)" in js
+    assert (
+        "$('btn-tls-inv-digest').addEventListener("
+        "'click', downloadTlsInventoryDigest)" in js
+    )
+    assert "'/api/tls/inventory'" in js
+    assert "'/api/tls/inventory/digest'" in js
+    assert 'data-cmd="tls-inv"' in html
+    assert 'data-cmd="tlsinvdigest"' in html
+    assert 'data-testid="tls-inv-entry"' in js
+    assert 'data-testid="tls-inv-summary"' in js
+    assert 'data-testid="tls-inv-omitted"' in js
+
+    render_js = js.split("function renderTlsInventory")[1].split(
+        "async function runTlsInventory"
+    )[0]
+    assert "MAX_TLS_INV_ROWS" in render_js
+    assert "slice(0, MAX_TLS_INV_ROWS)" in render_js
+    assert ".cert" not in render_js
+    assert "cert_sha256" not in render_js
+
+    digest_js = js.split("async function downloadTlsInventoryDigest")[1].split(
+        "async function runKevCheck"
+    )[0]
+    assert "lastTlsInventory" in digest_js
+    assert "run cert inventory first" in digest_js
+    assert "/api/tls/inventory/digest" in digest_js
+    assert "apiOrThrow('/api/tls/inventory'" not in digest_js
+    assert "localStorage" not in digest_js
+    assert "localStorage" not in render_js
