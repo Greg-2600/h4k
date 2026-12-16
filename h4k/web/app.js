@@ -1726,6 +1726,128 @@ async function downloadSessionReconDigest() {
   }
 }
 
+function collectEndpointTelemetry() {
+  const body = {};
+  const sysmon = {};
+  const sysmonXml = ($('endpoint-telemetry-sysmon-xml')?.value || '').trim();
+  if (sysmonXml) sysmon.config_xml = sysmonXml;
+  const rawEvents = ($('endpoint-telemetry-sysmon-events')?.value || '').trim();
+  if (rawEvents) {
+    let events;
+    try { events = JSON.parse(rawEvents); } catch { throw new Error('Sysmon events must be valid JSON'); }
+    if (!Array.isArray(events)) throw new Error('Sysmon events must be a JSON array');
+    sysmon.events = events;
+  }
+  if (Object.keys(sysmon).length) body.sysmon = sysmon;
+  const rawArtifacts = ($('endpoint-telemetry-velociraptor')?.value || '').trim();
+  if (rawArtifacts) {
+    const artifacts = rawArtifacts.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
+    if (artifacts.length) body.velociraptor = { artifacts };
+  }
+  const parseRows = (id, label) => {
+    const raw = ($(id)?.value || '').trim();
+    if (!raw) return null;
+    let rows;
+    try { rows = JSON.parse(raw); } catch { throw new Error(`${label} must be valid JSON`); }
+    if (!Array.isArray(rows)) throw new Error(`${label} must be a JSON array`);
+    return rows;
+  };
+  const osquery = parseRows('endpoint-telemetry-osquery', 'osquery rows');
+  if (osquery) body.osquery = osquery;
+  const wazuh = parseRows('endpoint-telemetry-wazuh', 'Wazuh rows');
+  if (wazuh) body.wazuh = wazuh;
+  if (!Object.keys(body).length) {
+    throw new Error('paste at least one endpoint telemetry section');
+  }
+  const stale = parseInt(($('endpoint-telemetry-stale-days')?.value || '7'), 10);
+  body.stale_after_days = Number.isFinite(stale) ? Math.max(0, stale) : 7;
+  body.host = ($('endpoint-telemetry-host')?.value || '').trim() || '127.0.0.1';
+  return body;
+}
+
+function renderEndpointTelemetry(res) {
+  const summary = res.summary || {};
+  const findings = res.findings || [];
+  const sysmon = res.sysmon || {};
+  const raptor = res.velociraptor || {};
+  const osquery = res.osquery || {};
+  const wazuh = res.wazuh || {};
+  const coverage = res.coverage || {};
+  const count = summary.findings ?? findings.length;
+  const bits = [
+    `risk ${res.risk || summary.risk || 'unknown'} (${res.risk_score ?? summary.risk_score ?? 0}/100)`,
+    `${count} finding(s)`,
+    `${summary.issues ?? (res.issues || []).length} issue(s)`,
+    `sysmon ${sysmon.events ?? 0} event(s)`,
+    `velociraptor ${raptor.artifacts ?? 0} artifact(s)`,
+    `osquery ${osquery.agents ?? 0} agent(s)`,
+    `wazuh ${wazuh.agents ?? 0} agent(s)`,
+    `coverage gap ${(coverage.gap || []).length}`,
+  ];
+  if (res.sandbox) bits.push('sandbox');
+  if (res.ingested) bits.push(`${res.ingested} in ledger`);
+  if ((res.skipped_out_of_scope || []).length) bits.push('out of scope (not stored)');
+  const kinds = [...new Set(findings.map((f) => f && f.kind).filter(Boolean))].slice(0, 8).join(', ');
+  $('endpoint-telemetry-body').innerHTML = `<div data-testid="endpoint-telemetry-result">${esc(`${bits.join(' · ')}${kinds ? ` — ${kinds}` : ''}`)}</div>`;
+  $('endpoint-telemetry-status').textContent = `${count} finding(s) · risk ${res.risk || summary.risk || 'unknown'}`;
+}
+
+async function runEndpointTelemetry() {
+  let payload;
+  try { payload = collectEndpointTelemetry(); } catch (e) {
+    $('endpoint-telemetry-body').textContent = e.message;
+    log(`endpoint telemetry: ${e.message}`, 'warn');
+    return;
+  }
+  $('endpoint-telemetry-body').textContent = 'auditing endpoint telemetry (offline)…';
+  $('endpoint-telemetry-status').textContent = '';
+  $('endpoint-telemetry-digest-done').hidden = true;
+  try {
+    const engId = await currentEngagementId();
+    const res = await apiOrThrow('/api/source/endpoint-telemetry', {
+      method: 'POST',
+      body: { ...payload, engagement_id: engId || null },
+    });
+    renderEndpointTelemetry(res);
+    log(`endpoint telemetry: ${(res.summary || {}).findings || 0} finding(s)`, 'success');
+  } catch (e) {
+    $('endpoint-telemetry-body').textContent = `endpoint telemetry failed: ${e.message}`;
+    log(`endpoint telemetry failed: ${e.message}`, 'error');
+  }
+}
+
+async function downloadEndpointTelemetryDigest() {
+  let payload;
+  try { payload = collectEndpointTelemetry(); } catch (e) {
+    $('endpoint-telemetry-body').textContent = e.message;
+    log(`endpoint telemetry digest: ${e.message}`, 'warn');
+    return;
+  }
+  $('endpoint-telemetry-body').textContent = 'rendering endpoint telemetry digest…';
+  try {
+    const analyzed = await apiOrThrow('/api/source/endpoint-telemetry', {
+      method: 'POST',
+      body: { ...payload, engagement_id: null },
+    });
+    const res = await apiOrThrow('/api/source/endpoint-telemetry/digest', {
+      method: 'POST',
+      body: { audit: analyzed, label: payload.host === '127.0.0.1' ? '' : payload.host },
+    });
+    downloadText(res.filename || 'h4k-endpoint-telemetry.md', res.markdown || '', 'text/markdown');
+    const summary = res.summary || {};
+    const count = (res.findings || {}).count ?? summary.findings ?? 0;
+    const text = `downloaded ${res.filename || 'h4k-endpoint-telemetry.md'} — ${count} finding(s) · risk ${summary.risk || 'unknown'}`;
+    const done = $('endpoint-telemetry-digest-done');
+    done.textContent = text;
+    done.hidden = false;
+    $('endpoint-telemetry-body').textContent = 'digest rendered (offline, read-only).';
+    log(`endpoint telemetry digest: ${text}`, 'success');
+  } catch (e) {
+    $('endpoint-telemetry-body').textContent = `endpoint telemetry digest failed: ${e.message}`;
+    log(`endpoint telemetry digest failed: ${e.message}`, 'error');
+  }
+}
+
 async function runSmbEnum() {
   const target = $('smb-target').value.trim() || $('target').value.trim();
   if (!target) { log('smb needs a target', 'warn'); return; }
@@ -3558,6 +3680,8 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-kev').addEventListener('click', runKevCheck);
   $('btn-kev-refresh').addEventListener('click', runKevRefresh);
   $('btn-intel-import').addEventListener('click', runIntelImport);
+  $('btn-endpoint-telemetry').addEventListener('click', runEndpointTelemetry);
+  $('btn-endpoint-telemetry-digest').addEventListener('click', downloadEndpointTelemetryDigest);
   $('btn-tls-run').addEventListener('click', runTlsFingerprint);
   $('btn-tls-inv').addEventListener('click', runTlsInventory);
   $('btn-krb-asrep').addEventListener('click', () => krbRoast('asrep'));

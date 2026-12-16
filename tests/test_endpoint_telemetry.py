@@ -803,3 +803,55 @@ def test_digest_router(tmp_path: Any, monkeypatch: Any) -> None:
         ).status_code
         == 422
     )
+
+
+def test_ui_exposes_the_endpoint_telemetry_card() -> None:
+    from pathlib import Path
+
+    web = Path(__file__).resolve().parents[1] / "h4k" / "web"
+    html = (web / "index.html").read_text(encoding="utf-8")
+    js = (web / "app.js").read_text(encoding="utf-8")
+
+    assert 'id="btn-endpoint-telemetry"' in html
+    assert 'data-testid="btn-endpoint-telemetry"' in html
+    assert 'id="btn-endpoint-telemetry-digest"' in html
+    assert 'data-testid="btn-endpoint-telemetry-digest"' in html
+    for ident in (
+        "endpoint-telemetry-host",
+        "endpoint-telemetry-stale-days",
+        "endpoint-telemetry-sysmon-xml",
+        "endpoint-telemetry-sysmon-events",
+        "endpoint-telemetry-velociraptor",
+        "endpoint-telemetry-osquery",
+        "endpoint-telemetry-wazuh",
+        "endpoint-telemetry-status",
+        "endpoint-telemetry-body",
+        "endpoint-telemetry-digest-done",
+    ):
+        assert f'id="{ident}"' in html
+        assert f'data-testid="{ident}"' in html
+    assert "nothing is deployed, executed or queried" in html
+    assert (
+        "$('btn-endpoint-telemetry').addEventListener("
+        "'click', runEndpointTelemetry)" in js
+    )
+    assert (
+        "$('btn-endpoint-telemetry-digest').addEventListener("
+        "'click', downloadEndpointTelemetryDigest)" in js
+    )
+    assert "'/api/source/endpoint-telemetry'" in js
+    assert "/api/source/endpoint-telemetry/digest" in js
+    assert 'data-testid="endpoint-telemetry-result"' in js
+    assert 'data-cmd="endpointtelemetry"' in html
+    assert 'data-cmd="endpointtelemetrydigest"' in html
+    # Readout only renders counts, risk and finding kinds — never raw config
+    # XML, evidence or credential values.
+    assert "res.sandbox" in js
+    assert "coverage.gap" in js
+    assert "res.findings" in js
+    assert (
+        "config_xml"
+        not in js.split("function renderEndpointTelemetry")[1].split(
+            "async function runEndpointTelemetry"
+        )[0]
+    )

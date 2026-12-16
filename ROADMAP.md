@@ -1135,12 +1135,23 @@ sandboxed (D5/D24). None is claimed by an open PR.
       `summary`/`paths`, and never reads the store, clock, network or a
       password; unit + API `test_engagement_snapshot_diff*`. Offline only — no
       store, clock, network or model.)
-- [ ] **Endpoint telemetry UI card** [wow] — wire the offline endpoint
+- [x] **Endpoint telemetry UI card** [wow] — wire the offline endpoint
       telemetry audit (Sysmon config lint, Velociraptor artifact plan,
       osquery/Wazuh agent status and coverage gaps) and its Markdown digest
       into a native card with paste boxes, status readout and digest download;
       pure UI over the offline endpoints, sandbox canned, no deploy, collector,
       query or credential material.
+      (done: Recon → Endpoint telemetry gains `endpoint-telemetry-host` and
+      staleness-window inputs, Sysmon config XML/events JSON boxes,
+      Velociraptor artifact list, osquery/Wazuh agent JSON boxes, "Audit
+      telemetry" and "Digest (.md)" buttons plus a compact risk/finding/section
+      readout over `POST /api/source/endpoint-telemetry` and
+      `POST /api/source/endpoint-telemetry/digest`, with palette entries
+      `endpointtelemetry`/`endpointtelemetrydigest`; static UI contract in
+      `test_endpoint_telemetry.py` and Selenium
+      `test_endpoint_telemetry_ui.py`. Pure UI over the offline endpoints — no
+      deploy, collector, query, execution, persistence, clock, network or
+      credential material.)
 - [ ] **AD domain audit UI card** [wow] — wire the offline AD domain audit
       (ADCS ESC checks, ticket-forge signals, DCSync rights, LAPS exposure and
       GPO lint) and its Markdown digest into a native card with metadata paste

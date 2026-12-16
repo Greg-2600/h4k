@@ -256,6 +256,29 @@
           </div>
         </div>
         <div class="card">
+          <div class="card-head"><h2>Endpoint telemetry</h2><span class="spacer"></span><span class="muted">Sysmon + Velociraptor + osquery + Wazuh · offline</span></div>
+          <div class="card-body">
+            <div class="row">
+              <input type="text" id="endpoint-telemetry-host" data-testid="endpoint-telemetry-host" value="127.0.0.1" title="Host label for the ledger (nothing is sent here)" />
+              <input type="number" id="endpoint-telemetry-stale-days" data-testid="endpoint-telemetry-stale-days" value="7" min="0" title="osquery staleness window (days)" />
+              <button class="btn primary" id="btn-endpoint-telemetry" data-testid="btn-endpoint-telemetry" title="Audit supplied endpoint-telemetry metadata offline">Audit telemetry</button>
+              <button class="btn" id="btn-endpoint-telemetry-digest" data-testid="btn-endpoint-telemetry-digest" title="Download the endpoint-telemetry audit as a Markdown handoff">Digest (.md)</button>
+              <span class="muted" id="endpoint-telemetry-status" data-testid="endpoint-telemetry-status"></span>
+            </div>
+            <div class="row">
+              <textarea id="endpoint-telemetry-sysmon-xml" data-testid="endpoint-telemetry-sysmon-xml" rows="2" class="grow" placeholder="Sysmon config XML (lab-only)"></textarea>
+              <textarea id="endpoint-telemetry-sysmon-events" data-testid="endpoint-telemetry-sysmon-events" rows="2" class="grow" placeholder='Sysmon events JSON: [{"event_id": 1, "onmatch": "include"}]'></textarea>
+            </div>
+            <div class="row">
+              <textarea id="endpoint-telemetry-velociraptor" data-testid="endpoint-telemetry-velociraptor" rows="2" class="grow" placeholder="Velociraptor artifacts (comma or newline separated)"></textarea>
+              <textarea id="endpoint-telemetry-osquery" data-testid="endpoint-telemetry-osquery" rows="2" class="grow" placeholder='osquery agents JSON: [{"hostname": "WS01", "version": "5.12.1", "last_seen_days": 1}]'></textarea>
+            </div>
+            <textarea id="endpoint-telemetry-wazuh" data-testid="endpoint-telemetry-wazuh" rows="2" class="grow" placeholder='Wazuh agents JSON: [{"name": "WS01", "status": "active", "version": "4.7.3"}]'></textarea>
+            <div id="endpoint-telemetry-body" data-testid="endpoint-telemetry-body" class="muted">Paste endpoint-telemetry deployment metadata. Offline only: nothing is deployed, executed or queried, and raw config/credential values are never rendered.</div>
+            <div id="endpoint-telemetry-digest-done" data-testid="endpoint-telemetry-digest-done" class="muted" hidden></div>
+          </div>
+        </div>
+        <div class="card">
           <div class="card-head"><h2>Web assessment</h2><span class="spacer"></span><span class="muted">nikto + gobuster + nuclei · opt-in</span></div>
           <div class="card-body">
             <div class="row">
@@ -1082,6 +1105,8 @@
         <div class="cmd-item" data-cmd="sharesdeltadigest" data-tab="recon" data-btn="btn-smb-delta-digest"><span>Recon: SMB share ledger delta as Markdown digest</span></div>
         <div class="cmd-item" data-cmd="snmpaudit" data-tab="recon" data-btn="btn-snmp-audit"><span>Recon: SNMP community + walk hygiene</span></div>
         <div class="cmd-item" data-cmd="intel" data-tab="recon" data-btn="btn-intel-import"><span>Recon: intel import (BYO Shodan/Censys JSON)</span></div>
+        <div class="cmd-item" data-cmd="endpointtelemetry" data-tab="recon" data-btn="btn-endpoint-telemetry"><span>Recon: endpoint telemetry audit (offline)</span></div>
+        <div class="cmd-item" data-cmd="endpointtelemetrydigest" data-tab="recon" data-btn="btn-endpoint-telemetry-digest"><span>Recon: endpoint telemetry Markdown digest</span></div>
         <div class="cmd-item" data-cmd="spider" data-tab="recon" data-btn="btn-spider"><span>Recon: DAST spider crawl (same-origin + auth)</span></div>
         <div class="cmd-item" data-cmd="ssrfprobe" data-tab="recon" data-btn="btn-ssrf-probe"><span>Recon: SSRF metadata pack (opt-in)</span></div>
         <div class="cmd-item" data-cmd="jwttest" data-tab="recon" data-btn="btn-jwt-test"><span>Recon: JWT audit + alg-confusion</span></div>

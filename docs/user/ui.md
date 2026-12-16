@@ -55,6 +55,11 @@ target input + mode/depth, Scan, Neighbors (ARP), passive auto-scan state
 + **Likely vulnerable** — banner-aware CVE hits with severity and a fire button.
 + **Web assessment** — nikto scan + gobuster content discovery for one web
   surface you own.
++ **Endpoint telemetry** — paste offline endpoint-telemetry deployment metadata
+  (Sysmon config XML/events, Velociraptor artifacts, osquery and Wazuh agent
+  rows) for a risk/finding/coverage readout and a Markdown digest download.
+  Nothing is deployed, executed or queried, and raw config or credential
+  values are never rendered.
 
 ### 3. Exploit — win the first shell
 
