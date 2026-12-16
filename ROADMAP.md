@@ -1177,12 +1177,22 @@ sandboxed (D5/D24). None is claimed by an open PR.
       `test_ad_domain_pack.py` and Selenium `test_ad_domain_ui.py`. Pure UI over
       the offline endpoints — no LDAP/SMB/nmap, execution, persistence, clock,
       network, credential material or raw GPO settings rendered.)
-- [ ] **TLS certificate inventory UI card** [wow] — wire the existing
+- [x] **TLS certificate inventory UI card** [wow] — wire the existing
       multi-host TLS certificate inventory and its Markdown digest into the
       Recon TLS card with a target list, bounded readout and digest download;
       pure UI over the offline endpoints, sandbox canned, no certificate
       material persisted and no extra live handshake beyond the existing
       explicit opt-in call.
+      (done: Recon → TLS fingerprint gains a status span, bounded
+      summary + at most 12 `tls-inv-entry` rows with omitted count (no
+      certificate internals rendered) over `POST /api/tls/inventory`, and a
+      `btn-tls-inv-digest` download (`h4k-tls-inventory.md`) that posts the
+      last saved-in-memory result to `POST /api/tls/inventory/digest` without
+      probing again; guard says "run cert inventory first" when no inventory
+      ran; palette entries `tls-inv`/`tlsinvdigest`; static UI contract in
+      `test_cert_inventory.py` and Selenium `test_tls_ui.py`. Pure UI over the
+      offline digest — no certificate material persisted, no extra handshake,
+      store, clock, network or credential material.)
 - [x] **Asset inventory Markdown digest** [debt] — render the existing
       read-only per-host asset inventory (addresses, services/ports, service
       class, verified-access flag, share count) as a bounded pastable Markdown

@@ -160,9 +160,12 @@
             <div id="tls-body" data-testid="tls-body" class="muted">Version/cipher/cert per TLS port, with exact-match watchlist + heuristic leads.</div>
             <div class="row">
               <input type="text" id="tls-inv-targets" data-testid="tls-inv-targets" class="grow" placeholder="inventory: host[:port], comma-separated" />
-              <button class="btn" id="btn-tls-inv" data-testid="btn-tls-inv">Cert inventory</button>
+              <button class="btn" id="btn-tls-inv" data-testid="btn-tls-inv" title="Explicit opt-in handshake inventory over the listed targets">Cert inventory</button>
+              <button class="btn" id="btn-tls-inv-digest" data-testid="btn-tls-inv-digest" title="Download the last cert inventory as a bounded Markdown handoff (offline, no extra handshake)">Digest (.md)</button>
+              <span class="muted" id="tls-inv-status" data-testid="tls-inv-status"></span>
             </div>
-            <div id="tls-inv-body" data-testid="tls-inv-body" class="muted">Expiry/weak-cipher/self-signed leads across many hosts.</div>
+            <div id="tls-inv-body" data-testid="tls-inv-body" class="muted">Bounded cert-inventory readout: expiry/weak-cipher/self-signed leads across many hosts.</div>
+            <div id="tls-inv-digest-done" data-testid="tls-inv-digest-done" class="muted" hidden></div>
           </div>
         </div>
         <div class="card">
@@ -1203,6 +1206,7 @@
         <div class="cmd-item" data-cmd="nse-run" data-tab="recon" data-btn="btn-nse-run"><span>Recon: Run</span></div>
         <div class="cmd-item" data-cmd="cpe" data-tab="recon" data-btn="btn-cpe"><span>Recon: CPE correlate banner → CVE</span></div>
         <div class="cmd-item" data-cmd="tls-inv" data-tab="recon" data-btn="btn-tls-inv"><span>Recon: Cert inventory</span></div>
+        <div class="cmd-item" data-cmd="tlsinvdigest" data-tab="recon" data-btn="btn-tls-inv-digest"><span>Recon: Cert inventory digest (.md, offline)</span></div>
         <div class="cmd-item" data-cmd="kev-refresh" data-tab="recon" data-btn="btn-kev-refresh"><span>Recon: Refresh</span></div>
         <div class="cmd-item" data-cmd="sup-list" data-tab="recon" data-btn="btn-sup-list"><span>Recon: List</span></div>
         <div class="cmd-item" data-cmd="refresh-next" data-tab="exploit" data-btn="btn-refresh-next"><span>Exploit: refresh next move</span></div>

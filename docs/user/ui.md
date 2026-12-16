@@ -55,6 +55,12 @@ target input + mode/depth, Scan, Neighbors (ARP), passive auto-scan state
 + **Likely vulnerable** — banner-aware CVE hits with severity and a fire button.
 + **Web assessment** — nikto scan + gobuster content discovery for one web
   surface you own.
++ **TLS fingerprint** — explicit opt-in handshake fingerprint plus a
+  multi-host certificate inventory (`host[:port]` target list, expiry,
+  weak-cipher and self-signed leads) shown as a bounded readout with a
+  Markdown digest download (`h4k-tls-inventory.md`). The digest is generated
+  offline from the last inventory result and never probes again; no
+  certificate material is persisted.
 + **Endpoint telemetry** — paste offline endpoint-telemetry deployment metadata
   (Sysmon config XML/events, Velociraptor artifacts, osquery and Wazuh agent
   rows) for a risk/finding/coverage readout and a Markdown digest download.

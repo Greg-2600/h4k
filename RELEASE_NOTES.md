@@ -1,5 +1,23 @@
 # h4k — Release Notes
 
+## Next up — TLS certificate inventory UI card
+
+Recon → **TLS fingerprint** now wires the multi-host certificate inventory
+into a bounded card readout: a comma-separated `host[:port]` target list,
+**Cert inventory** (explicit opt-in handshake over those targets only) and
+**Digest (.md)** (downloads `h4k-tls-inventory.md`). The readout shows summary
+counts (hosts, ok/failed, leads, sandbox/ledger state) plus at most 12 entry
+rows with omitted count; it never renders certificate internals. The digest
+is generated purely offline from the last inventory result via
+`POST /api/tls/inventory/digest` — it never probes again, persists nothing,
+and refuses cleanly before an inventory run ("run cert inventory first").
+Command palette entry `tlsinvdigest` dispatches the same digest button
+(alongside existing `tls-inv`).
+
+Tests: `tests/test_cert_inventory.py` asserts the static UI/palette contract
+and `tests/e2e/test_tls_ui.py` drives the target list, inventory readout,
+offline digest download and no-inventory guard in headless Chromium.
+
 ## Next up — AD domain audit UI card
 
 Recon → **AD domain audit** now exposes the offline AD domain audit directly:
