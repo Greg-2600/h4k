@@ -3281,6 +3281,19 @@ class SessionReconResult(BaseModel):
     skipped_out_of_scope: list[str] = Field(default_factory=list)
 
 
+class SessionReconDigestRequest(BaseModel):
+    """Offline session-recon Markdown digest request.
+
+    `recon` accepts a saved `POST /api/source/session-recon` result, raw JSON
+    text, a content envelope or `None`. Only whitelisted fields are rendered
+    (loot values/passwords/secrets/tokens/hashes and stray credential fields
+    are dropped); nothing is contacted, executed or stored.
+    """
+
+    recon: str | dict[str, Any] | None = None
+    label: str = ""
+
+
 # ---- IAM access-key hygiene (#50) ----
 class IamKeyHygieneRequest(BaseModel):
     """Offline IAM access-key hygiene audit over operator-supplied metadata.

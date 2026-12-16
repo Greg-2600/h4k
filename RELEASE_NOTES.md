@@ -1,5 +1,30 @@
 # h4k — Release Notes
 
+## Next up — Session recon Markdown digest
+
+`POST /api/source/session-recon/digest` renders a saved offline session recon
+result as a bounded, pastable Markdown handoff. The request accepts a saved
+`POST /api/source/session-recon` result, raw JSON text, a content envelope or
+`None` via `recon`, plus an optional `label`, and returns `markdown`,
+`filename` (`h4k-session-recon.md`), `label`, `host`, `platform`, `summary`,
+`identity`, `system`, `network`, `processes`, `env`, section counts for
+`loot`/`signals`/`findings`/`timeline`, `issue_count`, `issues`, `skipped_rows`,
+`errors` and `read_only`. The digest whitelists fields only (identity, system
+facts, sorted network addresses/peers, process endpoint signals, environment
+variable names only and masked loot labels — loot values/passwords/secrets/
+tokens/hashes and stray credential fields are dropped), sorts rows
+deterministically, escapes Markdown table cells, caps tables and address/key
+lists at 40 rows with omitted notes, forces `executed`/`sent` false, and
+reports analysis issues and malformed input rows under bounded sections. No
+session, process, file read, socket, engagement store write, clock read,
+network call, model or secret value is involved; invalid JSON/shape is 400 and
+schema violations 422.
+
+Tests: `tests/test_session_recon.py` covers the digest report/render helpers
+(whitelisting/no secret leak, counts, determinism, input shapes, escaping/row
+bounds, issues and malformed rows, bad input) plus the HTTP route (200,
+read-only, 400/422).
+
 ## Next up — AD domain audit Markdown digest
 
 `POST /api/source/ad-domain-audit/digest` renders a saved offline AD domain

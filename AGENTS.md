@@ -207,6 +207,7 @@ Source analysis (source router):
 - `POST /source/s3-policy-lint` (offline S3 bucket-policy/ACL public-exposure lint over supplied metadata; policy bodies never echoed, scope-enforced ledger)
 - `POST /source/dns-mail-hygiene` (offline SPF/DKIM/DMARC/CAA audit over supplied records; record values never echoed, no resolver call, scope-enforced ledger)
 - `POST /source/ntlm-relay-plan` (offline receipt-only NTLM relay lab plan: mitm6 + ntlmrelayx + secretsdump argv, explicit targets + cancellation, scope-enforced lab-escape ledger; no execution or credential material)
+- `POST /source/session-recon/digest` (offline bounded Markdown digest of a saved session recon result: identity, system facts, network addresses/peers, process signals, environment names only, masked loot labels; no secret values, session, process, file, socket, clock or network)
 - `POST /source/iac-scan` (offline Terraform/HCL misconfiguration scan over supplied files; secret values never echoed, scope-enforced ledger)
 - `POST /source/ossfuzz`
 
