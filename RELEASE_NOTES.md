@@ -1,5 +1,22 @@
 # h4k — Release Notes
 
+## Next up — Endpoint telemetry UI card
+
+Recon → **Endpoint telemetry** now exposes the offline endpoint-telemetry
+audit directly: host and staleness-window inputs, Sysmon config XML and events
+JSON boxes, Velociraptor artifacts, osquery and Wazuh agent rows, plus
+**Audit telemetry** (compact risk/finding/section-coverage readout with finding
+kinds only) and **Digest (.md)** (downloads `h4k-endpoint-telemetry.md`). Both
+actions call the existing offline `POST /api/source/endpoint-telemetry` and
+`POST /api/source/endpoint-telemetry/digest` endpoints; nothing is deployed,
+executed, queried, persisted or fetched, and raw config XML, evidence and
+credential values are never rendered. Command palette entries
+`endpointtelemetry` and `endpointtelemetrydigest` dispatch the same buttons.
+
+Tests: `tests/test_endpoint_telemetry.py` asserts the static UI/palette
+contract and `tests/e2e/test_endpoint_telemetry_ui.py` drives the card,
+readout, digest download and bad-JSON/empty guards in headless Chromium.
+
 ## Next up — Session recon UI card
 
 Pivot → **Session recon** now exposes the offline post-exploit recon pack
