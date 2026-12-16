@@ -1,5 +1,24 @@
 # h4k — Release Notes
 
+## Next up — NTLM relay lab plan UI card
+
+Recon → **NTLM relay lab plan** now wires the existing offline, receipt-only
+NTLM relay lab plan directly: lab interface, domain, DC IP, ledger host label,
+explicit relay targets (comma or newline separated), and per-step timeout
+inputs plus **Build relay plan**. The compact readout shows interface/domain/DC,
+target/step/cancel-command/issue counts, receipt-only execution state
+(`not executed · sent 0`), cancellation commands, per-step argv rows
+(`mitm6`, `impacket-ntlmrelayx`, `impacket-secretsdump`) and lab-escape issue
+rows. The action calls the existing offline `POST /api/source/ntlm-relay-plan`
+endpoint; nothing is started, written or sent, and credential material is never
+accepted or rendered (secretsdump argv keeps its `<RELAYED_ACCOUNT>` placeholder).
+Missing domain or targets are rejected client-side before any request.
+Command palette entry `ntlmrelay` dispatches the same button.
+
+Tests: `tests/test_ntlm_relay_plan.py` asserts the static UI/palette contract
+and `tests/e2e/test_ntlm_relay_ui.py` drives the card, argv/receipt readout and
+missing-domain/targets guards in headless Chromium.
+
 ## Next up — Evidence locker Markdown digest
 
 `POST /api/source/evidence-locker/digest` renders a saved offline

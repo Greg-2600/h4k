@@ -1250,8 +1250,29 @@ sandboxed (D5/D24). None is claimed by an open PR.
       or credential material; unit + API `test_evidence_locker*`. Offline only —
       no filesystem write, payload, custody value, clock, network or credential
       material.)
-- [ ] **NTLM relay lab plan UI card** [wow] — wire the existing offline
+- [x] **NTLM relay lab plan UI card** [wow] — wire the existing offline
       receipt-only NTLM relay lab plan (`mitm6` + `ntlmrelayx` + `secretsdump`
       argv, explicit targets and cancellation) into a native Recon card with
       interface/domain/DC/target inputs, argv and lab-escape readout; pure UI
       over the offline endpoint, no execution or credential material.
+      (done: Recon → NTLM relay lab plan gains `ntlm-relay-interface`,
+      `ntlm-relay-domain`, `ntlm-relay-dc-ip`, `ntlm-relay-host`,
+      `ntlm-relay-targets` and `ntlm-relay-timeout` inputs plus a "Build relay
+      plan" button and a compact readout over
+      `POST /api/source/ntlm-relay-plan` showing interface/domain/DC, target
+      and step counts, receipt-only execution state (`not executed · sent 0`),
+      cancellation commands, per-step argv rows and lab-escape issue rows;
+      palette entry `ntlmrelay`; static UI contract in `test_ntlm_relay_plan.py`
+      and Selenium `test_ntlm_relay_ui.py`. Pure UI over the offline endpoint —
+      nothing is executed or written, and credential material is never accepted
+      or rendered.)
+- [ ] **Docker socket guard UI card** [wow] — wire the existing offline
+      socket-exposure audit and hardening policy
+      (`POST /api/docker/guard`) into the Container surfaces card with a
+      supplied snapshot paste box, finding/policy readout and score; pure UI
+      over the offline endpoint, no daemon call or socket open.
+- [ ] **Cache deception + host-header poisoning UI card** [wow] — wire the
+      existing offline cache/host-header audit
+      (`POST /api/source/cache-host-audit`) into a native Recon card with
+      observation paste boxes and a finding readout; pure UI over the offline
+      endpoint, no request, body content or credential material rendered.

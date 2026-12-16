@@ -342,6 +342,24 @@
           </div>
         </div>
         <div class="card">
+          <div class="card-head"><h2>NTLM relay lab plan</h2><span class="spacer"></span><span class="muted">mitm6 + ntlmrelayx + secretsdump · offline plan</span></div>
+          <div class="card-body">
+            <div class="row">
+              <input type="text" id="ntlm-relay-interface" data-testid="ntlm-relay-interface" value="eth0" title="Lab network interface (1-15 letters, digits, '_', '.' or '-')" />
+              <input type="text" id="ntlm-relay-domain" data-testid="ntlm-relay-domain" class="grow" placeholder="lab.local" title="Lab AD domain name" />
+              <input type="text" id="ntlm-relay-dc-ip" data-testid="ntlm-relay-dc-ip" placeholder="10.10.10.10" title="Lab domain controller IP literal" />
+              <input type="text" id="ntlm-relay-host" data-testid="ntlm-relay-host" value="127.0.0.1" title="Host label for lab-escape ledger rows (nothing is sent here)" />
+            </div>
+            <textarea id="ntlm-relay-targets" data-testid="ntlm-relay-targets" rows="2" class="grow" placeholder="Explicit relay targets (comma or newline separated): smb://10.10.10.20, ldaps://10.10.10.10"></textarea>
+            <div class="row">
+              <input type="number" id="ntlm-relay-timeout" data-testid="ntlm-relay-timeout" value="600" min="1" max="3600" title="Per-step timeout in seconds (1-3600)" />
+              <button class="btn primary" id="btn-ntlm-relay-plan" data-testid="btn-ntlm-relay-plan" title="Render the offline, receipt-only NTLM relay lab plan">Build relay plan</button>
+              <span class="muted" id="ntlm-relay-status" data-testid="ntlm-relay-status"></span>
+            </div>
+            <div id="ntlm-relay-body" data-testid="ntlm-relay-body" class="muted">Supply lab interface, domain, DC IP and explicit targets to render mitm6 + ntlmrelayx + secretsdump argv and cancellation. Nothing is started or written; credential material is never accepted or echoed.</div>
+          </div>
+        </div>
+        <div class="card">
           <div class="card-head"><h2>Web assessment</h2><span class="spacer"></span><span class="muted">nikto + gobuster + nuclei · opt-in</span></div>
           <div class="card-body">
             <div class="row">
@@ -1172,6 +1190,7 @@
         <div class="cmd-item" data-cmd="endpointtelemetrydigest" data-tab="recon" data-btn="btn-endpoint-telemetry-digest"><span>Recon: endpoint telemetry Markdown digest</span></div>
         <div class="cmd-item" data-cmd="addomainaudit" data-tab="recon" data-btn="btn-ad-domain-audit"><span>Recon: AD domain audit (offline)</span></div>
         <div class="cmd-item" data-cmd="addomainauditdigest" data-tab="recon" data-btn="btn-ad-domain-audit-digest"><span>Recon: AD domain audit Markdown digest</span></div>
+        <div class="cmd-item" data-cmd="ntlmrelay" data-tab="recon" data-btn="btn-ntlm-relay-plan"><span>Recon: offline NTLM relay lab plan</span></div>
         <div class="cmd-item" data-cmd="spider" data-tab="recon" data-btn="btn-spider"><span>Recon: DAST spider crawl (same-origin + auth)</span></div>
         <div class="cmd-item" data-cmd="ssrfprobe" data-tab="recon" data-btn="btn-ssrf-probe"><span>Recon: SSRF metadata pack (opt-in)</span></div>
         <div class="cmd-item" data-cmd="jwttest" data-tab="recon" data-btn="btn-jwt-test"><span>Recon: JWT audit + alg-confusion</span></div>

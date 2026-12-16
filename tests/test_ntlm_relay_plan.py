@@ -429,3 +429,45 @@ def test_router_real_plan_scope_validation_and_ledger(
     assert out_of_scope.status_code == 200
     assert out_of_scope.json()["ingested"] == 0
     assert out_of_scope.json()["skipped_out_of_scope"] == ["203.0.113.9"]
+
+
+def test_ui_exposes_the_ntlm_relay_lab_plan_card() -> None:
+    from pathlib import Path
+
+    web = Path(__file__).resolve().parents[1] / "h4k" / "web"
+    html = (web / "index.html").read_text(encoding="utf-8")
+    js = (web / "app.js").read_text(encoding="utf-8")
+
+    assert 'id="btn-ntlm-relay-plan"' in html
+    assert 'data-testid="btn-ntlm-relay-plan"' in html
+    for ident in (
+        "ntlm-relay-interface",
+        "ntlm-relay-domain",
+        "ntlm-relay-dc-ip",
+        "ntlm-relay-host",
+        "ntlm-relay-targets",
+        "ntlm-relay-timeout",
+        "ntlm-relay-status",
+        "ntlm-relay-body",
+    ):
+        assert f'id="{ident}"' in html
+        assert f'data-testid="{ident}"' in html
+    assert "nothing is started or written" in html.lower()
+    assert "$('btn-ntlm-relay-plan').addEventListener('click', runNtlmRelayPlan)" in js
+    assert "'/api/source/ntlm-relay-plan'" in js
+    assert 'data-testid="ntlm-relay-result"' in js
+    assert 'data-testid="ntlm-relay-step"' in js
+    assert 'data-testid="ntlm-relay-issue"' in js
+    assert 'data-cmd="ntlmrelay"' in html
+    assert "res.execution" in js
+    assert "receipt-only" in js
+    assert "res.sandbox" in js
+    assert "res.issues" in js
+    render_js = js.split("function renderNtlmRelayPlan")[1].split(
+        "async function runNtlmRelayPlan"
+    )[0]
+    # Readout shows argv, cancellation and lab-escape issues only — no raw
+    # request body, credential fields or secret values.
+    assert "password" not in render_js.lower()
+    assert "secret" not in render_js.lower()
+    assert "payload" not in render_js
