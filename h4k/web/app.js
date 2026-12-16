@@ -2137,6 +2137,86 @@ async function downloadFindingWorkflowDigest() {
   }
 }
 
+function collectNtlmRelayPlan() {
+  const interfaceName = ($('ntlm-relay-interface')?.value || '').trim() || 'eth0';
+  const domain = ($('ntlm-relay-domain')?.value || '').trim();
+  if (!domain) throw new Error('domain is required');
+  const targetsRaw = ($('ntlm-relay-targets')?.value || '').trim();
+  const targets = targetsRaw
+    ? targetsRaw.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean)
+    : [];
+  if (!targets.length) throw new Error('at least one explicit relay target is required');
+  const payload = {
+    interface: interfaceName,
+    domain,
+    dc_ip: ($('ntlm-relay-dc-ip')?.value || '').trim(),
+    targets,
+    host: ($('ntlm-relay-host')?.value || '').trim() || '127.0.0.1',
+  };
+  const timeoutRaw = ($('ntlm-relay-timeout')?.value || '').trim();
+  if (timeoutRaw) {
+    const timeout = Number(timeoutRaw);
+    if (!Number.isInteger(timeout)) throw new Error('timeout must be an integer');
+    payload.timeout_seconds = timeout;
+  }
+  return payload;
+}
+
+function renderNtlmRelayPlan(res) {
+  const summary = res.summary || {};
+  const execution = res.execution || {};
+  const steps = res.steps || [];
+  const issues = res.issues || [];
+  const targets = res.targets || [];
+  const cancel = res.cancel || {};
+  const executed = execution.executed === true;
+  const bits = [
+    `interface ${res.interface || 'unknown'}`,
+    `domain ${res.domain || 'unknown'}`,
+    `DC ${res.dc_ip || 'unknown'}`,
+    `${summary.targets ?? targets.length} target(s)`,
+    `${summary.steps ?? steps.length} step(s)`,
+    `${summary.cancel_commands ?? (cancel.commands || []).length} cancel command(s)`,
+    `issues ${summary.issues ?? issues.length}`,
+  ];
+  if (res.sandbox) bits.push('sandbox');
+  if (res.ingested) bits.push(`${res.ingested} in ledger`);
+  if ((res.skipped_out_of_scope || []).length) bits.push('out of scope (not stored)');
+  const receipt = `receipt-only · ${executed ? 'EXECUTED' : 'not executed'} · sent ${execution.sent ?? 0}`;
+  const cancelText = (cancel.commands || []).slice(0, 6).join(' ; ');
+  const stepRows = steps.slice(0, 12).map((s) =>
+    `<div data-testid="ntlm-relay-step">${esc(`${s.id || '?'} · ${(s.argv || []).join(' ')}`)}</div>`
+  ).join('');
+  const issueRows = issues.slice(0, 12).map((i) =>
+    `<div data-testid="ntlm-relay-issue">${esc(`${i.severity || 'HIGH'} · ${i.code || 'issue'} · ${i.ref || ''} · ${i.detail || ''}`)}</div>`
+  ).join('');
+  $('ntlm-relay-body').innerHTML = `<div data-testid="ntlm-relay-result">${esc(`${bits.join(' · ')} · ${receipt}${cancelText ? ` · cancel: ${cancelText}` : ''}`)}</div>${stepRows ? `<div data-testid="ntlm-relay-steps">${stepRows}</div>` : ''}${issueRows ? `<div data-testid="ntlm-relay-issues">${issueRows}</div>` : ''}`;
+  $('ntlm-relay-status').textContent = `${summary.steps ?? steps.length} step(s) · ${summary.targets ?? targets.length} target(s) · ${executed ? 'EXECUTED' : 'receipt-only'}`;
+}
+
+async function runNtlmRelayPlan() {
+  let payload;
+  try { payload = collectNtlmRelayPlan(); } catch (e) {
+    $('ntlm-relay-body').textContent = e.message;
+    log(`NTLM relay plan: ${e.message}`, 'warn');
+    return;
+  }
+  $('ntlm-relay-body').textContent = 'rendering offline NTLM relay plan…';
+  $('ntlm-relay-status').textContent = '';
+  try {
+    const engId = await currentEngagementId();
+    const res = await apiOrThrow('/api/source/ntlm-relay-plan', {
+      method: 'POST',
+      body: { ...payload, engagement_id: engId || null },
+    });
+    renderNtlmRelayPlan(res);
+    log(`NTLM relay plan: ${(res.summary || {}).steps || 0} step(s) rendered (offline)`, 'success');
+  } catch (e) {
+    $('ntlm-relay-body').textContent = `NTLM relay plan failed: ${e.message}`;
+    log(`NTLM relay plan failed: ${e.message}`, 'error');
+  }
+}
+
 function collectEvidenceLocker() {
   const body = {};
   const parseArray = (id, label) => {
@@ -4048,6 +4128,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-finding-workflow').addEventListener('click', runFindingWorkflow);
   $('btn-finding-workflow-digest').addEventListener('click', downloadFindingWorkflowDigest);
   $('btn-evidence-locker').addEventListener('click', runEvidenceLocker);
+  $('btn-ntlm-relay-plan').addEventListener('click', runNtlmRelayPlan);
   $('btn-vulns-json-delta').addEventListener('click', diffFindingsJson);
   $('btn-vulns-json-delta-digest').addEventListener('click', diffFindingsJsonDigest);
   $('btn-assets-csv').addEventListener('click', downloadAssetInventoryCsv);

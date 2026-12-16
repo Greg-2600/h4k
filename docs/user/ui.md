@@ -81,6 +81,11 @@ target input + mode/depth, Scan, Neighbors (ARP), passive auto-scan state
   an integrity readout (ledger/custody validity, hash mismatches, missing
   references, attestation, import and kit gaps). Nothing is written, uploaded
   or sent, and raw payload or custody values are never rendered.
++ **NTLM relay lab plan** — supply a lab interface, domain, DC IP and explicit
+  relay targets to render the offline, receipt-only `mitm6` + `ntlmrelayx` +
+  `secretsdump` argv, cancellation commands and lab-escape issues for public
+  targets/DC. Nothing is started or written, and credential material is never
+  accepted or echoed.
 
 ### 3. Exploit — win the first shell
 
