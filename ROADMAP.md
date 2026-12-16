@@ -1007,6 +1007,16 @@ sandboxed (D5/D24). None is claimed by an open PR.
       (finding rows, bulk operations, saved filter results, overdue badge and
       a digest download); pure UI over the offline endpoints, sandbox canned,
       no persistence or wall clock.
+- [ ] **Session recon UI card** [wow] — wire the offline session post-exploit
+      recon and its Markdown digest into a native Pivot card (section text
+      boxes, loot labels, identity/system/signal readout and digest download);
+      pure UI over the offline endpoints, sandbox canned, no execution,
+      persistence or secret values.
+- [ ] **Endpoint telemetry Markdown digest** [debt] — render a saved offline
+      endpoint-telemetry audit (Sysmon lint issues, Velociraptor artifact plan,
+      osquery/Wazuh agent status and coverage gaps) as a bounded pastable
+      Markdown handoff; pure offline, no deploy, collector, query, file,
+      socket, clock, model or credential material.
 - [x] **SMB share ledger delta UI card** [wow] — wire the offline
       share-ledger delta and its Markdown digest into the Recon SMB card with
       two snapshot JSON file pickers, a digest download and a palette entry;
@@ -1040,11 +1050,26 @@ sandboxed (D5/D24). None is claimed by an open PR.
       network, model or credential material; unit + API `test_ad_domain_pack*`.
       Offline only — no LDAP/SMB/nmap, file, socket, clock, model or credential
       material.)
-- [ ] **Session recon Markdown digest** [debt] — render the existing offline
+- [x] **Session recon Markdown digest** [debt] — render the existing offline
       session post-exploit recon (identity, system facts, network addresses,
       process endpoint signals, masked loot labels) as a bounded pastable
       Markdown handoff; pure offline, no session, process, file, socket,
       clock, model or secret values.
+      (done: `services/session_recon.py` `build_digest(value, label=)` +
+      `render_digest(report)` accept a saved `POST /api/source/session-recon`
+      result, raw JSON text, a content envelope or `None`, whitelist identity,
+      system facts, network addresses/peers, process endpoint signals,
+      environment variable names only and masked loot labels (values/passwords/
+      secrets/tokens/hashes and stray credential fields dropped), sort rows
+      deterministically, escape Markdown cells, cap tables and address/key
+      lists at 40 rows with omitted notes, report analysis issues and malformed
+      rows, and keep `executed`/`sent` false; `POST /api/source/session-recon/digest`
+      (400 bad JSON/shape, 422 schema) returns `markdown` +
+      `h4k-session-recon.md` + counts/summary/identity/system/network/
+      processes/env/`read_only` and touches no session, process, file, socket,
+      store, clock, network, model or secret value; unit + API
+      `test_session_recon*`. Offline only — no session, process, file, socket,
+      clock, model or secret values.)
 - [x] **TLS certificate inventory Markdown digest** [debt] — render the
       existing multi-host TLS certificate inventory (expiry/self-signed/weak
       cipher leads, scope-safe rows) as a bounded pastable Markdown handoff;

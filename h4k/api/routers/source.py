@@ -80,6 +80,7 @@ from schemas import (
     ScaResult,
     SecretsScanRequest,
     SecretsScanResult,
+    SessionReconDigestRequest,
     SessionReconRequest,
     SessionReconResult,
     SiemHandoffRequest,
@@ -2897,6 +2898,75 @@ def session_recon(req: SessionReconRequest) -> SessionReconResult:
             "skipped_out_of_scope": skipped,
         }
     )
+
+
+@router.post("/session-recon/digest")
+def session_recon_digest(req: SessionReconDigestRequest) -> dict[str, Any]:
+    """Offline Markdown digest of a saved session recon result (#30).
+
+    Accepts the saved ``POST /api/source/session-recon`` result, raw JSON
+    text, a content envelope or ``None`` and returns a bounded, pastable
+    Markdown handoff with whitelisted identity, system, network, process,
+    environment-name and masked loot fields. Secret values, stray credential
+    fields and raw command output never leave the helper; no session, process,
+    file, socket, clock, store write or model is involved.
+    """
+    from services.session_recon import (
+        RECON_DIGEST_FILENAME,
+        build_digest,
+        render_digest,
+    )
+
+    try:
+        report = build_digest(req.recon, label=req.label)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    loot = report["loot"]
+    signals = report["signals"]
+    findings = report["findings"]
+    timeline = report["timeline"]
+    return {
+        "fmt": "md",
+        "markdown": render_digest(report),
+        "filename": RECON_DIGEST_FILENAME,
+        "label": report["label"],
+        "host": report["host"],
+        "platform": report["platform"],
+        "summary": report["summary"],
+        "identity": report["identity"],
+        "system": report["system"],
+        "network": report["network"],
+        "processes": report["processes"],
+        "env": report["env"],
+        "loot": {
+            "count": loot["count"],
+            "by_kind": loot["by_kind"],
+            "returned": loot["returned"],
+            "truncated": loot["truncated"],
+        },
+        "signals": {
+            "count": signals["count"],
+            "returned": signals["returned"],
+            "truncated": signals["truncated"],
+        },
+        "findings": {
+            "count": findings["count"],
+            "returned": findings["returned"],
+            "truncated": findings["truncated"],
+        },
+        "timeline": {
+            "count": timeline["count"],
+            "returned": timeline["returned"],
+            "truncated": timeline["truncated"],
+        },
+        "issue_count": report["issue_count"],
+        "issues": report["issues"],
+        "issues_truncated": report["issues_truncated"],
+        "skipped_rows": report["skipped_rows"],
+        "errors": report["errors"],
+        "errors_truncated": report["errors_truncated"],
+        "read_only": True,
+    }
 
 
 @router.post("/iac-scan", response_model=IacScanResult)
