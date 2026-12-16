@@ -71,6 +71,7 @@ target input + mode/depth, Scan, Neighbors (ARP), passive auto-scan state
 + **Credential ledger** — verified credentials only. Propagation plan + Execute replays them across in-scope services.
 + **Route map** — local interfaces and routes for pivot planning (read-only).
 + **Interrogate** — enumerate DBs/configs/APIs on a compromised host for flag-shaped strings; container-escape check (read-only detect).
++ **Session recon** — paste authorized post-exploit output (`sysinfo`/`getuid`/`env`/network/processes/persistence) and loot labels for an offline identity, facts, signal and finding readout, plus a Markdown digest download. Nothing is executed or stored, and secret values are never accepted or echoed.
 + **Try local root** — one-shot passwordless assessment (userns uid 0,
   docker-group read, SUID/caps/gates/CVE posture). Read-only, no password.
 + **Fire TV** — recon / pair / state / apps / screenshot for an Android TV

@@ -1007,11 +1007,21 @@ sandboxed (D5/D24). None is claimed by an open PR.
       (finding rows, bulk operations, saved filter results, overdue badge and
       a digest download); pure UI over the offline endpoints, sandbox canned,
       no persistence or wall clock.
-- [ ] **Session recon UI card** [wow] — wire the offline session post-exploit
+- [x] **Session recon UI card** [wow] — wire the offline session post-exploit
       recon and its Markdown digest into a native Pivot card (section text
       boxes, loot labels, identity/system/signal readout and digest download);
       pure UI over the offline endpoints, sandbox canned, no execution,
       persistence or secret values.
+      (done: Pivot → Session recon gains `session-recon-host`/platform
+      selectors, six section text boxes (`sysinfo`, `getuid`, `env`,
+      network, processes, persistence), a loot-labels JSON field (labels only,
+      never secret values), "Analyze session" and "Digest (.md)" buttons plus a
+      compact identity/system/signal/finding readout and digest status over
+      `POST /api/source/session-recon` and `POST /api/source/session-recon/digest`,
+      with palette entries `sessionrecon`/`sessionrecondigest`; static UI
+      contract in `test_session_recon.py` and Selenium
+      `test_session_recon_ui.py`. Pure UI over the offline endpoints — no
+      execution, persistence, clock, network or secret values.)
 - [x] **Endpoint telemetry Markdown digest** [debt] — render a saved offline
       endpoint-telemetry audit (Sysmon lint issues, Velociraptor artifact plan,
       osquery/Wazuh agent status and coverage gaps) as a bounded pastable
@@ -1125,3 +1135,14 @@ sandboxed (D5/D24). None is claimed by an open PR.
       `summary`/`paths`, and never reads the store, clock, network or a
       password; unit + API `test_engagement_snapshot_diff*`. Offline only — no
       store, clock, network or model.)
+- [ ] **Endpoint telemetry UI card** [wow] — wire the offline endpoint
+      telemetry audit (Sysmon config lint, Velociraptor artifact plan,
+      osquery/Wazuh agent status and coverage gaps) and its Markdown digest
+      into a native card with paste boxes, status readout and digest download;
+      pure UI over the offline endpoints, sandbox canned, no deploy, collector,
+      query or credential material.
+- [ ] **AD domain audit UI card** [wow] — wire the offline AD domain audit
+      (ADCS ESC checks, ticket-forge signals, DCSync rights, LAPS exposure and
+      GPO lint) and its Markdown digest into a native card with metadata paste
+      boxes, finding readout and digest download; pure UI over the offline
+      endpoints, sandbox canned, no LDAP/SMB/nmap, password values or storage.

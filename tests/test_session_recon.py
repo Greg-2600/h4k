@@ -584,3 +584,48 @@ def test_digest_router(tmp_path: Any, monkeypatch: Any) -> None:
         client.post("/api/source/session-recon/digest", json={"recon": 123}).status_code
         == 422
     )
+
+
+def test_ui_exposes_the_session_recon_card() -> None:
+    from pathlib import Path
+
+    web = Path(__file__).resolve().parents[1] / "h4k" / "web"
+    html = (web / "index.html").read_text(encoding="utf-8")
+    js = (web / "app.js").read_text(encoding="utf-8")
+
+    assert 'id="btn-session-recon"' in html
+    assert 'data-testid="btn-session-recon"' in html
+    assert 'id="btn-session-recon-digest"' in html
+    assert 'data-testid="btn-session-recon-digest"' in html
+    for ident in (
+        "session-recon-host",
+        "session-recon-platform",
+        "session-recon-sysinfo",
+        "session-recon-getuid",
+        "session-recon-env",
+        "session-recon-network",
+        "session-recon-processes",
+        "session-recon-persistence",
+        "session-recon-loot",
+        "session-recon-body",
+        "session-recon-digest-done",
+    ):
+        assert f'id="{ident}"' in html
+        assert f'data-testid="{ident}"' in html
+    assert "labels only, never secret values" in html
+    assert "$('btn-session-recon').addEventListener('click', runSessionRecon)" in js
+    assert (
+        "$('btn-session-recon-digest').addEventListener("
+        "'click', downloadSessionReconDigest)" in js
+    )
+    assert "/api/source/session-recon/digest" in js
+    assert "'/api/source/session-recon'" in js
+    assert 'data-testid="session-recon-result"' in js
+    assert 'data-cmd="sessionrecon"' in html
+    assert 'data-cmd="sessionrecondigest"' in html
+    # The card renders identity/facts/counts/signal codes only, never raw
+    # section output, environment values or loot values.
+    assert "res.identity" in js and "res.sandbox" in js
+    assert "summary.loot" in js
+    assert "res.loot.items" not in js
+    assert "res.env.keys" not in js

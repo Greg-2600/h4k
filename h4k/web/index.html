@@ -679,6 +679,37 @@
           </div>
         </div>
         <div class="card">
+          <div class="card-head"><h2>Session recon</h2><span class="spacer"></span><span class="muted">post-exploit output → facts + loot labels · offline</span></div>
+          <div class="card-body">
+            <div class="row">
+              <input type="text" id="session-recon-host" data-testid="session-recon-host" value="127.0.0.1" title="Host label for the ledger (nothing is sent here)" />
+              <select id="session-recon-platform" data-testid="session-recon-platform" title="Session platform">
+                <option value="">auto</option>
+                <option value="windows">windows</option>
+                <option value="linux">linux</option>
+              </select>
+              <button class="btn primary" id="btn-session-recon" data-testid="btn-session-recon" title="Normalize operator-supplied session output offline">Analyze session</button>
+              <button class="btn" id="btn-session-recon-digest" data-testid="btn-session-recon-digest" title="Download the session recon as a Markdown handoff">Digest (.md)</button>
+              <span class="muted" id="session-recon-status" data-testid="session-recon-status"></span>
+            </div>
+            <div class="row">
+              <textarea id="session-recon-sysinfo" data-testid="session-recon-sysinfo" rows="2" class="grow" placeholder="sysinfo / systeminfo output"></textarea>
+              <textarea id="session-recon-getuid" data-testid="session-recon-getuid" rows="2" class="grow" placeholder="getuid / id output"></textarea>
+            </div>
+            <div class="row">
+              <textarea id="session-recon-env" data-testid="session-recon-env" rows="2" class="grow" placeholder="env output (variable names only are reported)"></textarea>
+              <textarea id="session-recon-network" data-testid="session-recon-network" rows="2" class="grow" placeholder="ipconfig / ip addr / arp output"></textarea>
+            </div>
+            <div class="row">
+              <textarea id="session-recon-processes" data-testid="session-recon-processes" rows="2" class="grow" placeholder="ps / tasklist output"></textarea>
+              <textarea id="session-recon-persistence" data-testid="session-recon-persistence" rows="2" class="grow" placeholder="cron / schtasks / persistence output"></textarea>
+            </div>
+            <textarea id="session-recon-loot" data-testid="session-recon-loot" rows="2" class="grow" placeholder='loot labels JSON: [{"kind":"credential","user":"svc-backup","host":"10.10.10.25","secret_kind":"password"}] — labels only, never secret values'></textarea>
+            <div id="session-recon-body" data-testid="session-recon-body" class="muted">Paste authorized session output and loot labels. Offline only: nothing is executed or stored, and secret values are never accepted or echoed.</div>
+            <div id="session-recon-digest-done" data-testid="session-recon-digest-done" class="muted" hidden></div>
+          </div>
+        </div>
+        <div class="card">
           <div class="card-head"><h2>Try local root</h2><span class="spacer"></span><span class="muted">passwordless paths only · read-only</span></div>
           <div class="card-body">
             <div class="row">
@@ -1116,6 +1147,8 @@
         <div class="cmd-item" data-cmd="lateral-map" data-tab="pivot" data-btn="btn-lateral-map"><span>Pivot: Map routes</span></div>
         <div class="cmd-item" data-cmd="db-run" data-tab="pivot" data-btn="btn-db-run"><span>Pivot: Enumerate APIs &amp; secrets</span></div>
         <div class="cmd-item" data-cmd="escape-run" data-tab="pivot" data-btn="btn-escape-run"><span>Pivot: Escape check</span></div>
+        <div class="cmd-item" data-cmd="sessionrecon" data-tab="pivot" data-btn="btn-session-recon"><span>Pivot: session post-exploit recon (offline)</span></div>
+        <div class="cmd-item" data-cmd="sessionrecondigest" data-tab="pivot" data-btn="btn-session-recon-digest"><span>Pivot: session recon Markdown digest</span></div>
         <div class="cmd-item" data-cmd="trylocalroot-run" data-tab="pivot" data-btn="btn-trylocalroot-run"><span>Pivot: tryLocalRoot_go_bro</span></div>
         <div class="cmd-item" data-cmd="privesc-suggest" data-tab="pivot" data-btn="btn-privesc-suggest"><span>Pivot: Checklist</span></div>
         <div class="cmd-item" data-cmd="ftv-recon" data-tab="pivot" data-btn="btn-ftv-recon"><span>Pivot: Recon</span></div>

@@ -1620,6 +1620,112 @@ async function auditSnmp() {
   }
 }
 
+function collectSessionRecon() {
+  const sections = {};
+  const fields = [
+    ['session-recon-sysinfo', 'sysinfo'],
+    ['session-recon-getuid', 'getuid'],
+    ['session-recon-env', 'env'],
+    ['session-recon-network', 'ipconfig'],
+    ['session-recon-processes', 'tasklist'],
+    ['session-recon-persistence', 'persistence'],
+  ];
+  fields.forEach(([id, name]) => {
+    const text = ($(id)?.value || '').trim();
+    if (text) sections[name] = text;
+  });
+  const rawLoot = ($('session-recon-loot')?.value || '').trim();
+  let loot = [];
+  if (rawLoot) {
+    try { loot = JSON.parse(rawLoot); } catch { throw new Error('loot labels must be valid JSON'); }
+    if (!Array.isArray(loot)) throw new Error('loot labels must be a JSON array');
+  }
+  if (!Object.keys(sections).length && !loot.length) {
+    throw new Error('paste at least one section output or loot label');
+  }
+  return {
+    sections,
+    loot,
+    host: ($('session-recon-host')?.value || '').trim() || '127.0.0.1',
+    platform: $('session-recon-platform')?.value || '',
+  };
+}
+
+function renderSessionRecon(res) {
+  const identity = res.identity || {};
+  const system = res.system || {};
+  const summary = res.summary || {};
+  const user = identity.domain ? `${identity.domain}\\${identity.user || 'unknown'}` : (identity.user || 'unknown');
+  const bits = [
+    `${user} (${identity.kind || 'unknown'}${identity.privileged ? ', privileged' : ''})`,
+    `${system.hostname || res.host || 'unknown host'}${system.os ? ` / ${system.os}` : ''}`,
+    `${summary.signals ?? (res.signals || []).length} signal(s)`,
+    `${summary.loot ?? (res.loot || {}).count ?? 0} loot label(s)`,
+    `${summary.findings ?? (res.findings || []).length} finding(s)`,
+  ];
+  if (res.sandbox) bits.push('sandbox');
+  if (res.ingested) bits.push(`${res.ingested} in ledger`);
+  if ((res.skipped_out_of_scope || []).length) bits.push('out of scope (not stored)');
+  const signals = (res.signals || []).map((s) => `${s.code || 'signal'}${s.severity ? ` (${s.severity})` : ''}`).slice(0, 8).join(', ');
+  $('session-recon-body').innerHTML = `<div data-testid="session-recon-result">${esc(`${bits.join(' · ')}${signals ? ` — ${signals}` : ''}`)}</div>`;
+  $('session-recon-status').textContent = `${summary.signals ?? 0} signal(s) · ${summary.findings ?? 0} finding(s)`;
+}
+
+async function runSessionRecon() {
+  let payload;
+  try { payload = collectSessionRecon(); } catch (e) {
+    $('session-recon-body').textContent = e.message;
+    log(`session recon: ${e.message}`, 'warn');
+    return;
+  }
+  $('session-recon-body').textContent = 'normalizing session output (offline)…';
+  $('session-recon-status').textContent = '';
+  $('session-recon-digest-done').hidden = true;
+  try {
+    const engId = await currentEngagementId();
+    const res = await apiOrThrow('/api/source/session-recon', {
+      method: 'POST',
+      body: { ...payload, engagement_id: engId || null },
+    });
+    renderSessionRecon(res);
+    log(`session recon: ${(res.summary || {}).findings || 0} finding(s)`, 'success');
+  } catch (e) {
+    $('session-recon-body').textContent = `session recon failed: ${e.message}`;
+    log(`session recon failed: ${e.message}`, 'error');
+  }
+}
+
+async function downloadSessionReconDigest() {
+  let payload;
+  try { payload = collectSessionRecon(); } catch (e) {
+    $('session-recon-body').textContent = e.message;
+    log(`session recon digest: ${e.message}`, 'warn');
+    return;
+  }
+  $('session-recon-body').textContent = 'rendering session recon digest…';
+  try {
+    const analyzed = await apiOrThrow('/api/source/session-recon', {
+      method: 'POST',
+      body: { ...payload, engagement_id: null },
+    });
+    const res = await apiOrThrow('/api/source/session-recon/digest', {
+      method: 'POST',
+      body: { recon: analyzed, label: payload.host === '127.0.0.1' ? '' : payload.host },
+    });
+    downloadText(res.filename || 'h4k-session-recon.md', res.markdown || '', 'text/markdown');
+    const summary = res.summary || {};
+    const text = `downloaded ${res.filename || 'h4k-session-recon.md'} — ${summary.signals ?? 0} signal(s) · ${summary.findings ?? 0} finding(s)`;
+    const done = $('session-recon-digest-done');
+    done.textContent = text;
+    done.hidden = false;
+    $('session-recon-body').textContent = 'digest rendered (offline, read-only).';
+    log(`session recon digest: ${text}`, 'success');
+  } catch (e) {
+    $('session-recon-body').textContent = `session recon digest failed: ${e.message}`;
+    log(`session recon digest failed: ${e.message}`, 'error');
+  }
+}
+
 async function runSmbEnum() {
   const target = $('smb-target').value.trim() || $('target').value.trim();
   if (!target) { log('smb needs a target', 'warn'); return; }
@@ -3463,6 +3569,8 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-shares-digest').addEventListener('click', downloadSharesDigest);
   $('btn-smb-delta').addEventListener('click', diffSmbShares);
   $('btn-smb-delta-digest').addEventListener('click', diffSmbSharesDigest);
+  $('btn-session-recon').addEventListener('click', runSessionRecon);
+  $('btn-session-recon-digest').addEventListener('click', downloadSessionReconDigest);
   $('btn-snmp-audit').addEventListener('click', auditSnmp);
   $('btn-gobuster').addEventListener('click', runGobuster);
   $('btn-ffuf').addEventListener('click', runFfuf);
