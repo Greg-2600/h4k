@@ -1,5 +1,24 @@
 # h4k — Release Notes
 
+## Next up — Asset inventory Markdown digest
+
+`POST /api/assets/digest` renders a saved asset-inventory export (the
+`GET /api/engagement/{id}/assets/export` envelope, raw CSV text, a per-host row
+list or `None`) as a bounded, pastable Markdown handoff. It accepts an optional
+`label` and returns `markdown`, `filename` (`h4k-asset-inventory.md`), host,
+verified-access, open-service, share and duplicate counts, `returned`,
+`truncated`, `skipped_rows`, `duplicates` and `read_only`. The digest whitelists
+only inventory columns (stray credential fields are dropped), keeps the CSV's
+verified-first/busiest/host ordering, escapes Markdown cells, caps the table at
+40 rows with an omitted note and reports malformed rows under a bounded
+section. No engagement store read/write, clock, network, model or credential
+material is involved; invalid input/shape is 400 and schema violations 422.
+
+Tests: `tests/test_asset_inventory.py` covers the digest report/render helpers
+(CSV envelope and row-list shapes, whitelisting/no credential leak, ordering,
+escaping/row bounds, duplicates/malformed rows, byte/row caps) plus the HTTP
+route (200, read-only, 400/422).
+
 ## Next up — Finding workflow UI card
 
 Recon → **Finding workflow** now exposes the offline finding-workflow board

@@ -1174,8 +1174,20 @@ sandboxed (D5/D24). None is claimed by an open PR.
       pure UI over the offline endpoints, sandbox canned, no certificate
       material persisted and no extra live handshake beyond the existing
       explicit opt-in call.
-- [ ] **Asset inventory Markdown digest** [debt] — render the existing
+- [x] **Asset inventory Markdown digest** [debt] — render the existing
       read-only per-host asset inventory (addresses, services/ports, service
       class, verified-access flag, share count) as a bounded pastable Markdown
       handoff; pure offline, no store write, network, clock, passwords or
       model.
+      (done: `services/asset_inventory.py` `build_inventory_digest(value,
+      label=)` + `render_inventory_digest(report)` accept a saved
+      `GET /api/engagement/{id}/assets/export` envelope, raw CSV text, a
+      per-host row list or `None`, whitelist inventory columns and drop stray
+      credential fields, sort verified-first/busiest/host, count hosts/verified/
+      open services/shares/duplicates and malformed rows, escape Markdown
+      cells and cap tables at 40 rows with an omitted note; `POST
+      /api/assets/digest` (400 bad shape/CSV, 422 schema) returns `markdown`
+      + `h4k-asset-inventory.md` + counts/`read_only` and never reads the
+      store, clock, network or credential material; unit + API
+      `test_asset_inventory*`. Offline only — no store write, network, clock,
+      passwords or model.)
