@@ -447,3 +447,36 @@ Full documentation in `docs/` (see `docs/index.md`).
 - Only commit when the user asks. Prefer small, focused commits per feature.
 - Never commit secrets/keys; keep `.gitignore` up to date (venv, `__pycache__`,
   fuzz artifacts/crashes/corpus).
+
+## Lessons and gotchas
+
+- **Run checks in this order:** `make fmt`, then `make fix` if ruff has
+  autofixes, then `make lint`, then `make test` (or `make coverage` to mirror
+  CI's 90% coverage gate). CI's `lint-test` job runs `make lint` followed by
+  `make coverage`; add `make e2e` when touching the UI.
+- **`make lint` covers more than Python:** black, isort, ruff, flake8, pylint
+  (score ≥ 7.0), mypy and bandit, plus shellcheck, hadolint, yamllint,
+  actionlint, markdownlint and eslint. Use `make lint-py` for Python only and
+  `make lint-markdown` for all Markdown. Bandit runs in `make lint`, so any
+  `# nosec` needs a specific rule id and rationale.
+- **`make test` and `make coverage` run in Docker:** pytest runs inside
+  `python:3.11-slim` with the repo mounted, not in the host `.venv`. Targeted
+  host runs like `.venv/bin/pytest ...` are fine, but tests must stay offline,
+  stub subprocesses, and use `tmp_path`/`H4K_DATA_DIR`, never repo `data/`.
+  `make e2e` needs Chromium and chromedriver plus `selenium` on the host.
+- **CI adds checks beyond `make lint`:** CodeQL analyzes Python,
+  JavaScript/TypeScript and C/C++, and gitleaks scans full git history for
+  secrets. Avoid insecure shell/TLS patterns and never commit credentials or
+  scan output. The heavy `make qualify` workflow runs only on demand, weekly,
+  or when runtime paths change.
+- **Merge conflicts usually hit `RELEASE_NOTES.md` and `ROADMAP.md`:** there is
+  no `CHANGELOG.md`; feature PRs append to both files. Resolve conflicts by
+  keeping both sides' entries and tidying order, never by dropping one side.
+- **Markdownlint checks every `**/*.md`:** long prose lines are allowed
+  (`MD013` off) and compact table pipes are allowed (`MD060` off), but the
+  remaining default rules still apply (for example `MD012` forbids multiple
+  consecutive blank lines). Run `make lint-markdown` before pushing docs.
+- **Behavior changes carry docs and tests:** add unit tests for logic, API
+  tests for endpoints, and a Selenium test using `data-testid` for UI changes.
+  Update `AGENTS.md`, `RELEASE_NOTES.md`, `ROADMAP.md` and `docs/` when
+  behavior or structure changes, as the contributing guide and PR template ask.
