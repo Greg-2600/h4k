@@ -552,3 +552,40 @@ def test_router_real_analysis_import_and_validation(
         ).status_code
         == 400
     )
+
+
+def test_ui_exposes_the_evidence_locker_card() -> None:
+    from pathlib import Path
+
+    web = Path(__file__).resolve().parents[1] / "h4k" / "web"
+    html = (web / "index.html").read_text(encoding="utf-8")
+    js = (web / "app.js").read_text(encoding="utf-8")
+
+    assert 'id="btn-evidence-locker"' in html
+    assert 'data-testid="btn-evidence-locker"' in html
+    for ident in (
+        "evidence-locker-host",
+        "evidence-locker-as-of",
+        "evidence-locker-kit",
+        "evidence-locker-evidence",
+        "evidence-locker-custody",
+        "evidence-locker-bundle",
+        "evidence-locker-status",
+        "evidence-locker-body",
+    ):
+        assert f'id="{ident}"' in html
+        assert f'data-testid="{ident}"' in html
+    assert "nothing is written" in html.lower()
+    assert "$('btn-evidence-locker').addEventListener('click', runEvidenceLocker)" in js
+    assert "'/api/source/evidence-locker'" in js
+    assert 'data-testid="evidence-locker-result"' in js
+    assert 'data-cmd="evidencelocker"' in html
+    # Readout only renders counts and integrity flags — never the raw evidence
+    # payloads, ledger item rows or custody event values.
+    render_js = js.split("function renderEvidenceLocker")[1].split(
+        "async function runEvidenceLocker"
+    )[0]
+    assert "payload" not in render_js
+    assert "res.ledger.items" not in render_js
+    assert "res.custody.events" not in render_js
+    assert "custody.missing" not in render_js

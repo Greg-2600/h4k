@@ -2137,6 +2137,90 @@ async function downloadFindingWorkflowDigest() {
   }
 }
 
+function collectEvidenceLocker() {
+  const body = {};
+  const parseArray = (id, label) => {
+    const raw = ($(id)?.value || '').trim();
+    if (!raw) return [];
+    let rows;
+    try { rows = JSON.parse(raw); } catch { throw new Error(`${label} must be valid JSON`); }
+    if (!Array.isArray(rows)) throw new Error(`${label} must be a JSON array`);
+    return rows;
+  };
+  const evidence = parseArray('evidence-locker-evidence', 'evidence');
+  if (evidence.length) body.evidence = evidence;
+  const custody = parseArray('evidence-locker-custody', 'custody');
+  if (custody.length) body.custody = custody;
+  const kitRaw = ($('evidence-locker-kit')?.value || '').trim();
+  const kit = kitRaw ? kitRaw.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean) : [];
+  if (kit.length) body.kit = kit;
+  const bundleRaw = ($('evidence-locker-bundle')?.value || '').trim();
+  if (bundleRaw) {
+    let bundle;
+    try { bundle = JSON.parse(bundleRaw); } catch { throw new Error('air-gap bundle must be valid JSON'); }
+    if (!bundle || typeof bundle !== 'object' || Array.isArray(bundle)) throw new Error('air-gap bundle must be a JSON object');
+    body.import_bundle = bundle;
+  }
+  if (!Object.keys(body).length) {
+    throw new Error('paste evidence, custody, kit or an air-gap bundle');
+  }
+  const asOf = ($('evidence-locker-as-of')?.value || '').trim();
+  if (asOf) body.as_of = asOf;
+  body.host = ($('evidence-locker-host')?.value || '').trim() || '127.0.0.1';
+  return body;
+}
+
+function renderEvidenceLocker(res) {
+  const summary = res.summary || {};
+  const ledger = res.ledger || {};
+  const custody = res.custody || {};
+  const imported = res.imported || {};
+  const kit = res.field_kit || {};
+  const valid = (v) => (v === true ? 'valid' : v === false ? 'INVALID' : 'n/a');
+  const importValid = res.imported ? (imported.valid ? 'valid' : 'INVALID') : 'n/a';
+  const bits = [
+    `as of ${res.as_of || 'unknown'}`,
+    `${summary.evidence_items ?? ledger.count ?? 0} item(s)`,
+    `${summary.evidence_bytes ?? 0} byte(s)`,
+    `ledger ${valid(summary.ledger_valid)}`,
+    `hash mismatch ${summary.hash_mismatches ?? 0}`,
+    `custody ${summary.custody_events ?? custody.count ?? 0} event(s)`,
+    `custody ${valid(summary.custody_valid)}`,
+    `missing refs ${summary.custody_missing_refs ?? 0}`,
+    `attestation ${valid(summary.attestation_valid)}`,
+    `import ${importValid}`,
+    `kit missing ${summary.kit_missing ?? (kit.missing || []).length}${summary.kit_ready ? ' (ready)' : ''}`,
+  ];
+  if (res.sandbox) bits.push('sandbox');
+  if (res.ingested) bits.push(`${res.ingested} in ledger`);
+  if ((res.skipped_out_of_scope || []).length) bits.push('out of scope (not stored)');
+  $('evidence-locker-body').innerHTML = `<div data-testid="evidence-locker-result">${esc(bits.join(' · '))}</div>`;
+  $('evidence-locker-status').textContent = `${summary.evidence_items ?? ledger.count ?? 0} item(s) · ledger ${valid(summary.ledger_valid)}`;
+}
+
+async function runEvidenceLocker() {
+  let payload;
+  try { payload = collectEvidenceLocker(); } catch (e) {
+    $('evidence-locker-body').textContent = e.message;
+    log(`evidence locker: ${e.message}`, 'warn');
+    return;
+  }
+  $('evidence-locker-body').textContent = 'building evidence ledger (offline)…';
+  $('evidence-locker-status').textContent = '';
+  try {
+    const engId = await currentEngagementId();
+    const res = await apiOrThrow('/api/source/evidence-locker', {
+      method: 'POST',
+      body: { ...payload, engagement_id: engId || null },
+    });
+    renderEvidenceLocker(res);
+    log(`evidence locker: ${(res.summary || {}).evidence_items || 0} item(s)`, 'success');
+  } catch (e) {
+    $('evidence-locker-body').textContent = `evidence locker failed: ${e.message}`;
+    log(`evidence locker failed: ${e.message}`, 'error');
+  }
+}
+
 async function runSmbEnum() {
   const target = $('smb-target').value.trim() || $('target').value.trim();
   if (!target) { log('smb needs a target', 'warn'); return; }
@@ -3963,6 +4047,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-vulns-delta-digest').addEventListener('click', diffFindingsCsvDigest);
   $('btn-finding-workflow').addEventListener('click', runFindingWorkflow);
   $('btn-finding-workflow-digest').addEventListener('click', downloadFindingWorkflowDigest);
+  $('btn-evidence-locker').addEventListener('click', runEvidenceLocker);
   $('btn-vulns-json-delta').addEventListener('click', diffFindingsJson);
   $('btn-vulns-json-delta-digest').addEventListener('click', diffFindingsJsonDigest);
   $('btn-assets-csv').addEventListener('click', downloadAssetInventoryCsv);

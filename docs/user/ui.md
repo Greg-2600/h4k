@@ -76,6 +76,11 @@ target input + mode/depth, Scan, Neighbors (ARP), passive auto-scan state
   kanban board readout with overdue counts and a Markdown digest download.
   Nothing is persisted, no wall clock or network is read, and comment/secret
   values are never rendered.
++ **Evidence locker** — paste offline evidence and/or custody JSON (plus an
+  optional field-kit item list and an air-gap bundle to verify on import) for
+  an integrity readout (ledger/custody validity, hash mismatches, missing
+  references, attestation, import and kit gaps). Nothing is written, uploaded
+  or sent, and raw payload or custody values are never rendered.
 
 ### 3. Exploit — win the first shell
 

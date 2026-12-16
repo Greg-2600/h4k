@@ -1,5 +1,21 @@
 # h4k — Release Notes
 
+## Next up — Evidence locker UI card
+
+Recon → **Evidence locker** now wires the offline evidence locker directly:
+host, optional as-of date, field-kit item ids, evidence JSON and custody JSON
+paste boxes plus an optional air-gap bundle JSON box, and **Run evidence
+locker** (compact integrity readout: ledger/custody validity, hash mismatches,
+missing references, attestation, import verification and kit gaps). The action
+calls the existing offline `POST /api/source/evidence-locker` endpoint;
+nothing is written, uploaded, executed or sent, and raw payload, custody event
+or credential values are never rendered. Command palette entry `evidencelocker`
+dispatches the same button.
+
+Tests: `tests/test_evidence_locker.py` asserts the static UI/palette contract
+and `tests/e2e/test_evidence_locker_ui.py` drives the card, integrity readout
+and bad-JSON/empty guards in headless Chromium.
+
 ## Next up — TLS certificate inventory UI card
 
 Recon → **TLS fingerprint** now wires the multi-host certificate inventory
