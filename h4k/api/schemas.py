@@ -2358,6 +2358,20 @@ class EvidenceLockerResult(BaseModel):
     skipped_out_of_scope: list[str] = []
 
 
+class EvidenceLockerDigestRequest(BaseModel):
+    """Offline evidence-locker Markdown digest request.
+
+    `locker` accepts a saved `POST /api/source/evidence-locker` result, raw
+    JSON text, a content envelope or `None`. Only whitelisted fields are
+    rendered (raw payloads, paths, descriptions, custody event values and
+    stray credential fields are dropped); nothing is written, verified live
+    against a file, fetched or stored.
+    """
+
+    locker: str | dict[str, Any] | None = None
+    label: str = ""
+
+
 # ---- Finding workflow: bulk ops + tags + threads + kanban (Backlog #84) ----
 class FindingWorkflowRequest(BaseModel):
     """Offline finding-workflow inputs; all state is supplied by the operator.

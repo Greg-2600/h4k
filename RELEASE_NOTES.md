@@ -1,5 +1,31 @@
 # h4k — Release Notes
 
+## Next up — Evidence locker Markdown digest
+
+`POST /api/source/evidence-locker/digest` renders a saved offline
+evidence-locker result (the `POST /api/source/evidence-locker` envelope, raw
+JSON text, a content envelope or `None`) as a bounded, pastable Markdown
+handoff. It accepts an optional `label` and returns `markdown`, `filename`
+(`h4k-evidence-locker.md`), `label`, `as_of`, `engagement_id`, `summary`
+(evidence items/bytes, ledger and custody validity, hash mismatches, missing
+references, signer, attestation/import/kit states), normalized `ledger`,
+`custody`, `attestation`, `import` and `field_kit` sections, `skipped_rows`,
+`errors` and `read_only`. The digest whitelists only safe fields: evidence
+identifiers plus kind/SHA-256/bytes/collected date/sealed flag, ledger and
+custody verification results, attestation metadata, imported-bundle status and
+field-kit gaps — raw payloads, paths, descriptions, custodians, tags, custody
+event values, notes and stray credential fields are dropped, and cryptographic
+signing is always reported as false. Tables are deterministically sorted and
+capped at 40 rows, reported errors at 20, with omitted notes and malformed-row
+reporting. Invalid JSON/shape is 400 and schema violations 422. No filesystem
+write or read, payload, custody value, engagement store write, clock read,
+network call, model or credential material is involved.
+
+Tests: `tests/test_evidence_locker.py` covers the digest report/render helpers
+(whitelisting/no secret leak, integrity summary, imported bundle, field-kit
+gaps, determinism, escaping/row bounds, malformed rows, input shapes and
+validation) plus the HTTP route (200, read-only, 400/422).
+
 ## Next up — Evidence locker UI card
 
 Recon → **Evidence locker** now wires the offline evidence locker directly:
