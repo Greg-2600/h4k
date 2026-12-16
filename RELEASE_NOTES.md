@@ -1,5 +1,29 @@
 # h4k — Release Notes
 
+## Next up — AD domain audit Markdown digest
+
+`POST /api/source/ad-domain-audit/digest` renders a saved offline AD domain
+audit as a bounded, pastable Markdown handoff. The request accepts the saved
+`POST /api/source/ad-domain-audit` result (`{"findings": [...]}`), a bare
+finding list, raw JSON text, a content envelope or `None` via `audit`, plus an
+optional `label`, and returns `markdown`, `filename` (`h4k-ad-domain-audit.md`),
+`label`, `count`, `by_severity`, `by_category`, `risk_score`, `risk`,
+`sections` (ADCS templates/CAs, tickets, replication ACLs, LAPS records, GPOs),
+`issue_count`, `returned`, `truncated`, `skipped_rows` and `read_only`. The
+digest whitelists finding fields only (kind, title, severity, category, CWE,
+ATT&CK technique, bounded targets, detail and remediation — raw GPO settings,
+passwords, cpasswords and stray credential fields are dropped), sorts rows
+severity-first deterministically, escapes Markdown table cells, caps the table
+at 40 rows with an omitted note, and reports issues and malformed rows under
+bounded sections. No LDAP/SMB/nmap, file read, socket, engagement store write,
+clock read, network call, model or credential material is involved; invalid
+JSON/shape is 400 and schema violations 422.
+
+Tests: `tests/test_ad_domain_pack.py` covers the digest report/render helpers
+(whitelisting/no credential leak, severity/category/section counts, determinism,
+input shapes, escaping/row bounds, issues and malformed rows, bad input) plus
+the HTTP route (200, read-only, 400/422).
+
 ## Next up — SMB share ledger delta UI card
 
 Recon → **SMB shares** now exposes the offline share-ledger delta and its

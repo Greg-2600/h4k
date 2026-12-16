@@ -2725,6 +2725,18 @@ class AdDomainAuditPackResult(BaseModel):
     skipped_out_of_scope: list[str] = Field(default_factory=list)
 
 
+class AdDomainAuditDigestRequest(BaseModel):
+    """Offline AD domain audit digest request.
+
+    ``audit`` accepts a saved ``POST /api/source/ad-domain-audit`` result
+    (``{"findings": [...]}``), a bare finding list, raw JSON text, a content
+    envelope or ``None``. Nothing is contacted, probed or stored.
+    """
+
+    audit: str | list[Any] | dict[str, Any] | None = None
+    label: str = ""
+
+
 # ---- endpoint telemetry pack: Sysmon + Velociraptor + osquery + Wazuh (#94) ----
 class EndpointTelemetryPackRequest(BaseModel):
     """Offline endpoint-telemetry deployment metadata; all operator-supplied.

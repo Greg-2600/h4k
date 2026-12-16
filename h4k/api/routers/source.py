@@ -12,6 +12,7 @@ from typing import Any
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from schemas import (
+    AdDomainAuditDigestRequest,
     AdDomainAuditPackRequest,
     AdDomainAuditPackResult,
     AiLoopResult,
@@ -2388,6 +2389,46 @@ def ad_domain_audit(req: AdDomainAuditPackRequest) -> AdDomainAuditPackResult:
             "skipped_out_of_scope": skipped,
         }
     )
+
+
+@router.post("/ad-domain-audit/digest")
+def ad_domain_audit_digest(req: AdDomainAuditDigestRequest) -> dict[str, Any]:
+    """Offline Markdown digest of a saved AD domain audit (#93).
+
+    Accepts the saved ``POST /api/source/ad-domain-audit`` result, a bare
+    finding list, raw JSON text, a content envelope or ``None`` and returns a
+    bounded, pastable Markdown handoff with whitelisted finding rows. Raw GPO
+    settings, passwords/cpasswords and stray credential fields never leave the
+    helper; no LDAP/SMB/nmap, file, socket, clock, store write or model is
+    involved.
+    """
+    from services.ad_domain_pack import (
+        AUDIT_DIGEST_FILENAME,
+        build_digest,
+        render_digest,
+    )
+
+    try:
+        report = build_digest(req.audit, label=req.label)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "fmt": "md",
+        "markdown": render_digest(report),
+        "filename": AUDIT_DIGEST_FILENAME,
+        "label": report["label"],
+        "count": report["count"],
+        "by_severity": report["by_severity"],
+        "by_category": report["by_category"],
+        "risk_score": report["risk_score"],
+        "risk": report["risk"],
+        "sections": report["sections"],
+        "issue_count": report["issue_count"],
+        "returned": report["returned"],
+        "truncated": report["truncated"],
+        "skipped_rows": report["skipped_rows"],
+        "read_only": True,
+    }
 
 
 @router.post("/endpoint-telemetry", response_model=EndpointTelemetryPackResult)
