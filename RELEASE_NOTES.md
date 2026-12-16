@@ -1,5 +1,22 @@
 # h4k — Release Notes
 
+## Next up — Finding workflow UI card
+
+Recon → **Finding workflow** now exposes the offline finding-workflow board
+directly: host and as-of inputs, findings JSON plus optional bulk operations
+and saved filters JSON, **Compute board** (compact summary with todo/doing/done
+counts, overdue badge, saved-filter counts, bulk changed/error counts and
+finding rows) and **Digest (.md)** (downloads `h4k-finding-workflow.md`). Both
+actions call the existing offline `POST /api/source/finding-workflow` and
+`POST /api/source/finding-workflow/digest` endpoints; nothing is persisted,
+fetched or executed, no wall clock is read, and raw comments/credential values
+are never rendered. Command palette entries `findingworkflow` and
+`findingworkflowdigest` dispatch the same buttons.
+
+Tests: `tests/test_finding_workflow.py` asserts the static UI/palette contract
+and `tests/e2e/test_finding_workflow_ui.py` drives the card, readout, digest
+download and bad-JSON/empty guards in headless Chromium.
+
 ## Next up — Endpoint telemetry UI card
 
 Recon → **Endpoint telemetry** now exposes the offline endpoint-telemetry

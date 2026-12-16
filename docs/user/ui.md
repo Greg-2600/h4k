@@ -60,6 +60,11 @@ target input + mode/depth, Scan, Neighbors (ARP), passive auto-scan state
   rows) for a risk/finding/coverage readout and a Markdown digest download.
   Nothing is deployed, executed or queried, and raw config or credential
   values are never rendered.
++ **Finding workflow** — paste findings plus optional bulk operations
+  (tag/suppress/assign/status/due/comment) and saved filters for an offline
+  kanban board readout with overdue counts and a Markdown digest download.
+  Nothing is persisted, no wall clock or network is read, and comment/secret
+  values are never rendered.
 
 ### 3. Exploit — win the first shell
 

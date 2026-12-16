@@ -1002,11 +1002,22 @@ sandboxed (D5/D24). None is claimed by an open PR.
       `filters`/`changed_findings`, ignores any `engagement_id` and never
       persists, ledgers or reads the store; unit + API `test_finding_workflow*`.
       Offline only — no store, clock, network or model.)
-- [ ] **Finding workflow board UI card** [wow] — wire the existing offline
+- [x] **Finding workflow board UI card** [wow] — wire the existing offline
       finding-workflow board and its Markdown digest into a native Recon card
       (finding rows, bulk operations, saved filter results, overdue badge and
       a digest download); pure UI over the offline endpoints, sandbox canned,
       no persistence or wall clock.
+      (done: Recon → Finding workflow gains `finding-workflow-host` and
+      `finding-workflow-as-of` inputs, findings/operations/saved-filters JSON
+      boxes, "Compute board" and "Digest (.md)" buttons plus a compact
+      summary/finding-row readout with overdue count, saved-filter counts,
+      bulk changed/error counts and digest download over
+      `POST /api/source/finding-workflow` and
+      `POST /api/source/finding-workflow/digest`, with palette entries
+      `findingworkflow`/`findingworkflowdigest`; static UI contract in
+      `test_finding_workflow.py` and Selenium `test_finding_workflow_ui.py`.
+      Pure UI over the offline endpoints — no persistence, clock, network or
+      credential handling.)
 - [x] **Session recon UI card** [wow] — wire the offline session post-exploit
       recon and its Markdown digest into a native Pivot card (section text
       boxes, loot labels, identity/system/signal readout and digest download);
@@ -1157,3 +1168,14 @@ sandboxed (D5/D24). None is claimed by an open PR.
       GPO lint) and its Markdown digest into a native card with metadata paste
       boxes, finding readout and digest download; pure UI over the offline
       endpoints, sandbox canned, no LDAP/SMB/nmap, password values or storage.
+- [ ] **TLS certificate inventory UI card** [wow] — wire the existing
+      multi-host TLS certificate inventory and its Markdown digest into the
+      Recon TLS card with a target list, bounded readout and digest download;
+      pure UI over the offline endpoints, sandbox canned, no certificate
+      material persisted and no extra live handshake beyond the existing
+      explicit opt-in call.
+- [ ] **Asset inventory Markdown digest** [debt] — render the existing
+      read-only per-host asset inventory (addresses, services/ports, service
+      class, verified-access flag, share count) as a bounded pastable Markdown
+      handoff; pure offline, no store write, network, clock, passwords or
+      model.
