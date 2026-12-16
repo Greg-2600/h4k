@@ -36,6 +36,7 @@ from schemas import (
     EndpointTelemetryDigestRequest,
     EndpointTelemetryPackRequest,
     EndpointTelemetryPackResult,
+    EvidenceLockerDigestRequest,
     EvidenceLockerRequest,
     EvidenceLockerResult,
     ExecDashboardRequest,
@@ -2022,6 +2023,74 @@ def evidence_locker(req: EvidenceLockerRequest) -> EvidenceLockerResult:
             "skipped_out_of_scope": skipped,
         }
     )
+
+
+@router.post("/evidence-locker/digest")
+def evidence_locker_digest(req: EvidenceLockerDigestRequest) -> dict[str, Any]:
+    """Offline Markdown digest of a saved evidence-locker result (Backlog #82).
+
+    Accepts the saved ``POST /api/source/evidence-locker`` result, raw JSON
+    text, a content envelope or ``None`` and returns a bounded, pastable
+    Markdown handoff of the integrity summary, ledger/custody verification,
+    attestation, air-gap import result and field-kit gaps. Raw payloads,
+    paths, descriptions, custody event values and stray credential fields
+    never leave the helper; no filesystem write, file read, socket, clock,
+    store write, network or model is involved.
+    """
+    from services.evidence_locker import (
+        EVIDENCE_DIGEST_FILENAME,
+        build_digest,
+        render_digest,
+    )
+
+    try:
+        report = build_digest(req.locker, label=req.label)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ledger = report["ledger"]
+    custody = report["custody"]
+    attestation = report["attestation"]
+    imported = report["import"]
+    field_kit = report["field_kit"]
+    return {
+        "fmt": "md",
+        "markdown": render_digest(report),
+        "filename": EVIDENCE_DIGEST_FILENAME,
+        "label": report["label"],
+        "as_of": report["as_of"],
+        "engagement_id": report["engagement_id"],
+        "summary": report["summary"],
+        "ledger": {
+            "present": ledger["present"],
+            "count": ledger["count"],
+            "total_bytes": ledger["total_bytes"],
+            "valid": ledger["valid"],
+            "checked": ledger["checked"],
+            "first_bad": ledger["first_bad"],
+            "head": ledger["head"],
+            "mismatched_count": ledger["mismatched_count"],
+            "mismatched_items": ledger["mismatched_items"],
+            "returned": ledger["returned"],
+            "truncated": ledger["truncated"],
+        },
+        "custody": {
+            "present": custody["present"],
+            "count": custody["count"],
+            "valid": custody["valid"],
+            "checked": custody["checked"],
+            "first_bad": custody["first_bad"],
+            "head": custody["head"],
+            "by_action": custody["by_action"],
+            "referenced_missing": custody["referenced_missing"],
+        },
+        "attestation": attestation,
+        "import": imported,
+        "field_kit": field_kit,
+        "skipped_rows": report["skipped_rows"],
+        "errors": report["errors"],
+        "errors_truncated": report["errors_truncated"],
+        "read_only": True,
+    }
 
 
 @router.post("/finding-workflow", response_model=FindingWorkflowResult)

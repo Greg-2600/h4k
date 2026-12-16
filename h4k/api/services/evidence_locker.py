@@ -27,6 +27,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Mapping
 from datetime import date, datetime
 from typing import Any, Protocol
 
@@ -991,3 +992,836 @@ def sandbox_result() -> dict[str, Any]:
     )
     result["sandbox"] = True
     return result
+
+
+# ---- offline Markdown digest ------------------------------------------------
+MAX_DIGEST_ROWS = 40
+MAX_DIGEST_FIELD_CHARS = 120
+MAX_REPORTED_ERRORS = 20
+MAX_SNAPSHOT_BYTES = 2 * 1024 * 1024
+MAX_SNAPSHOT_ROWS = 5000
+EVIDENCE_DIGEST_FILENAME = "h4k-evidence-locker.md"
+LOCKER_DIGEST_FILENAME = EVIDENCE_DIGEST_FILENAME
+_KIT_LABELS = {item["id"]: item["label"] for item in KIT_REQUIRED}
+_KIT_REQUIRED_IDS = {item["id"] for item in KIT_REQUIRED}
+_LOCKER_MARKERS = (
+    "ledger",
+    "custody",
+    "export",
+    "bundle",
+    "imported",
+    "field_kit",
+    "summary",
+    "as_of",
+    "limitations",
+    "sandbox",
+    "ingested",
+    "skipped_out_of_scope",
+    "evidence",
+    "kit",
+    "host",
+    "label",
+    "read_only",
+)
+
+
+def _as_non_negative_int(value: Any) -> int:
+    if isinstance(value, bool):
+        return 0
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return 0
+    return max(number, 0)
+
+
+def _as_bool(value: Any) -> bool:
+    return value if isinstance(value, bool) else False
+
+
+def _optional_bool(value: Any) -> bool | None:
+    return value if isinstance(value, bool) else None
+
+
+def _optional_index(value: Any) -> int | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number >= 0 else None
+
+
+def _hex64(value: Any) -> str:
+    text = _text(value, 128).lower()
+    return text if _SHA256_RE.match(text) else ""
+
+
+def _cell(value: Any, limit: int = MAX_DIGEST_FIELD_CHARS) -> str:
+    """One Markdown table cell: whitespace collapsed, pipes/backticks tamed."""
+    text = " ".join(str("" if value is None else value).split())
+    return text.replace("|", "\\|").replace("`", "'")[:limit]
+
+
+def _yes_no(value: Any) -> str:
+    return "yes" if _as_bool(value) else "no"
+
+
+def _parse_locker_snapshot(
+    value: Any, label: str = "locker", depth: int = 0
+) -> Mapping[str, Any]:
+    """Accept a saved evidence-locker result, raw JSON text or content envelope."""
+    if depth > 4:
+        raise ValueError(f"{label} content envelope is nested too deeply")
+    if value is None:
+        return {}
+    if isinstance(value, str):
+        try:
+            size = len(value.encode("utf-8"))
+        except (AttributeError, UnicodeError):
+            raise ValueError(f"{label} is not valid text") from None
+        if size > MAX_SNAPSHOT_BYTES:
+            raise ValueError(f"{label} exceeds {MAX_SNAPSHOT_BYTES} bytes")
+        if not value.strip():
+            return {}
+        try:
+            value = json.loads(value)
+        except (json.JSONDecodeError, ValueError) as exc:
+            raise ValueError(f"{label} is not valid JSON") from exc
+
+    if isinstance(value, Mapping):
+        if "content" in value and not any(key in value for key in _LOCKER_MARKERS):
+            inner = value["content"]
+            if isinstance(inner, (str, Mapping)):
+                return _parse_locker_snapshot(inner, label, depth + 1)
+            raise ValueError(
+                f"{label} must be an evidence locker result, JSON text or a "
+                "content envelope"
+            )
+        try:
+            encoded = json.dumps(value)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"{label} is not valid JSON data") from exc
+        if len(encoded.encode("utf-8")) > MAX_SNAPSHOT_BYTES:
+            raise ValueError(f"{label} exceeds {MAX_SNAPSHOT_BYTES} bytes")
+        return value
+    raise ValueError(
+        f"{label} must be an evidence locker result, JSON text or a content " "envelope"
+    )
+
+
+def _mapping_field(
+    data: Mapping[str, Any], key: str, errors: list[str]
+) -> Mapping[str, Any]:
+    value = data.get(key)
+    if value is None:
+        return {}
+    if isinstance(value, Mapping):
+        return value
+    errors.append(f"{key}: must be an object")
+    return {}
+
+
+def _list_field(
+    data: Mapping[str, Any], key: str, errors: list[str], *, prefix: str = ""
+) -> list[Any]:
+    value = data.get(key)
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        errors.append(f"{prefix}{key}: must be a list")
+        return []
+    if len(value) > MAX_SNAPSHOT_ROWS:
+        raise ValueError(f"{prefix}{key} exceeds {MAX_SNAPSHOT_ROWS} rows")
+    return value
+
+
+def _bounded_names(
+    value: Any, *, field: str = "", errors: list[str] | None = None
+) -> dict[str, Any]:
+    if value is None:
+        value = []
+    if not isinstance(value, (list, tuple)):
+        if errors is not None:
+            errors.append(f"{field}: must be a list")
+        value = []
+    names: list[str] = []
+    for raw in value[:MAX_SNAPSHOT_ROWS]:
+        if not isinstance(raw, str):
+            continue
+        text = _text(raw, 160)
+        if text and text not in names:
+            names.append(text)
+    names.sort()
+    returned = names[:MAX_DIGEST_ROWS]
+    return {
+        "items": returned,
+        "count": len(names),
+        "returned": len(returned),
+        "truncated": len(names) > len(returned),
+    }
+
+
+def _digest_ledger(ledger_in: Mapping[str, Any], errors: list[str]) -> dict[str, Any]:
+    if not ledger_in:
+        return {
+            "present": False,
+            "count": 0,
+            "total_bytes": 0,
+            "valid": False,
+            "checked": 0,
+            "first_bad": None,
+            "head": "",
+            "mismatched_count": 0,
+            "mismatched_items": [],
+            "mismatched_truncated": False,
+            "rows": [],
+            "returned": 0,
+            "truncated": False,
+        }
+    items_raw = _list_field(ledger_in, "items", errors, prefix="ledger.")
+    _list_field(ledger_in, "entries", errors, prefix="ledger.")
+    verification_in = _mapping_field(ledger_in, "verification", errors)
+    rows: list[dict[str, Any]] = []
+    for index, raw in enumerate(items_raw):
+        if not isinstance(raw, Mapping):
+            errors.append(f"ledger.items[{index}]: not an object")
+            continue
+        evidence_id = _text(raw.get("id") or raw.get("name"), 160)
+        if not evidence_id:
+            errors.append(f"ledger.items[{index}]: id is required")
+            continue
+        kind = _text(raw.get("kind") or raw.get("type"), 40).lower() or "other"
+        if kind not in KINDS:
+            kind = "other"
+        hash_ok_raw = raw.get("hash_ok")
+        if isinstance(hash_ok_raw, bool):
+            hash_ok = hash_ok_raw
+        else:
+            declared = _text(raw.get("declared_sha256"), 128).lower()
+            computed = _text(raw.get("computed_sha256"), 128).lower()
+            hash_ok = not (declared and computed) or declared == computed
+        rows.append(
+            {
+                "id": evidence_id,
+                "kind": kind,
+                "sha256": _hex64(raw.get("sha256")),
+                "bytes": _as_non_negative_int(raw.get("bytes", raw.get("size"))),
+                "collected_at": _text(raw.get("collected_at"), 40),
+                "sealed": _as_bool(raw.get("sealed")),
+                "hash_ok": hash_ok,
+            }
+        )
+    rows.sort(key=lambda row: (row["id"], row["collected_at"]))
+    mismatched = sorted({row["id"] for row in rows if not row["hash_ok"]})
+    returned = min(len(rows), MAX_DIGEST_ROWS)
+    verification_out = {
+        "valid": _as_bool(verification_in.get("valid")),
+        "checked": _as_non_negative_int(verification_in.get("checked")),
+        "first_bad": _optional_index(verification_in.get("first_bad")),
+        "head": _hex64(verification_in.get("head") or ledger_in.get("head")),
+    }
+    return {
+        "present": True,
+        "count": len(rows),
+        "total_bytes": sum(row["bytes"] for row in rows),
+        "valid": verification_out["valid"],
+        "checked": verification_out["checked"],
+        "first_bad": verification_out["first_bad"],
+        "head": verification_out["head"],
+        "mismatched_count": len(mismatched),
+        "mismatched_items": mismatched[:MAX_DIGEST_ROWS],
+        "mismatched_truncated": len(mismatched) > MAX_DIGEST_ROWS,
+        "rows": rows[:returned],
+        "returned": returned,
+        "truncated": len(rows) > returned,
+    }
+
+
+def _digest_custody(custody_in: Mapping[str, Any], errors: list[str]) -> dict[str, Any]:
+    if not custody_in:
+        return {
+            "present": False,
+            "count": 0,
+            "valid": False,
+            "checked": 0,
+            "first_bad": None,
+            "head": "",
+            "by_action": dict.fromkeys(CUSTODY_ACTIONS, 0),
+            "referenced_missing": {
+                "items": [],
+                "count": 0,
+                "returned": 0,
+                "truncated": False,
+            },
+        }
+    events = _list_field(custody_in, "events", errors, prefix="custody.")
+    _list_field(custody_in, "entries", errors, prefix="custody.")
+    verification_in = _mapping_field(custody_in, "verification", errors)
+    count = (
+        len(events)
+        if "events" in custody_in
+        else _as_non_negative_int(custody_in.get("count"))
+    )
+    by_action_in = _mapping_field(custody_in, "by_action", errors)
+    by_action = {
+        action: _as_non_negative_int(by_action_in.get(action))
+        for action in CUSTODY_ACTIONS
+    }
+    missing = _bounded_names(
+        custody_in.get("referenced_missing"),
+        field="custody.referenced_missing",
+        errors=errors,
+    )
+    return {
+        "present": True,
+        "count": count,
+        "valid": _as_bool(verification_in.get("valid")),
+        "checked": _as_non_negative_int(verification_in.get("checked")),
+        "first_bad": _optional_index(verification_in.get("first_bad")),
+        "head": _hex64(verification_in.get("head") or custody_in.get("head")),
+        "by_action": by_action,
+        "referenced_missing": missing,
+    }
+
+
+def _digest_attestation(
+    export_in: Mapping[str, Any], errors: list[str]
+) -> dict[str, Any]:
+    if not export_in:
+        return {
+            "present": False,
+            "valid": False,
+            "signer": "",
+            "name": "",
+            "algorithm": "",
+            "cryptographic": False,
+            "digest": "",
+            "manifest_items": 0,
+        }
+    raw_attestation = export_in.get("attestation")
+    if raw_attestation is None:
+        attestation_in: Mapping[str, Any] = {}
+    elif isinstance(raw_attestation, Mapping):
+        attestation_in = raw_attestation
+    else:
+        errors.append("export.attestation: must be an object")
+        attestation_in = {}
+    manifest_in = _mapping_field(export_in, "manifest", errors)
+    manifest_items = manifest_in.get("items")
+    manifest_count = 0
+    if manifest_items is not None:
+        if not isinstance(manifest_items, list):
+            errors.append("export.manifest.items: must be a list")
+        elif len(manifest_items) > MAX_SNAPSHOT_ROWS:
+            raise ValueError(f"export.manifest.items exceeds {MAX_SNAPSHOT_ROWS} rows")
+        else:
+            manifest_count = len(manifest_items)
+    return {
+        "present": bool(attestation_in),
+        "valid": _as_bool(export_in.get("verified")),
+        "signer": _text(attestation_in.get("signer"), 120),
+        "name": _text(attestation_in.get("name"), 60).lower(),
+        "algorithm": _text(attestation_in.get("algorithm"), 40).lower(),
+        "cryptographic": False,
+        "digest": _hex64(attestation_in.get("digest")),
+        "manifest_items": manifest_count,
+    }
+
+
+def _digest_import(imported_in: Any, errors: list[str]) -> dict[str, Any]:
+    if imported_in is None:
+        return {
+            "present": False,
+            "valid": None,
+            "as_of": "",
+            "engagement_id": "",
+            "checked": 0,
+            "ledger_valid": False,
+            "custody_valid": False,
+            "ledger_first_bad": None,
+            "custody_first_bad": None,
+            "missing_payloads": {
+                "items": [],
+                "count": 0,
+                "returned": 0,
+                "truncated": False,
+            },
+            "mismatched": {
+                "items": [],
+                "count": 0,
+                "returned": 0,
+                "truncated": False,
+            },
+            "bundle_sha256_ok": False,
+            "attestation_ok": False,
+            "items_count": 0,
+        }
+    if not isinstance(imported_in, Mapping):
+        errors.append("imported: must be an object")
+        return {
+            "present": False,
+            "valid": None,
+            "as_of": "",
+            "engagement_id": "",
+            "checked": 0,
+            "ledger_valid": False,
+            "custody_valid": False,
+            "ledger_first_bad": None,
+            "custody_first_bad": None,
+            "missing_payloads": {
+                "items": [],
+                "count": 0,
+                "returned": 0,
+                "truncated": False,
+            },
+            "mismatched": {
+                "items": [],
+                "count": 0,
+                "returned": 0,
+                "truncated": False,
+            },
+            "bundle_sha256_ok": False,
+            "attestation_ok": False,
+            "items_count": 0,
+        }
+    ledger_v = _mapping_field(imported_in, "ledger", errors)
+    custody_v = _mapping_field(imported_in, "custody", errors)
+    items_raw = imported_in.get("items")
+    items_count = 0
+    if items_raw is not None:
+        if not isinstance(items_raw, list):
+            errors.append("imported.items: must be a list")
+        elif len(items_raw) > MAX_SNAPSHOT_ROWS:
+            raise ValueError(f"imported.items exceeds {MAX_SNAPSHOT_ROWS} rows")
+        else:
+            items_count = len(items_raw)
+    return {
+        "present": True,
+        "valid": _optional_bool(imported_in.get("valid")),
+        "as_of": _text(imported_in.get("as_of"), 40),
+        "engagement_id": _text(imported_in.get("engagement_id"), 120),
+        "checked": _as_non_negative_int(imported_in.get("checked")),
+        "ledger_valid": _as_bool(ledger_v.get("valid")),
+        "custody_valid": _as_bool(custody_v.get("valid")),
+        "ledger_first_bad": _optional_index(ledger_v.get("first_bad")),
+        "custody_first_bad": _optional_index(custody_v.get("first_bad")),
+        "missing_payloads": _bounded_names(
+            imported_in.get("missing_payloads"),
+            field="imported.missing_payloads",
+            errors=errors,
+        ),
+        "mismatched": _bounded_names(
+            imported_in.get("mismatched"),
+            field="imported.mismatched",
+            errors=errors,
+        ),
+        "bundle_sha256_ok": _as_bool(imported_in.get("bundle_sha256_ok")),
+        "attestation_ok": _as_bool(imported_in.get("attestation_ok")),
+        "items_count": items_count,
+    }
+
+
+def _count_unique_items(value: Any, field: str, errors: list[str]) -> int:
+    if value is None:
+        return 0
+    if not isinstance(value, list):
+        errors.append(f"{field}: must be a list")
+        return 0
+    if len(value) > MAX_SNAPSHOT_ROWS:
+        raise ValueError(f"{field} exceeds {MAX_SNAPSHOT_ROWS} rows")
+    names: set[str] = set()
+    for raw in value:
+        if isinstance(raw, Mapping):
+            text = _text(raw.get("id") or raw.get("name"), 80).lower()
+        elif isinstance(raw, str):
+            text = _text(raw, 80).lower()
+        else:
+            text = ""
+        if text:
+            names.add(text)
+    return len(names)
+
+
+def _digest_field_kit(kit_in: Mapping[str, Any], errors: list[str]) -> dict[str, Any]:
+    empty_missing = {
+        "items": [],
+        "count": 0,
+        "returned": 0,
+        "truncated": False,
+    }
+    if not kit_in:
+        return {
+            "present": False,
+            "ready": False,
+            "required_count": len(KIT_REQUIRED),
+            "available_count": 0,
+            "extra_count": 0,
+            "missing_count": 0,
+            "missing": empty_missing,
+        }
+    raw_missing = kit_in.get("missing")
+    if raw_missing is None:
+        raw_missing = []
+    if not isinstance(raw_missing, list):
+        errors.append("field_kit.missing: must be a list")
+        raw_missing = []
+    elif len(raw_missing) > MAX_SNAPSHOT_ROWS:
+        raise ValueError(f"field_kit.missing exceeds {MAX_SNAPSHOT_ROWS} rows")
+    missing_ids: list[str] = []
+    for index, raw in enumerate(raw_missing):
+        if isinstance(raw, Mapping):
+            item_id = _text(raw.get("id") or raw.get("name"), 80).lower()
+        elif isinstance(raw, str):
+            item_id = _text(raw, 80).lower()
+        else:
+            errors.append(f"field_kit.missing[{index}]: must be a string or object")
+            continue
+        if not item_id:
+            errors.append(f"field_kit.missing[{index}]: id is required")
+            continue
+        if item_id not in _KIT_REQUIRED_IDS:
+            errors.append(f"field_kit.missing[{index}]: unknown required item")
+            continue
+        if item_id not in missing_ids:
+            missing_ids.append(item_id)
+    missing = _bounded_names(missing_ids)
+    return {
+        "present": True,
+        "ready": _as_bool(kit_in.get("ready")),
+        "required_count": len(KIT_REQUIRED),
+        "available_count": _count_unique_items(
+            kit_in.get("available"), "field_kit.available", errors
+        ),
+        "extra_count": _count_unique_items(
+            kit_in.get("extra"), "field_kit.extra", errors
+        ),
+        "missing_count": missing["count"],
+        "missing": missing,
+    }
+
+
+def build_digest(locker_result: Any, *, label: str = "") -> dict[str, Any]:
+    """Summarize a saved offline evidence-locker result for Markdown handoff.
+
+    Accepts a saved ``POST /api/source/evidence-locker`` result, raw JSON text,
+    a content envelope or ``None``. Only whitelisted fields leave this
+    function: raw payloads, paths, descriptions, tags, custody event values
+    and stray credential fields are dropped. Evidence rows carry identifiers
+    and safe integrity metadata only, chains are re-validated from supplied
+    booleans/first-bad indexes, cryptographic signing is forced false, and
+    rendered tables are capped at ``MAX_DIGEST_ROWS`` with malformed rows
+    counted/reported rather than fatal. Pure: no filesystem write, socket,
+    clock, process, network or model.
+    """
+    data = _parse_locker_snapshot(locker_result)
+    errors: list[str] = []
+    ledger_in = _mapping_field(data, "ledger", errors)
+    custody_in = _mapping_field(data, "custody", errors)
+    export_in = _mapping_field(data, "export", errors)
+    kit_in = _mapping_field(data, "field_kit", errors)
+    ledger = _digest_ledger(ledger_in, errors)
+    custody = _digest_custody(custody_in, errors)
+    attestation = _digest_attestation(export_in, errors)
+    imported = _digest_import(data.get("imported"), errors)
+    kit = _digest_field_kit(kit_in, errors)
+
+    bundle = data.get("bundle")
+    bundle_bytes = 0
+    if isinstance(bundle, Mapping):
+        try:
+            bundle_bytes = len(_canonical(bundle).encode("utf-8"))
+        except (TypeError, ValueError):
+            errors.append("bundle: not valid JSON data")
+
+    engagement_id = _text(data.get("engagement_id"), 120)
+    if not engagement_id:
+        for source in (
+            export_in.get("manifest"),
+            bundle,
+            data.get("imported"),
+        ):
+            if isinstance(source, Mapping) and source.get("engagement_id"):
+                engagement_id = _text(source.get("engagement_id"), 120)
+                if engagement_id:
+                    break
+    sandbox = _as_bool(data.get("sandbox"))
+    summary = {
+        "evidence_items": ledger["count"],
+        "evidence_bytes": ledger["total_bytes"],
+        "ledger_valid": ledger["valid"],
+        "hash_mismatches": ledger["mismatched_count"],
+        "mismatched_items": ledger["mismatched_items"],
+        "custody_events": custody["count"],
+        "custody_valid": custody["valid"],
+        "custody_missing_refs": custody["referenced_missing"]["count"],
+        "signer": attestation["name"] or HashAttestationSigner.name,
+        "attestation_valid": attestation["valid"],
+        "bundle_bytes": bundle_bytes,
+        "import_valid": imported["valid"],
+        "kit_missing": kit["missing_count"],
+        "kit_ready": kit["ready"],
+        "sandbox": sandbox,
+        "read_only": True,
+    }
+    return {
+        "label": str(label or ""),
+        "as_of": _text(data.get("as_of"), 40),
+        "engagement_id": engagement_id,
+        "ledger": ledger,
+        "custody": custody,
+        "attestation": attestation,
+        "import": imported,
+        "field_kit": kit,
+        "summary": summary,
+        "skipped_rows": len(errors),
+        "errors": errors[:MAX_REPORTED_ERRORS],
+        "errors_truncated": len(errors) > MAX_REPORTED_ERRORS,
+        "sandbox": sandbox,
+        "read_only": True,
+    }
+
+
+def _section(value: Any) -> Mapping[str, Any]:
+    return value if isinstance(value, Mapping) else {}
+
+
+def _render_names(
+    section: Mapping[str, Any], label: str, *, empty: str = "none"
+) -> list[str]:
+    items = section.get("items")
+    item_list = items if isinstance(items, list) else []
+    count = _as_non_negative_int(section.get("count", len(item_list)))
+    if not item_list:
+        return [f"- {label}: {empty}"]
+    text = ", ".join(_cell(item, 80) for item in item_list[:MAX_DIGEST_ROWS])
+    lines = [f"- {label} ({count}): {text}"]
+    if _as_bool(section.get("truncated")):
+        lines.append(f"- … more {label.lower()} omitted (showing {MAX_DIGEST_ROWS})")
+    return lines
+
+
+def render_digest(report: Mapping[str, Any]) -> str:
+    """Render a ``build_digest`` report as a bounded Markdown handoff."""
+    label = str(report.get("label") or "")
+    as_of = str(report.get("as_of") or "")
+    engagement_id = str(report.get("engagement_id") or "")
+    summary = _section(report.get("summary"))
+    ledger = _section(report.get("ledger"))
+    custody = _section(report.get("custody"))
+    attestation = _section(report.get("attestation"))
+    imported = _section(report.get("import"))
+    kit = _section(report.get("field_kit"))
+
+    title = "# Evidence locker digest"
+    if label:
+        title += f" — {_cell(label)}"
+    lines = [title, ""]
+    if label:
+        lines.append(f"- Label: `{_cell(label)}`")
+    if as_of:
+        lines.append(f"- As of: {_cell(as_of, 40)}")
+    lines.append(f"- Engagement: {_cell(engagement_id, 120) or 'unassigned'}")
+    lines += [
+        f"- Evidence: {_as_non_negative_int(summary.get('evidence_items'))} "
+        f"item(s), {_as_non_negative_int(summary.get('evidence_bytes'))} bytes; "
+        f"ledger valid {_yes_no(summary.get('ledger_valid'))}, hash mismatches "
+        f"{_as_non_negative_int(summary.get('hash_mismatches'))}",
+        f"- Custody: {_as_non_negative_int(summary.get('custody_events'))} "
+        f"event(s); chain valid {_yes_no(summary.get('custody_valid'))}, "
+        f"missing references {_as_non_negative_int(summary.get('custody_missing_refs'))}",
+    ]
+    if _as_bool(attestation.get("present")):
+        lines.append(
+            f"- Attestation: valid {_yes_no(attestation.get('valid'))} "
+            f"({_cell(attestation.get('name') or 'none', 60)} by "
+            f"{_cell(attestation.get('signer') or 'operator', 120)})"
+        )
+    else:
+        lines.append("- Attestation: not supplied")
+    if _as_bool(imported.get("present")):
+        import_valid = imported.get("valid")
+        import_label = "unknown" if import_valid is None else _yes_no(import_valid)
+        lines.append(f"- Air-gap import: valid {import_label}")
+    else:
+        lines.append("- Air-gap import: not supplied")
+    lines.append(
+        f"- Field kit: {'ready' if _as_bool(kit.get('ready')) else 'not ready'} "
+        f"({_as_non_negative_int(summary.get('kit_missing'))} missing)"
+    )
+    lines.append(
+        "- Read-only: operator-supplied evidence metadata only — no filesystem "
+        "write, payload, custody event value, clock, network, model or "
+        "credential material"
+    )
+
+    lines += ["", "## Ledger", ""]
+    if not _as_bool(ledger.get("present")):
+        lines.append("Ledger not supplied.")
+    else:
+        first_bad = ledger.get("first_bad")
+        first_bad_text = "none" if first_bad is None else str(first_bad)
+        head = _cell(ledger.get("head"), 64)
+        lines += [
+            f"- Valid: {_yes_no(ledger.get('valid'))} "
+            f"(checked {_as_non_negative_int(ledger.get('checked'))}, "
+            f"first bad {first_bad_text})",
+            f"- Head: `{head}`" if head else "- Head: none",
+            f"- Items: {_as_non_negative_int(ledger.get('count'))} "
+            f"(returned {_as_non_negative_int(ledger.get('returned'))}, "
+            f"truncated {_yes_no(ledger.get('truncated'))})",
+        ]
+        rows = ledger.get("rows")
+        row_list = rows if isinstance(rows, list) else []
+        if not row_list:
+            lines.append("No evidence items recorded.")
+        else:
+            headers = (
+                "id",
+                "kind",
+                "sha256",
+                "bytes",
+                "collected_at",
+                "sealed",
+            )
+            lines.append("| " + " | ".join(headers) + " |")
+            lines.append("| " + " | ".join("---" for _ in headers) + " |")
+            for row in row_list[:MAX_DIGEST_ROWS]:
+                if not isinstance(row, Mapping):
+                    continue
+                cells = [
+                    _cell(row.get("id"), 160),
+                    _cell(row.get("kind"), 40),
+                    _cell(row.get("sha256"), 64),
+                    str(_as_non_negative_int(row.get("bytes"))),
+                    _cell(row.get("collected_at"), 40),
+                    _yes_no(row.get("sealed")),
+                ]
+                lines.append("| " + " | ".join(cells) + " |")
+            count = _as_non_negative_int(ledger.get("count"))
+            returned = _as_non_negative_int(ledger.get("returned"))
+            if count > returned:
+                lines.append(f"- … {count - returned} more item(s) omitted")
+        mismatches = _section(ledger)
+        mismatch_count = _as_non_negative_int(mismatches.get("mismatched_count"))
+        if mismatch_count:
+            mismatch_items = mismatches.get("mismatched_items")
+            mismatch_list = mismatch_items if isinstance(mismatch_items, list) else []
+            text = ", ".join(_cell(item, 80) for item in mismatch_list)
+            if text:
+                lines.append(f"- Mismatched items ({mismatch_count}): {text}")
+            if _as_bool(mismatches.get("mismatched_truncated")):
+                lines.append("- … more mismatched items omitted")
+
+    lines += ["", "## Custody", ""]
+    if not _as_bool(custody.get("present")):
+        lines.append("Custody chain not supplied.")
+    else:
+        first_bad = custody.get("first_bad")
+        first_bad_text = "none" if first_bad is None else str(first_bad)
+        head = _cell(custody.get("head"), 64)
+        lines += [
+            f"- Valid: {_yes_no(custody.get('valid'))} "
+            f"(checked {_as_non_negative_int(custody.get('checked'))}, "
+            f"first bad {first_bad_text})",
+            f"- Head: `{head}`" if head else "- Head: none",
+            f"- Events: {_as_non_negative_int(custody.get('count'))}",
+        ]
+        by_action = _section(custody.get("by_action"))
+        action_text = ", ".join(
+            f"{action} {_as_non_negative_int(by_action.get(action))}"
+            for action in CUSTODY_ACTIONS
+            if _as_non_negative_int(by_action.get(action)) > 0
+        )
+        lines.append(f"- By action: {action_text or 'none'}")
+        lines += _render_names(
+            _section(custody.get("referenced_missing")),
+            "Missing references",
+        )
+
+    lines += ["", "## Attestation", ""]
+    if not _as_bool(attestation.get("present")):
+        lines.append("Attestation not supplied.")
+    else:
+        digest = _cell(attestation.get("digest"), 64)
+        lines += [
+            f"- Valid: {_yes_no(attestation.get('valid'))}",
+            f"- Signer: {_cell(attestation.get('signer') or 'operator', 120)}",
+            f"- Name: {_cell(attestation.get('name') or 'none', 60)}",
+            f"- Algorithm: {_cell(attestation.get('algorithm') or 'none', 40)}",
+            "- Cryptographic signature: no",
+            f"- Manifest items: {_as_non_negative_int(attestation.get('manifest_items'))}",
+            f"- Digest: `{digest}`" if digest else "- Digest: none",
+        ]
+
+    lines += ["", "## Air-gap import", ""]
+    if not _as_bool(imported.get("present")):
+        lines.append("No imported bundle was verified.")
+    else:
+        import_valid = imported.get("valid")
+        import_label = "unknown" if import_valid is None else _yes_no(import_valid)
+        lines += [
+            f"- Valid: {import_label}",
+            f"- Checked items: {_as_non_negative_int(imported.get('checked'))}",
+            f"- Ledger valid: {_yes_no(imported.get('ledger_valid'))}, "
+            f"custody valid: {_yes_no(imported.get('custody_valid'))}",
+            f"- Bundle digest ok: {_yes_no(imported.get('bundle_sha256_ok'))}, "
+            f"attestation ok: {_yes_no(imported.get('attestation_ok'))}",
+        ]
+        import_as_of = _text(imported.get("as_of"), 40)
+        if import_as_of:
+            lines.append(f"- Imported as of: {_cell(import_as_of, 40)}")
+        import_engagement = _text(imported.get("engagement_id"), 120)
+        if import_engagement:
+            lines.append(f"- Imported engagement: {_cell(import_engagement, 120)}")
+        lines += _render_names(
+            _section(imported.get("missing_payloads")),
+            "Missing payloads",
+        )
+        lines += _render_names(
+            _section(imported.get("mismatched")),
+            "Mismatched items",
+        )
+
+    lines += ["", "## Field kit", ""]
+    if not _as_bool(kit.get("present")):
+        lines.append("Field kit not supplied.")
+    else:
+        lines += [
+            f"- Ready: {_yes_no(kit.get('ready'))}",
+            f"- Required: {_as_non_negative_int(kit.get('required_count'))}, "
+            f"available: {_as_non_negative_int(kit.get('available_count'))}, "
+            f"extra: {_as_non_negative_int(kit.get('extra_count'))}",
+        ]
+        missing = _section(kit.get("missing"))
+        items = missing.get("items")
+        item_list = items if isinstance(items, list) else []
+        missing_count = _as_non_negative_int(missing.get("count", len(item_list)))
+        if not item_list:
+            lines.append("- Missing: none")
+        else:
+            parts = []
+            for item in item_list[:MAX_DIGEST_ROWS]:
+                item_id = str(item)
+                label_text = _KIT_LABELS.get(item_id, "")
+                rendered = _cell(item_id, 80)
+                if label_text:
+                    rendered += f" ({_cell(label_text, 80)})"
+                parts.append(rendered)
+            lines.append(f"- Missing ({missing_count}): " + ", ".join(parts))
+            if _as_bool(missing.get("truncated")):
+                lines.append(
+                    f"- … more missing items omitted (showing {MAX_DIGEST_ROWS})"
+                )
+
+    skipped = _as_non_negative_int(report.get("skipped_rows"))
+    if skipped:
+        lines += ["", f"## Skipped rows ({skipped})", ""]
+        errors = report.get("errors") or []
+        for error in errors[:MAX_REPORTED_ERRORS]:
+            lines.append(f"- {_cell(error)}")
+        if report.get("errors_truncated"):
+            lines.append(f"- … {skipped - MAX_REPORTED_ERRORS} more omitted")
+
+    return "\n".join(lines).rstrip() + "\n"

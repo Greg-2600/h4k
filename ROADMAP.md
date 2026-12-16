@@ -1228,11 +1228,28 @@ sandboxed (D5/D24). None is claimed by an open PR.
       Selenium `test_evidence_locker_ui.py`. Pure UI over the offline
       endpoint — no filesystem writes, execution, persistence, clock, network
       or raw payload/custody/credential values rendered.)
-- [ ] **Evidence locker Markdown digest** [debt] — render a saved offline
+- [x] **Evidence locker Markdown digest** [debt] — render a saved offline
       evidence-locker result (integrity summary, ledger/custody verification,
       attestation, import result and field-kit gaps) as a bounded pastable
       Markdown handoff with evidence ids only; pure offline, no filesystem
       write, payload, custody value or credential material.
+      (done: `services/evidence_locker.py` `build_digest(value, label=)` +
+      `render_digest(report)` accept a saved
+      `POST /api/source/evidence-locker` result, raw JSON text, a content
+      envelope or `None`, whitelist integrity summary, ledger/custody
+      verification, attestation, air-gap import result and field-kit gaps
+      (evidence identifiers and safe integrity metadata only — payloads, paths,
+      descriptions, custodians, tags, raw custody events, notes and stray
+      credential fields dropped; cryptographic signing forced false),
+      deterministically sort/escape rows, cap tables at 40 rows and reported
+      errors at 20 with omitted notes, and report malformed rows; `POST
+      /api/source/evidence-locker/digest` (400 bad JSON/shape, 422 schema)
+      returns `markdown` + `h4k-evidence-locker.md` + summary/ledger/custody/
+      attestation/import/field-kit counts/`read_only` and touches no filesystem
+      write or read, payload, custody event value, store, clock, network, model
+      or credential material; unit + API `test_evidence_locker*`. Offline only —
+      no filesystem write, payload, custody value, clock, network or credential
+      material.)
 - [ ] **NTLM relay lab plan UI card** [wow] — wire the existing offline
       receipt-only NTLM relay lab plan (`mitm6` + `ntlmrelayx` + `secretsdump`
       argv, explicit targets and cancellation) into a native Recon card with
