@@ -231,6 +231,24 @@
           </div>
         </div>
         <div class="card">
+          <div class="card-head"><h2>Evidence locker</h2><span class="spacer"></span><span class="muted">ledger + custody + manifest + air-gap · offline</span></div>
+          <div class="card-body">
+            <div class="row">
+              <input type="text" id="evidence-locker-host" data-testid="evidence-locker-host" value="127.0.0.1" title="Host label for ledger rows (nothing is sent here)" />
+              <input type="text" id="evidence-locker-as-of" data-testid="evidence-locker-as-of" placeholder="as of YYYY-MM-DD (optional)" title="As-of date for the ledger; defaults to the latest supplied evidence or custody date" />
+              <input type="text" id="evidence-locker-kit" data-testid="evidence-locker-kit" class="grow" placeholder="field-kit item ids (comma or newline separated)" title="Offline field-kit item ids to check" />
+              <button class="btn primary" id="btn-evidence-locker" data-testid="btn-evidence-locker" title="Build the offline evidence ledger, custody chain and manifest">Run evidence locker</button>
+              <span class="muted" id="evidence-locker-status" data-testid="evidence-locker-status"></span>
+            </div>
+            <div class="row">
+              <textarea id="evidence-locker-evidence" data-testid="evidence-locker-evidence" rows="2" class="grow" placeholder='Evidence JSON: [{"id": "pcap-1", "kind": "pcap", "data": {"frames": 1}, "collected_at": "2020-02-01"}]'></textarea>
+              <textarea id="evidence-locker-custody" data-testid="evidence-locker-custody" rows="2" class="grow" placeholder='Custody JSON: [{"evidence_id": "pcap-1", "ts": "2020-02-01", "action": "collected", "actor": "alice"}]'></textarea>
+            </div>
+            <textarea id="evidence-locker-bundle" data-testid="evidence-locker-bundle" rows="2" class="grow" placeholder='Air-gap bundle JSON to verify on import (optional)'></textarea>
+            <div id="evidence-locker-body" data-testid="evidence-locker-body" class="muted">Paste evidence and/or custody JSON to hash, chain and verify offline. Nothing is written, uploaded or sent, and raw payload or custody values are never rendered.</div>
+          </div>
+        </div>
+        <div class="card">
           <div class="card-head"><h2>SMB shares</h2><span class="spacer"></span><span class="muted">read-only enum · opt-in</span></div>
           <div class="card-body">
             <div class="row">
@@ -1160,6 +1178,7 @@
         <div class="cmd-item" data-cmd="suppress" data-tab="recon" data-btn="btn-suppress"><span>Recon: suppress a finding</span></div>
         <div class="cmd-item" data-cmd="findingworkflow" data-tab="recon" data-btn="btn-finding-workflow"><span>Recon: offline finding workflow board</span></div>
         <div class="cmd-item" data-cmd="findingworkflowdigest" data-tab="recon" data-btn="btn-finding-workflow-digest"><span>Recon: finding workflow board Markdown digest</span></div>
+        <div class="cmd-item" data-cmd="evidencelocker" data-tab="recon" data-btn="btn-evidence-locker"><span>Recon: offline evidence locker + custody chain</span></div>
         <div class="cmd-item" data-cmd="findingsdelta" data-tab="recon" data-btn="btn-vulns-delta"><span>Recon: diff two findings CSV exports</span></div>
         <div class="cmd-item" data-cmd="findingsdeltadigest" data-tab="recon" data-btn="btn-vulns-delta-digest"><span>Recon: findings CSV delta as Markdown digest</span></div>
         <div class="cmd-item" data-cmd="findingsjsondelta" data-tab="recon" data-btn="btn-vulns-json-delta"><span>Recon: diff two findings JSON exports</span></div>

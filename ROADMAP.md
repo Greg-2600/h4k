@@ -1215,7 +1215,26 @@ sandboxed (D5/D24). None is claimed by an open PR.
       filter + explicit cancellation) over supplied interface/domain inputs
       with public-target lab-escape checks, scope-enforced ledger output and no
       live listener by default; sandbox canned.
-- [ ] **Evidence locker UI card** [wow] — wire the existing offline evidence
+- [x] **Evidence locker UI card** [wow] — wire the existing offline evidence
       locker / custody chain / manifest / air-gap import checks into a native
       Recon card with payload and custody paste boxes, integrity readout and
       no filesystem writes; pure UI over the offline endpoint, sandbox canned.
+      (done: Recon → Evidence locker gains `evidence-locker-host`/`as-of`/kit
+      inputs, evidence/custody/air-gap bundle JSON boxes and a "Run evidence
+      locker" button plus a compact integrity readout (ledger/custody validity,
+      hash mismatches, missing references, attestation, import verification and
+      kit gaps) over `POST /api/source/evidence-locker`, with palette entry
+      `evidencelocker`; static UI contract in `test_evidence_locker.py` and
+      Selenium `test_evidence_locker_ui.py`. Pure UI over the offline
+      endpoint — no filesystem writes, execution, persistence, clock, network
+      or raw payload/custody/credential values rendered.)
+- [ ] **Evidence locker Markdown digest** [debt] — render a saved offline
+      evidence-locker result (integrity summary, ledger/custody verification,
+      attestation, import result and field-kit gaps) as a bounded pastable
+      Markdown handoff with evidence ids only; pure offline, no filesystem
+      write, payload, custody value or credential material.
+- [ ] **NTLM relay lab plan UI card** [wow] — wire the existing offline
+      receipt-only NTLM relay lab plan (`mitm6` + `ntlmrelayx` + `secretsdump`
+      argv, explicit targets and cancellation) into a native Recon card with
+      interface/domain/DC/target inputs, argv and lab-escape readout; pure UI
+      over the offline endpoint, no execution or credential material.
