@@ -99,7 +99,12 @@ target input + mode/depth, Scan, Neighbors (ARP), passive auto-scan state
 + **Password attacks** — services worth trying, driven by verified cred families.
 + **Fuzz lab** — lab-only black-box fuzzing of a service you own, with crash reproduce output.
 + **Container surfaces** — inventory Docker/containerd/kubelet runtimes,
-  then fuzz one surface you own (job-based, candidates stream in).
+  then fuzz one surface you own (job-based, candidates stream in). The
+  Docker socket guard row audits the local runtime read-only or an optional
+  pasted exposure snapshot (sockets, group membership, `DOCKER_HOST`, daemon
+  listeners) and shows the 0-100 score, severity counts, findings and their
+  hardening policy. No daemon socket is opened, and supplied snapshot values
+  or `DOCKER_HOST` userinfo are never rendered.
 
 ### 4. Pivot — turn one shell into many
 

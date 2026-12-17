@@ -517,11 +517,12 @@
             <textarea id="rbac-docs" data-testid="rbac-docs" rows="3" class="grow" placeholder="Paste Role/ClusterRole/Binding YAML here (offline analysis, nothing contacts a cluster)"></textarea>
             <div id="rbac-body" data-testid="rbac-body" class="muted">Flags * verbs, secret reads, escalate/bind, pod create, and over-broad bindings.</div>
             <div class="row">
-              <input type="text" id="dg-host" data-testid="dg-host" value="127.0.0.1" title="Host label for the ledger entry (the audit inspects this runtime read-only)" />
+              <input type="text" id="dg-host" data-testid="dg-host" value="127.0.0.1" title="Host label for the ledger entry (the audit inspects this runtime read-only unless a snapshot is pasted)" />
               <button class="btn" id="btn-docker-guard" data-testid="btn-docker-guard">Audit socket</button>
-              <span class="muted" id="dg-status" data-testid="dg-status"></span>
+              <span class="muted" id="dg-status" data-testid="dg-status">idle</span>
             </div>
-            <div id="dg-body" data-testid="dg-body" class="muted">Read-only: stats daemon sockets, docker-group membership and DOCKER_HOST; every finding ships a hardening policy.</div>
+            <textarea id="dg-snapshot" data-testid="dg-snapshot" rows="2" class="grow" placeholder='Optional exposure snapshot JSON (offline review of another machine; leave blank for the read-only local probe): {"sockets":[{"path":"/var/run/docker.sock","present":true,"is_socket":true,"world_writable":false}],"docker_group_member":false,"docker_host":"unix:///var/run/docker.sock","daemon":{"hosts":["tcp://0.0.0.0:2375"],"tls":false}}'></textarea>
+            <div id="dg-body" data-testid="dg-body" class="muted">Read-only: stats daemon sockets, docker-group membership and DOCKER_HOST, or audits a pasted snapshot offline; every finding ships a hardening policy. Nothing opens a daemon socket.</div>
         <div class="row">
           <input type="text" id="taint-host" data-testid="taint-host" value="127.0.0.1" title="Host label for the ledger entry (analysis is offline)" />
           <button class="btn" id="btn-taint-scan" data-testid="btn-taint-scan">Scan taint</button>

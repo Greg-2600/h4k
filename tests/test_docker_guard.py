@@ -477,3 +477,43 @@ def test_router_real_analysis_scope_and_bad_input(
     assert out_of_scope.status_code == 200
     assert out_of_scope.json()["ingested"] == 0
     assert out_of_scope.json()["skipped_out_of_scope"] == ["203.0.113.9"]
+
+
+def test_ui_exposes_the_docker_guard_snapshot_card() -> None:
+    from pathlib import Path
+
+    web = Path(__file__).resolve().parents[1] / "h4k" / "web"
+    html = (web / "index.html").read_text(encoding="utf-8")
+    js = (web / "app.js").read_text(encoding="utf-8")
+
+    assert 'id="btn-docker-guard"' in html
+    assert 'data-testid="btn-docker-guard"' in html
+    for ident in ("dg-host", "dg-snapshot", "dg-status", "dg-body"):
+        assert f'id="{ident}"' in html
+        assert f'data-testid="{ident}"' in html
+    assert "optional exposure snapshot json" in html.lower()
+    assert "nothing opens a daemon socket" in html.lower()
+    assert "$('btn-docker-guard').addEventListener('click', auditDockerGuard)" in js
+    assert "'/api/docker/guard'" in js
+    assert "body.snapshot = snapshot" in js
+    assert 'data-testid="dg-result"' in js
+    assert 'data-testid="dg-finding"' in js
+    assert "snapshot must be valid JSON" in js
+    assert "snapshot must be a JSON object" in js
+    assert 'data-cmd="dockerguard"' in html
+    # Readout renders score, counts, static findings and policy only — never
+    # the supplied snapshot's raw docker_host/daemon/socket values or evidence.
+    render_js = js.split("function renderDockerGuard")[1].split(
+        "async function auditDockerGuard"
+    )[0]
+    for forbidden in (
+        "docker_host",
+        "daemon_hosts",
+        "sockets",
+        "evidence",
+        "endpoint",
+        "limitations",
+        "recommendations",
+        "rawSnapshot",
+    ):
+        assert forbidden not in render_js

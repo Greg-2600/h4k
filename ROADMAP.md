@@ -1266,11 +1266,22 @@ sandboxed (D5/D24). None is claimed by an open PR.
       and Selenium `test_ntlm_relay_ui.py`. Pure UI over the offline endpoint —
       nothing is executed or written, and credential material is never accepted
       or rendered.)
-- [ ] **Docker socket guard UI card** [wow] — wire the existing offline
+- [x] **Docker socket guard UI card** [wow] — wire the existing offline
       socket-exposure audit and hardening policy
       (`POST /api/docker/guard`) into the Container surfaces card with a
       supplied snapshot paste box, finding/policy readout and score; pure UI
       over the offline endpoint, no daemon call or socket open.
+      (done: Exploit → Container surfaces gains `dg-snapshot` for an optional
+      exposure snapshot JSON plus the existing `dg-host` / **Audit socket**
+      control; snapshots are validated client-side as a JSON object before
+      `POST /api/docker/guard`, and the readout shows the 0-100 score,
+      guarded/finding/severity counts, reachable-socket count, ledger/sandbox
+      state and static finding rows with severity, kind, CWE and hardening
+      policy. Raw snapshot values, `DOCKER_HOST` userinfo, evidence and
+      recommendations are never rendered, and nothing calls the daemon or
+      opens a socket; palette entry `dockerguard`; static UI contract in
+      `test_docker_guard.py` and Selenium `test_docker_guard_ui.py`. Pure UI
+      over the offline endpoint — no daemon call or socket open.)
 - [x] **Cache deception + host-header poisoning UI card** [wow] — wire the
       existing offline cache/host-header audit
       (`POST /api/source/cache-host-audit`) into a native Recon card with
