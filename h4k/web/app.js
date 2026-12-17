@@ -2275,7 +2275,7 @@ async function runCacheHostAudit() {
     return;
   }
   $('cache-host-audit-body').textContent = 'auditing cache/host observations (offline)…';
-  $('cache-host-audit-status').textContent = '';
+  $('cache-host-audit-status').textContent = 'auditing…';
   try {
     const engId = await currentEngagementId();
     const res = await apiOrThrow('/api/source/cache-host-audit', {
