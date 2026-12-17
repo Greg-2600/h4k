@@ -1655,6 +1655,99 @@ async function diffAssetInventoryCsvDigest() {
   } catch (e) { $('asset-delta-body').textContent = `asset digest failed: ${e.message}`; }
 }
 
+function parseSnapshotBox(id, label) {
+  const raw = ($(id)?.value || '').trim();
+  if (!raw) throw new Error(`paste the ${label} snapshot first`);
+  let value;
+  try { value = JSON.parse(raw); } catch { throw new Error(`${label} snapshot must be valid JSON`); }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error(`${label} snapshot must be a JSON object`);
+  }
+  return value;
+}
+
+function collectSnapshotPair() {
+  return {
+    before: parseSnapshotBox('snapshot-diff-before', 'before'),
+    after: parseSnapshotBox('snapshot-diff-after', 'after'),
+  };
+}
+
+function snapshotSummaryText(res) {
+  const s = res.summary || {};
+  const p = res.paths || {};
+  return [
+    `hosts +${s.hosts_added || 0}/-${s.hosts_removed || 0}/~${s.hosts_changed || 0}`,
+    `services +${s.services_added || 0}/-${s.services_removed || 0}/~${s.services_changed || 0}`,
+    `findings +${s.vulns_added || 0}/cleared ${s.vulns_cleared || 0}/re-rated ${s.vulns_changed || 0}`,
+    `verified creds +${s.credentials_added || 0}/-${s.credentials_removed || 0}`,
+    `objectives +${s.crown_jewels_added || 0}/-${s.crown_jewels_removed || 0}`,
+    `paths delta ${Number(p.paths_delta || 0) >= 0 ? '+' : ''}${Number(p.paths_delta || 0)}`,
+    `score delta ${Number(p.score_delta || 0) >= 0 ? '+' : ''}${Number(p.score_delta || 0)}`,
+  ];
+}
+
+function renderSnapshotDiff(res) {
+  const summary = snapshotSummaryText(res).join(' · ');
+  const hosts = res.hosts || {};
+  const vulns = res.vulns || {};
+  const rows = [];
+  for (const host of (hosts.added || []).slice(0, 6)) rows.push(`host added ${host}`);
+  for (const host of (hosts.removed || []).slice(0, 6)) rows.push(`host removed ${host}`);
+  for (const row of (vulns.added || []).slice(0, 6)) rows.push(`finding added ${row.name} @ ${row.host} (${row.severity || '?'})`);
+  for (const row of (vulns.cleared || []).slice(0, 6)) rows.push(`finding cleared ${row.name} @ ${row.host} (${row.severity || '?'})`);
+  const html = rows.map((line) => `<div data-testid="snapshot-diff-row">${esc(line)}</div>`).join('');
+  $('snapshot-diff-body').innerHTML = `<div data-testid="snapshot-diff-result">${esc(`${res.changed ? 'changes found' : 'no changes'} · ${summary}`)}</div>${html}`;
+  const state = `${res.changed ? 'changed' : 'unchanged'} · hosts +${(res.summary || {}).hosts_added || 0}/-${(res.summary || {}).hosts_removed || 0}/~${(res.summary || {}).hosts_changed || 0}`;
+  $('snapshot-diff-status').textContent = state;
+  return state;
+}
+
+async function diffEngagementSnapshots() {
+  let body;
+  try { body = collectSnapshotPair(); } catch (e) {
+    $('snapshot-diff-body').textContent = e.message;
+    $('snapshot-diff-status').textContent = 'invalid snapshot';
+    log(`snapshot diff: ${e.message}`, 'warn');
+    return;
+  }
+  $('snapshot-diff-body').textContent = 'diffing engagement snapshots (offline)…';
+  $('snapshot-diff-status').textContent = 'diffing…';
+  try {
+    const res = await apiOrThrow('/api/engagement/snapshot-diff', { method: 'POST', body });
+    const state = renderSnapshotDiff(res);
+    log(`snapshot diff: ${state}`, 'success');
+  } catch (e) {
+    $('snapshot-diff-body').textContent = `snapshot diff failed: ${e.message}`;
+    $('snapshot-diff-status').textContent = 'failed';
+    log(`snapshot diff failed: ${e.message}`, 'error');
+  }
+}
+
+async function downloadSnapshotDiffDigest() {
+  let body;
+  try { body = collectSnapshotPair(); } catch (e) {
+    $('snapshot-diff-body').textContent = e.message;
+    $('snapshot-diff-status').textContent = 'invalid snapshot';
+    log(`snapshot diff digest: ${e.message}`, 'warn');
+    return;
+  }
+  $('snapshot-diff-body').textContent = 'rendering snapshot diff digest (offline)…';
+  $('snapshot-diff-status').textContent = 'rendering…';
+  try {
+    const res = await apiOrThrow('/api/engagement/snapshot-diff/digest', { method: 'POST', body });
+    downloadText(res.filename || 'h4k-snapshot-diff.md', res.markdown || '', 'text/markdown');
+    const summary = snapshotSummaryText(res).join(' · ');
+    $('snapshot-diff-body').innerHTML = `<div data-testid="snapshot-diff-digest-done">${esc(`downloaded ${res.filename || 'h4k-snapshot-diff.md'} — ${summary}`)}</div>`;
+    $('snapshot-diff-status').textContent = 'digest downloaded';
+    log(`snapshot diff digest: ${res.filename || 'h4k-snapshot-diff.md'}`, 'success');
+  } catch (e) {
+    $('snapshot-diff-body').textContent = `snapshot diff digest failed: ${e.message}`;
+    $('snapshot-diff-status').textContent = 'failed';
+    log(`snapshot diff digest failed: ${e.message}`, 'error');
+  }
+}
+
 async function auditSnmp() {
   const host = $('snmp-host').value.trim() || '127.0.0.1';
   const observations = $('snmp-obs').value;
@@ -4240,6 +4333,8 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-evidence-locker').addEventListener('click', runEvidenceLocker);
   $('btn-ntlm-relay-plan').addEventListener('click', runNtlmRelayPlan);
   $('btn-cache-host-audit').addEventListener('click', runCacheHostAudit);
+  $('btn-snapshot-diff').addEventListener('click', diffEngagementSnapshots);
+  $('btn-snapshot-diff-digest').addEventListener('click', downloadSnapshotDiffDigest);
   $('btn-vulns-json-delta').addEventListener('click', diffFindingsJson);
   $('btn-vulns-json-delta-digest').addEventListener('click', diffFindingsJsonDigest);
   $('btn-assets-csv').addEventListener('click', downloadAssetInventoryCsv);
