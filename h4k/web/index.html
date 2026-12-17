@@ -394,6 +394,18 @@
           </div>
         </div>
         <div class="card">
+          <div class="card-head"><h2>Nmap XML import</h2><span class="spacer"></span><span class="muted">offline nmap -oX → asset graph</span></div>
+          <div class="card-body">
+            <textarea id="nmap-import-xml" data-testid="nmap-import-xml" rows="3" class="grow" placeholder="Paste an nmap -oX XML export (or choose a file below)"></textarea>
+            <div class="row">
+              <input type="file" id="nmap-import-file" data-testid="nmap-import-file" accept=".xml,text/xml,application/xml" title="Or choose an nmap -oX XML file" />
+              <button class="btn primary" id="btn-nmap-import" data-testid="btn-nmap-import" title="Import pasted or chosen nmap XML into the active engagement offline">Import XML</button>
+              <span class="muted" id="nmap-import-status" data-testid="nmap-import-status">idle</span>
+            </div>
+            <div id="nmap-import-body" data-testid="nmap-import-body" class="muted">Import an nmap XML export offline into the active engagement: down and out-of-scope hosts are skipped and reported, and open services are upserted idempotently. No nmap process, network, file read or clock runs, and raw XML is never rendered.</div>
+          </div>
+        </div>
+        <div class="card">
           <div class="card-head"><h2>Web assessment</h2><span class="spacer"></span><span class="muted">nikto + gobuster + nuclei · opt-in</span></div>
           <div class="card-body">
             <div class="row">
@@ -1229,6 +1241,7 @@
         <div class="cmd-item" data-cmd="cachehostaudit" data-tab="recon" data-btn="btn-cache-host-audit"><span>Recon: offline cache deception + host-header audit</span></div>
         <div class="cmd-item" data-cmd="snapshotdiff" data-tab="recon" data-btn="btn-snapshot-diff"><span>Recon: offline engagement snapshot diff</span></div>
         <div class="cmd-item" data-cmd="snapshotdiffdigest" data-tab="recon" data-btn="btn-snapshot-diff-digest"><span>Recon: engagement snapshot diff Markdown digest</span></div>
+        <div class="cmd-item" data-cmd="nmapimport" data-tab="recon" data-btn="btn-nmap-import"><span>Recon: import nmap -oX XML into the active engagement (offline)</span></div>
         <div class="cmd-item" data-cmd="spider" data-tab="recon" data-btn="btn-spider"><span>Recon: DAST spider crawl (same-origin + auth)</span></div>
         <div class="cmd-item" data-cmd="ssrfprobe" data-tab="recon" data-btn="btn-ssrf-probe"><span>Recon: SSRF metadata pack (opt-in)</span></div>
         <div class="cmd-item" data-cmd="jwttest" data-tab="recon" data-btn="btn-jwt-test"><span>Recon: JWT audit + alg-confusion</span></div>

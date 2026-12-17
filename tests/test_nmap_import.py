@@ -350,3 +350,48 @@ def test_api_upload_size_limit(client, monkeypatch: pytest.MonkeyPatch) -> None:
     )
     assert r.status_code == 400
     assert "too large" in r.json()["detail"]
+
+
+def test_ui_exposes_the_nmap_import_card() -> None:
+    from pathlib import Path
+
+    web = Path(__file__).resolve().parents[1] / "h4k" / "web"
+    html = (web / "index.html").read_text(encoding="utf-8")
+    js = (web / "app.js").read_text(encoding="utf-8")
+
+    assert 'id="btn-nmap-import"' in html
+    assert 'data-testid="btn-nmap-import"' in html
+    for ident in (
+        "nmap-import-xml",
+        "nmap-import-file",
+        "nmap-import-status",
+        "nmap-import-body",
+    ):
+        assert f'id="{ident}"' in html
+        assert f'data-testid="{ident}"' in html
+    assert "raw xml is never rendered" in html.lower()
+    assert "$('btn-nmap-import').addEventListener('click', importNmapXml)" in js
+    assert "/nmap/import/upload" in js
+    assert "/nmap/import" in js
+    assert "new Blob(" in js
+    assert "multipart/form-data; boundary=" in js
+    assert 'data-testid="nmap-import-result"' in js
+    assert 'data-testid="nmap-import-row"' in js
+    assert "paste nmap XML or choose a file first" in js
+    assert 'data-cmd="nmapimport"' in html
+    # Readout renders counts plus skipped host addresses only — never raw XML,
+    # service product/version strings, scripts or other supplied fields.
+    render_js = js.split("function renderNmapImport")[1].split(
+        "async function postNmapXmlUpload"
+    )[0]
+    for forbidden in (
+        "xml",
+        "product",
+        "version",
+        "extrainfo",
+        "hostname",
+        "vendor",
+        "mac",
+        "script",
+    ):
+        assert forbidden not in render_js

@@ -1748,6 +1748,70 @@ async function downloadSnapshotDiffDigest() {
   }
 }
 
+const MAX_NMAP_IMPORT_ROWS = 12;
+
+function renderNmapImport(res) {
+  const added = res.added || {};
+  const skippedScope = res.skipped_out_of_scope || [];
+  const skippedDown = res.skipped_down || [];
+  const counts = `parsed ${res.parsed_hosts || 0} host(s) · +${added.assets || 0} asset(s) · +${added.services || 0} service(s) · ${skippedScope.length} out-of-scope · ${skippedDown.length} down`;
+  const rows = [];
+  for (const host of skippedScope.slice(0, MAX_NMAP_IMPORT_ROWS)) rows.push(`skipped out-of-scope ${host}`);
+  for (const host of skippedDown.slice(0, MAX_NMAP_IMPORT_ROWS)) rows.push(`skipped down ${host}`);
+  const html = rows.map((line) => `<div data-testid="nmap-import-row">${esc(line)}</div>`).join('');
+  $('nmap-import-body').innerHTML = `<div data-testid="nmap-import-result">${esc(counts)}</div>${html}`;
+  $('nmap-import-status').textContent = `parsed ${res.parsed_hosts || 0} · +${added.assets || 0} asset(s) / +${added.services || 0} service(s) · ${skippedScope.length} skipped`;
+  return counts;
+}
+
+async function postNmapXmlUpload(url, file) {
+  const boundary = `----h4k-nmap-${Date.now().toString(16)}`;
+  const fileName = String(file.name || 'scan.xml').replace(/["\r\n]/g, '_');
+  const head = `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${fileName}"\r\nContent-Type: application/xml\r\n\r\n`;
+  const tail = `\r\n--${boundary}--\r\n`;
+  const body = new Blob([head, file, tail], { type: `multipart/form-data; boundary=${boundary}` });
+  const r = await fetch(url, { method: 'POST', body });
+  const text = await r.text();
+  let res;
+  try { res = JSON.parse(text); } catch { res = { detail: `${r.status} ${r.statusText}` }; }
+  if (!r.ok || (res && res.detail)) {
+    const d = res && res.detail;
+    throw new Error(typeof d === 'string' ? d : JSON.stringify(d));
+  }
+  return res;
+}
+
+async function importNmapXml() {
+  const engId = await currentEngagementId();
+  if (!engId) {
+    $('nmap-import-body').textContent = 'set an active scope first';
+    $('nmap-import-status').textContent = 'no scope';
+    log('set an active scope first', 'warn');
+    return;
+  }
+  const file = $('nmap-import-file')?.files?.[0] || null;
+  const xml = ($('nmap-import-xml')?.value || '').trim();
+  if (!file && !xml) {
+    $('nmap-import-body').textContent = 'paste nmap XML or choose a file first';
+    $('nmap-import-status').textContent = 'missing XML';
+    log('nmap import: paste nmap XML or choose a file first', 'warn');
+    return;
+  }
+  $('nmap-import-body').textContent = 'importing nmap XML (offline)…';
+  $('nmap-import-status').textContent = 'importing…';
+  try {
+    const res = file
+      ? await postNmapXmlUpload(`/api/engagement/${engId}/nmap/import/upload`, file)
+      : await apiOrThrow(`/api/engagement/${engId}/nmap/import`, { method: 'POST', body: { xml } });
+    const counts = renderNmapImport(res);
+    log(`nmap import: ${counts}`, 'success');
+  } catch (e) {
+    $('nmap-import-body').textContent = `nmap import failed: ${e.message}`;
+    $('nmap-import-status').textContent = 'failed';
+    log(`nmap import failed: ${e.message}`, 'error');
+  }
+}
+
 async function auditSnmp() {
   const host = $('snmp-host').value.trim() || '127.0.0.1';
   const observations = $('snmp-obs').value;
@@ -4335,6 +4399,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-cache-host-audit').addEventListener('click', runCacheHostAudit);
   $('btn-snapshot-diff').addEventListener('click', diffEngagementSnapshots);
   $('btn-snapshot-diff-digest').addEventListener('click', downloadSnapshotDiffDigest);
+  $('btn-nmap-import').addEventListener('click', importNmapXml);
   $('btn-vulns-json-delta').addEventListener('click', diffFindingsJson);
   $('btn-vulns-json-delta-digest').addEventListener('click', diffFindingsJsonDigest);
   $('btn-assets-csv').addEventListener('click', downloadAssetInventoryCsv);

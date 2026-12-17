@@ -1,5 +1,24 @@
 # h4k — Release Notes
 
+## Next up — Nmap XML import UI card
+
+Recon → **Nmap XML import** now wires the existing offline nmap `-oX` import
+endpoints into a native card: an `nmap-import-xml` paste box, an
+`nmap-import-file` picker, an **Import XML** button and compact status/readout.
+Pasted XML posts to `POST /api/engagement/{id}/nmap/import`; a chosen file
+posts multipart to `.../nmap/import/upload`. The readout shows parsed host,
+added asset/service and skipped out-of-scope/down counts plus bounded
+skipped-host rows (at most 12), with missing-XML and invalid-XML errors
+surfaced inline. Raw XML, service product/version strings and other supplied
+fields are never rendered, and no nmap process, network, file read or clock
+runs in the browser or API path. Command palette entry `nmapimport` dispatches
+the same button.
+
+Tests: `tests/test_nmap_import.py` asserts the static UI/palette contract and
+non-disclosure boundary, and `tests/e2e/test_nmap_import_ui.py` drives the
+paste import, file upload, skipped-host readout, secret non-disclosure and
+missing/bad-XML guards in headless Chromium.
+
 ## Next up — Engagement snapshot diff UI card
 
 Recon → **Engagement snapshot diff** now wires the existing offline

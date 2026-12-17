@@ -97,6 +97,12 @@ target input + mode/depth, Scan, Neighbors (ARP), passive auto-scan state
   count/score deltas, plus a Markdown digest download (`h4k-snapshot-diff.md`).
   Nothing is stored, and raw snapshot fields, attempts and credential material
   are never rendered.
++ **Nmap XML import** — paste an `nmap -oX` XML export or choose an XML file
+  to import into the active engagement offline; the readout shows parsed host,
+  added asset/service and skipped out-of-scope/down counts with bounded
+  skipped-host rows. Down and out-of-scope hosts are skipped and reported, and
+  raw XML or service details are never rendered. No nmap process, network or
+  clock runs.
 
 ### 3. Exploit — win the first shell
 
