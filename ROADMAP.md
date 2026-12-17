@@ -1348,9 +1348,25 @@ sandboxed (D5/D24). None is claimed by an open PR.
       tags and example values are never rendered, no fetch/socket/file/clock/
       ledger. Palette entry `oaspec` dispatches the same button; static UI
       contract in `test_openapi_import.py` and Selenium `test_openapi_ui.py`.)
-- [ ] **Fuzz workbench UI card** [wow] — wire the existing offline fuzz
+- [x] **Fuzz workbench UI card** [wow] — wire the existing offline fuzz
       workbench endpoints (dictionary presets, encoders, unsigned/HMAC JWT
       builder and regex tester) into a native Fuzz-lab card with bounded
       result readouts and no secret/key echo; pure UI over the offline
       endpoints, no request, socket, file read, clock, model or credential
       material.
+      (done: Exploit → Fuzz lab gains a **Workbench catalog**, **Build
+      dictionary**, **Encode**, **Build JWT** and **Test regex** card over
+      `GET /api/fuzz-workbench` and the four `POST /api/fuzz-workbench/*`
+      endpoints; every readout is capped at 12 rows with an omitted note and
+      only whitelisted output fields are rendered, with missing-input and
+      invalid-JSON guards surfaced inline. The JWT key field is password-style,
+      cleared after a successful build and never echoed/logged, and nothing is
+      requested, stored or executed outside the in-memory helpers. Palette
+      entries `wbcatalog`/`wbdict`/`wbencode`/`wbjwt`/`wbregex` dispatch the
+      same buttons; static UI contract in `test_fuzz_workbench.py` and
+      Selenium `test_fuzz_workbench_ui.py`.)
+- [ ] **Fuzz workbench Markdown digest** [debt] — render the offline fuzz
+      workbench results (dictionary stats, encoded values, JWT metadata
+      without key material, regex match summary) as a bounded pastable
+      Markdown handoff; pure offline, no store, clock, network, model or
+      secret echo.

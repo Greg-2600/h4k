@@ -1,5 +1,27 @@
 # h4k — Release Notes
 
+## Next up — Fuzz workbench UI card
+
+Exploit → **Fuzz lab** now exposes the existing offline fuzz workbench
+endpoints as a native card: a catalog readout (preset names/counts, encodings,
+JWT algorithms, regex flags and caps), a bounded sorted dictionary builder
+(custom entries/lines, presets, entry cap and stats), independent or chained
+payload encoders, an unsigned/HMAC JWT builder (algorithm select, header and
+payload JSON, password-style key field) and a regex tester with match
+offsets/groups and per-entry counts. Every result readout is capped at 12 rows
+with an omitted note, missing-input and invalid-JSON guards surface inline
+status/text, and the JWT signing key is never echoed, logged or left in the
+DOM after a successful build. Nothing is requested, stored or executed outside
+the in-memory API helpers, no secret/key material is rendered, and no
+filesystem, clock, network or model call runs. Command palette entries
+`wbcatalog`/`wbdict`/`wbencode`/`wbjwt`/`wbregex` dispatch the same buttons.
+
+Tests: `tests/test_fuzz_workbench.py` asserts the static UI/palette contract,
+bounded readout wiring and non-disclosure boundary, and
+`tests/e2e/test_fuzz_workbench_ui.py` drives catalog, dictionary, encoder, JWT
+(key non-disclosure) and regex flows plus missing/invalid guards in headless
+Chromium.
+
 ## Next up — OpenAPI import UI card
 
 Exploit → **Fuzz lab**'s OpenAPI targets card now renders the existing offline

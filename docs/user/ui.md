@@ -110,6 +110,13 @@ target input + mode/depth, Scan, Neighbors (ARP), passive auto-scan state
 + **Autopilot** — discovery → fingerprint → CVE → password attacks → exploits. Requires an active scope. Live log + host table.
 + **Password attacks** — services worth trying, driven by verified cred families.
 + **Fuzz lab** — lab-only black-box fuzzing of a service you own, with crash reproduce output.
++ **Fuzz workbench** — offline string helpers in the Fuzz lab: a catalog of
+  dictionary presets/encoders/JWT algorithms/regex flags, a bounded sorted
+  dictionary builder, independent or chained payload encoders, an
+  unsigned/HMAC JWT builder and a regex tester with match offsets and
+  per-entry counts. Everything is processed in memory over the offline
+  endpoints; nothing is requested or stored, and the JWT signing key is never
+  rendered or logged.
 + **OpenAPI import** — paste an OpenAPI 3.x / Swagger 2.0 spec (JSON or YAML)
   and an optional base-URL override for a bounded readout of method/URL target
   rows with auth/deprecated/unresolved flags and per-row plus aggregated
