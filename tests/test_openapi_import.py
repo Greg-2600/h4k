@@ -576,12 +576,29 @@ def test_ui_card_and_palette_are_wired() -> None:
         'id="oa-spec"',
         'id="oa-base"',
         'id="oa-body"',
+        'id="oa-status"',
     ):
         assert marker in html
     assert 'data-cmd="oaspec"' in html
     assert 'data-btn="btn-oa-import"' in html
+    assert "raw spec, body templates and examples are never rendered" in html.lower()
     assert "/api/openapi/import" in app
     assert "$('btn-oa-import').addEventListener" in app
+    assert 'data-testid="oa-target-row"' in app
+    assert 'data-testid="oa-mutations"' in app
+    assert 'data-testid="oa-omitted"' in app
+    assert "paste an OpenAPI / Swagger spec first" in app
+
+    render_js = app.split("async function openapiImport()")[1].split(
+        "async function graphqlImport()"
+    )[0]
+    assert "t.mutation_points" in render_js
+    assert "'missing spec'" in render_js
+    assert "'failed'" in render_js
+    # Method/URL rows, flags and mutation points only — never the raw spec,
+    # body template, operation summary/tags or example values.
+    for forbidden in ("t.body", "t.summary", "t.tags", "res.limitations"):
+        assert forbidden not in render_js
 
 
 def _client(tmp_path: Any, monkeypatch: Any) -> Any:

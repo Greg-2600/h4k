@@ -110,6 +110,12 @@ target input + mode/depth, Scan, Neighbors (ARP), passive auto-scan state
 + **Autopilot** — discovery → fingerprint → CVE → password attacks → exploits. Requires an active scope. Live log + host table.
 + **Password attacks** — services worth trying, driven by verified cred families.
 + **Fuzz lab** — lab-only black-box fuzzing of a service you own, with crash reproduce output.
++ **OpenAPI import** — paste an OpenAPI 3.x / Swagger 2.0 spec (JSON or YAML)
+  and an optional base-URL override for a bounded readout of method/URL target
+  rows with auth/deprecated/unresolved flags and per-row plus aggregated
+  mutation points. The spec is parsed offline; raw spec text, body templates,
+  operation summaries, tags and examples are never rendered, and nothing is
+  fetched, called or stored.
 + **Container surfaces** — inventory Docker/containerd/kubelet runtimes,
   then fuzz one surface you own (job-based, candidates stream in). The
   Docker socket guard row audits the local runtime read-only or an optional

@@ -1335,8 +1335,22 @@ sandboxed (D5/D24). None is claimed by an open PR.
       `test_nmap_import.py` and Selenium `test_nmap_import_ui.py`. Pure UI
       over the existing offline endpoints — no nmap process, network, clock or
       credential material.)
-- [ ] **OpenAPI import UI card** [risk] — wire the existing offline OpenAPI
+- [x] **OpenAPI import UI card** [risk] — wire the existing offline OpenAPI
       3.x / Swagger 2.0 import (`POST /api/openapi/import`) into a native
       Fuzz-lab card with a spec paste box, method/URL target rows and a
       mutation-point readout; pure UI over the offline endpoint, no fetch,
       socket, file read, clock, model or credential material.
+      (done: Exploit → Fuzz lab OpenAPI card renders bounded method/URL
+      `oa-target-row` rows with auth/deprecated/unresolved flags, per-row and
+      aggregated `oa-mutations` mutation-point readouts, a 12-row cap with an
+      omitted note, missing-spec and invalid-spec guards and status text over
+      `POST /api/openapi/import`; raw spec, body templates, operation summaries,
+      tags and example values are never rendered, no fetch/socket/file/clock/
+      ledger. Palette entry `oaspec` dispatches the same button; static UI
+      contract in `test_openapi_import.py` and Selenium `test_openapi_ui.py`.)
+- [ ] **Fuzz workbench UI card** [wow] — wire the existing offline fuzz
+      workbench endpoints (dictionary presets, encoders, unsigned/HMAC JWT
+      builder and regex tester) into a native Fuzz-lab card with bounded
+      result readouts and no secret/key echo; pure UI over the offline
+      endpoints, no request, socket, file read, clock, model or credential
+      material.
