@@ -684,7 +684,7 @@
               <span class="muted" id="oa-status" data-testid="oa-status"></span>
             </div>
             <textarea id="oa-spec" data-testid="oa-spec" rows="3" class="grow" placeholder="Paste an OpenAPI 3.x / Swagger 2.0 spec (JSON or YAML) — offline, nothing is fetched"></textarea>
-            <div id="oa-body" data-testid="oa-body" class="muted">Spec in, sorted method/URL/parameter mutation points out. Offline plan only.</div>
+            <div id="oa-body" data-testid="oa-body" class="muted">Spec in, bounded method/URL target rows and mutation points out. Offline plan only — raw spec, body templates and examples are never rendered.</div>
             <div class="row">
               <button class="btn" id="btn-gql-import" data-testid="btn-gql-import">GraphQL probes</button>
               <input type="text" id="gql-base" data-testid="gql-base" class="grow" placeholder="GraphQL endpoint (optional, http/https)" title="Endpoint for the probe plan; nothing is called" />

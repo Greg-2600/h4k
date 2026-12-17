@@ -1,5 +1,24 @@
 # h4k — Release Notes
 
+## Next up — OpenAPI import UI card
+
+Exploit → **Fuzz lab**'s OpenAPI targets card now renders the existing offline
+`POST /api/openapi/import` result as a native card: the spec paste box and
+optional base-URL override feed bounded `oa-target-row` method/URL rows (at
+most 12) with auth, deprecated and unresolved flags, a per-row plus aggregated
+`oa-mutations` mutation-point readout, and an omitted-target note. Missing
+specs and invalid specs surface inline status/text, and raw spec text, body
+templates, operation summaries, tags and example values are never rendered.
+No fetch, socket, process, file read, clock, model or ledger runs in the
+browser or API path. Command palette entry `oaspec` dispatches the same
+button.
+
+Tests: `tests/test_openapi_import.py` asserts the static UI/palette contract,
+bounded-row and mutation readout wiring and non-disclosure boundary, and
+`tests/e2e/test_openapi_ui.py` drives the paste import, base override,
+omitted-row cap, secret non-disclosure and missing/bad-spec guards in headless
+Chromium.
+
 ## Next up — Nmap XML import UI card
 
 Recon → **Nmap XML import** now wires the existing offline nmap `-oX` import

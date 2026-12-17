@@ -640,9 +640,17 @@ async function coverageImport() {
   }
 }
 
+const MAX_OA_ROWS = 12;
+const MAX_OA_MUTATION_ITEMS = 12;
+
 async function openapiImport() {
   const spec = $('oa-spec').value.trim();
-  if (!spec) { log('OpenAPI import needs a spec (JSON or YAML)', 'warn'); return; }
+  if (!spec) {
+    $('oa-body').textContent = 'paste an OpenAPI / Swagger spec first (JSON or YAML)';
+    $('oa-status').textContent = 'missing spec';
+    log('OpenAPI import needs a spec (JSON or YAML)', 'warn');
+    return;
+  }
   const body = { spec };
   const base = $('oa-base').value.trim();
   if (base) body.base_url = base;
@@ -652,16 +660,35 @@ async function openapiImport() {
     const res = await api('/api/openapi/import', { method: 'POST', body });
     if (!Array.isArray(res.targets)) throw new Error(typeof res.detail === 'string' ? res.detail : 'OpenAPI import failed');
     const s = res.summary || {};
-    const head = `${s.operations || 0} operation(s) · ${s.targets || 0} target(s) · ${s.parameters || 0} param(s) · ${s.auth_operations || 0} auth · ${s.mutating_operations || 0} mutating`;
-    const sample = (res.targets || []).slice(0, 3).map(t => `${t.method} ${t.url || t.path}${t.auth_required ? ' [auth]' : ''}`);
+    const targets = res.targets || [];
+    const head = `${s.spec_version || 'spec'} (${s.source_format || 'json'}) · ${s.operations || 0} operation(s) · ${s.targets || 0} target(s) · ${s.parameters || 0} param(s) · ${s.auth_operations || 0} auth · ${s.mutating_operations || 0} mutating · ${s.resolved_urls || 0}/${s.targets || 0} URL resolved`;
+    const shown = targets.slice(0, MAX_OA_ROWS);
+    const rows = shown.map((t) => {
+      const muts = Array.isArray(t.mutation_points) ? t.mutation_points : [];
+      const flags = `${t.auth_required ? ' [auth]' : ''}${t.deprecated ? ' [deprecated]' : ''}${t.url_resolved === false ? ' [unresolved]' : ''}`;
+      const shownMuts = muts.slice(0, 4).map(esc).join(', ');
+      const moreMuts = muts.length > 4 ? ` +${muts.length - 4} more` : '';
+      const mutText = muts.length ? ` · ${muts.length} mutation point(s): ${shownMuts}${esc(moreMuts)}` : ' · 0 mutation point(s)';
+      return `<div data-testid="oa-target-row">${esc(t.method || '')} ${esc(t.url || t.path || '')}${esc(flags)}${mutText}</div>`;
+    }).join('');
+    const omitted = targets.length > shown.length
+      ? `<div class="muted" data-testid="oa-omitted">+${targets.length - shown.length} more target(s) omitted</div>`
+      : '';
+    const allMuts = [...new Set(targets.flatMap((t) => (Array.isArray(t.mutation_points) ? t.mutation_points : [])))].sort();
+    const shownAllMuts = allMuts.slice(0, MAX_OA_MUTATION_ITEMS);
+    const mutMore = allMuts.length > shownAllMuts.length ? ` +${allMuts.length - shownAllMuts.length} more` : '';
+    const mutations = `<div class="muted" data-testid="oa-mutations">mutation points (${allMuts.length}): ${allMuts.length ? esc(shownAllMuts.join(', ')) : 'none'}${esc(mutMore)}</div>`;
     const issues = (res.issues || []).slice(0, 3);
     $('oa-body').innerHTML = `<div data-testid="oa-summary">${esc(head)}</div>`
-      + (sample.length ? `<div data-testid="oa-targets">${sample.map(esc).join('<br>')}</div>` : '')
+      + (rows ? `<div data-testid="oa-targets">${rows}</div>` : '')
+      + omitted
+      + mutations
       + (issues.length ? `<div class="muted" data-testid="oa-issues">${issues.map(esc).join('<br>')}</div>` : '');
     $('oa-status').textContent = `${s.targets || 0} target(s)`;
     log(`OpenAPI import: ${s.targets || 0} fuzz target(s) ready (offline plan)`, 'success');
   } catch (e) {
     $('oa-body').textContent = `OpenAPI import failed: ${e.message}`;
+    $('oa-status').textContent = 'failed';
     log(`OpenAPI import failed: ${e.message}`, 'error');
   }
 }
