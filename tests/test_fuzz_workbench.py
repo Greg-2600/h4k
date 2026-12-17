@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import json
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -286,6 +287,125 @@ def test_regex_bounds_and_validation() -> None:
 
     entry_capped = regex_check(pattern="a", entries=["aaaa"], max_matches=2)
     assert entry_capped["entries"][0]["truncated"] is True
+
+
+def test_ui_card_and_palette_are_wired() -> None:
+    web = Path(__file__).resolve().parents[1] / "h4k" / "web"
+    html = (web / "index.html").read_text(encoding="utf-8")
+    app = (web / "app.js").read_text(encoding="utf-8")
+
+    for ident in (
+        "btn-wb-catalog",
+        "wb-catalog-status",
+        "wb-catalog-body",
+        "btn-wb-dict",
+        "wb-dict-presets",
+        "wb-dict-max",
+        "wb-dict-text",
+        "wb-dict-status",
+        "wb-dict-body",
+        "btn-wb-encode",
+        "wb-enc-payload",
+        "wb-enc-names",
+        "wb-enc-chain",
+        "wb-enc-status",
+        "wb-enc-body",
+        "btn-wb-jwt",
+        "wb-jwt-alg",
+        "wb-jwt-key",
+        "wb-jwt-header",
+        "wb-jwt-payload",
+        "wb-jwt-status",
+        "wb-jwt-body",
+        "btn-wb-regex",
+        "wb-regex-pattern",
+        "wb-regex-flags",
+        "wb-regex-text",
+        "wb-regex-entries",
+        "wb-regex-status",
+        "wb-regex-body",
+    ):
+        assert f'id="{ident}"' in html
+        assert f'data-testid="{ident}"' in html
+
+    for cmd, button in (
+        ("wbcatalog", "btn-wb-catalog"),
+        ("wbdict", "btn-wb-dict"),
+        ("wbencode", "btn-wb-encode"),
+        ("wbjwt", "btn-wb-jwt"),
+        ("wbregex", "btn-wb-regex"),
+    ):
+        assert f'data-cmd="{cmd}"' in html
+        assert f'data-btn="{button}"' in html
+
+    assert '<input type="password" id="wb-jwt-key"' in html
+    assert "keys never echoed" in html.lower()
+    assert "never rendered" in html.lower()
+
+    for endpoint in (
+        "/api/fuzz-workbench",
+        "/api/fuzz-workbench/dictionary",
+        "/api/fuzz-workbench/encode",
+        "/api/fuzz-workbench/jwt",
+        "/api/fuzz-workbench/regex",
+    ):
+        assert endpoint in app
+    for handler in (
+        "$('btn-wb-catalog').addEventListener('click', wbCatalog)",
+        "$('btn-wb-dict').addEventListener('click', wbBuildDictionary)",
+        "$('btn-wb-encode').addEventListener('click', wbEncode)",
+        "$('btn-wb-jwt').addEventListener('click', wbBuildJwt)",
+        "$('btn-wb-regex').addEventListener('click', wbRegex)",
+    ):
+        assert handler in app
+
+    for testid in (
+        "wb-catalog-summary",
+        "wb-catalog-preset",
+        "wb-dict-summary",
+        "wb-dict-row",
+        "wb-dict-omitted",
+        "wb-enc-summary",
+        "wb-enc-row",
+        "wb-jwt-summary",
+        "wb-jwt-token",
+        "wb-regex-summary",
+        "wb-regex-row",
+        "wb-regex-entry-row",
+    ):
+        assert f'data-testid="{testid}"' in app
+
+    wb_js = app.split("const MAX_WB_ROWS")[1].split("async function startRateProbe()")[
+        0
+    ]
+    assert "MAX_WB_ROWS = 12" in app
+    for guard in (
+        "add dictionary entries or pick a preset first",
+        "enter a payload to encode first",
+        "JWT builder needs JSON objects",
+        "enter a regex pattern first",
+        "add sample text or at least one dictionary entry first",
+        "'missing input'",
+        "'missing payload'",
+        "'invalid JSON'",
+        "'missing pattern'",
+        "'missing sample'",
+        "'failed'",
+    ):
+        assert guard in wb_js
+    assert "res.limitations" not in wb_js
+
+    jwt_js = app.split("async function wbBuildJwt()")[1].split(
+        "async function wbRegex()"
+    )[0]
+    assert "res.header" not in jwt_js
+    assert "res.payload" not in jwt_js
+    assert "$('wb-jwt-key').value = ''" in jwt_js
+    # The signing key is sent once to the local API but never rendered or logged.
+    for line in jwt_js.splitlines():
+        if any(call in line for call in ("innerHTML", "textContent", "log(")):
+            assert "signingKey" not in line
+            assert "wb-jwt-key" not in line
 
 
 def _client(tmp_path: Any, monkeypatch: Any) -> Any:

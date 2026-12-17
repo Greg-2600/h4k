@@ -775,6 +775,233 @@ async function grpcImport() {
   }
 }
 
+const MAX_WB_ROWS = 12;
+const MAX_WB_TOKEN_CHARS = 2000;
+
+function wbList(value) {
+  return String(value || '').split(',').map((part) => part.trim()).filter(Boolean);
+}
+
+function wbLines(value) {
+  return String(value || '').split(/\r?\n/).filter((line) => line.length > 0);
+}
+
+async function wbCatalog() {
+  $('wb-catalog-body').textContent = 'loading catalog (offline)…';
+  $('wb-catalog-status').textContent = '';
+  try {
+    const res = await api('/api/fuzz-workbench');
+    if (!Array.isArray(res.presets)) throw new Error(typeof res.detail === 'string' ? res.detail : 'workbench catalog failed');
+    const presets = res.presets || [];
+    const encodings = (res.encodings || []).map((item) => item.name).filter(Boolean);
+    const algorithms = res.jwt_algorithms || [];
+    const flags = res.regex_flags || [];
+    const limits = res.limits || {};
+    const summary = `${presets.length} preset(s) · ${encodings.length} encoding(s) · JWT ${algorithms.join('/') || 'none'} · ${flags.length} regex flag(s) · caps ${limits.entries || 0} entries / ${limits.entry_length || 0} chars / ${limits.matches || 0} matches`;
+    const shown = presets.slice(0, MAX_WB_ROWS);
+    const rows = shown.map((preset) => `<div data-testid="wb-catalog-preset">${esc(preset.name || '')} · ${esc(preset.count || 0)} entries</div>`).join('');
+    const omitted = presets.length > shown.length
+      ? `<div class="muted" data-testid="wb-catalog-omitted">+${presets.length - shown.length} more preset(s) omitted</div>`
+      : '';
+    $('wb-catalog-body').innerHTML = `<div data-testid="wb-catalog-summary">${esc(summary)}</div>`
+      + (rows ? `<div data-testid="wb-catalog-presets">${rows}</div>` : '')
+      + omitted
+      + `<div class="muted" data-testid="wb-catalog-encodings">encodings: ${esc(encodings.join(', ') || 'none')}</div>`;
+    $('wb-catalog-status').textContent = `${presets.length} presets`;
+    log(`fuzz workbench catalog: ${presets.length} preset(s) (offline)`, 'success');
+  } catch (e) {
+    $('wb-catalog-body').textContent = `workbench catalog failed: ${e.message}`;
+    $('wb-catalog-status').textContent = 'failed';
+    log(`fuzz workbench catalog failed: ${e.message}`, 'error');
+  }
+}
+
+async function wbBuildDictionary() {
+  const text = $('wb-dict-text').value;
+  const presets = wbList($('wb-dict-presets').value);
+  if (!text.trim() && !presets.length) {
+    $('wb-dict-body').textContent = 'add dictionary entries or pick a preset first';
+    $('wb-dict-status').textContent = 'missing input';
+    log('fuzz workbench dictionary needs entries or a preset', 'warn');
+    return;
+  }
+  const body = { text, presets };
+  const maxEntries = parseInt($('wb-dict-max').value, 10);
+  if (Number.isFinite(maxEntries)) body.max_entries = maxEntries;
+  $('wb-dict-body').textContent = 'building dictionary (offline)…';
+  $('wb-dict-status').textContent = '';
+  try {
+    const res = await api('/api/fuzz-workbench/dictionary', { method: 'POST', body });
+    if (!Array.isArray(res.entries)) throw new Error(typeof res.detail === 'string' ? res.detail : 'dictionary build failed');
+    const s = res.stats || {};
+    const entries = res.entries || [];
+    const summary = `${res.count || 0} entr${(res.count || 0) === 1 ? 'y' : 'ies'} · unique ${s.unique || 0} · dup ${s.duplicates || 0} · blank ${s.blank || 0} · rejected ${s.rejected || 0} · ${s.bytes || 0} byte(s)${s.truncated ? ' · truncated' : ''} · sorted`;
+    const shown = entries.slice(0, MAX_WB_ROWS);
+    const rows = shown.map((entry) => `<div data-testid="wb-dict-row">${esc(entry)}</div>`).join('');
+    const omitted = entries.length > shown.length
+      ? `<div class="muted" data-testid="wb-dict-omitted">+${entries.length - shown.length} more entr${entries.length - shown.length === 1 ? 'y' : 'ies'} omitted</div>`
+      : '';
+    $('wb-dict-body').innerHTML = `<div data-testid="wb-dict-summary">${esc(summary)}</div>`
+      + (rows ? `<div data-testid="wb-dict-rows">${rows}</div>` : '')
+      + omitted;
+    $('wb-dict-status').textContent = `${res.count || 0} entries`;
+    log(`fuzz workbench dictionary: ${res.count || 0} entries (offline)`, 'success');
+  } catch (e) {
+    $('wb-dict-body').textContent = `dictionary build failed: ${e.message}`;
+    $('wb-dict-status').textContent = 'failed';
+    log(`fuzz workbench dictionary failed: ${e.message}`, 'error');
+  }
+}
+
+async function wbEncode() {
+  const payload = $('wb-enc-payload').value;
+  if (!payload) {
+    $('wb-enc-body').textContent = 'enter a payload to encode first';
+    $('wb-enc-status').textContent = 'missing payload';
+    log('fuzz workbench encoder needs a payload', 'warn');
+    return;
+  }
+  const encodings = wbList($('wb-enc-names').value);
+  const chain = wbList($('wb-enc-chain').value);
+  const body = { payload };
+  if (encodings.length) body.encodings = encodings;
+  if (chain.length) body.chain = chain;
+  $('wb-enc-body').textContent = 'encoding payload (offline)…';
+  $('wb-enc-status').textContent = '';
+  try {
+    const res = await api('/api/fuzz-workbench/encode', { method: 'POST', body });
+    if (res.encoded === undefined || res.encoded === null) throw new Error(typeof res.detail === 'string' ? res.detail : 'encode failed');
+    let rows = '';
+    let total = 0;
+    if (chain.length) {
+      const steps = Array.isArray(res.steps) ? res.steps : [];
+      total = steps.length;
+      rows = steps.slice(0, MAX_WB_ROWS).map((step) => `<div data-testid="wb-enc-row">${esc(step.encoding || '')}: ${esc(step.value ?? '')}</div>`).join('');
+    } else {
+      const pairs = Object.entries(res.encoded || {});
+      total = pairs.length;
+      rows = pairs.slice(0, MAX_WB_ROWS).map(([name, value]) => `<div data-testid="wb-enc-row">${esc(name)}: ${esc(value)}</div>`).join('');
+    }
+    const summary = chain.length
+      ? `${res.count || 0} step(s) · chain ${(res.chain || chain).join(' → ')}`
+      : `${res.count || 0} encoding(s)`;
+    const omitted = total > MAX_WB_ROWS
+      ? `<div class="muted" data-testid="wb-enc-omitted">+${total - MAX_WB_ROWS} more result(s) omitted</div>`
+      : '';
+    $('wb-enc-body').innerHTML = `<div data-testid="wb-enc-summary">${esc(summary)}</div>`
+      + (rows ? `<div data-testid="wb-enc-rows">${rows}</div>` : '')
+      + omitted;
+    $('wb-enc-status').textContent = chain.length ? `${res.count || 0} step(s)` : `${res.count || 0} encoding(s)`;
+    log(`fuzz workbench encode: ${res.count || 0} result(s) (offline)`, 'success');
+  } catch (e) {
+    $('wb-enc-body').textContent = `encode failed: ${e.message}`;
+    $('wb-enc-status').textContent = 'failed';
+    log(`fuzz workbench encode failed: ${e.message}`, 'error');
+  }
+}
+
+async function wbBuildJwt() {
+  const rawHeader = $('wb-jwt-header').value.trim();
+  const rawPayload = $('wb-jwt-payload').value.trim();
+  let header = {};
+  let payload = {};
+  try {
+    if (rawHeader) {
+      header = JSON.parse(rawHeader);
+      if (!header || typeof header !== 'object' || Array.isArray(header)) throw new Error('header must be a JSON object');
+    }
+    if (rawPayload) {
+      payload = JSON.parse(rawPayload);
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('payload must be a JSON object');
+    }
+  } catch (e) {
+    $('wb-jwt-body').textContent = `JWT builder needs JSON objects: ${e.message}`;
+    $('wb-jwt-status').textContent = 'invalid JSON';
+    log('JWT builder needs valid JSON objects for header and payload', 'warn');
+    return;
+  }
+  const algorithm = $('wb-jwt-alg').value || 'HS256';
+  const signingKey = $('wb-jwt-key').value;
+  $('wb-jwt-body').textContent = 'building JWT (offline)…';
+  $('wb-jwt-status').textContent = '';
+  try {
+    const res = await api('/api/fuzz-workbench/jwt', {
+      method: 'POST',
+      body: { header, payload, algorithm, key: signingKey },
+    });
+    if (typeof res.token !== 'string') throw new Error(typeof res.detail === 'string' ? res.detail : 'JWT build failed');
+    const token = res.token || '';
+    const shownToken = token.length > MAX_WB_TOKEN_CHARS
+      ? `${token.slice(0, MAX_WB_TOKEN_CHARS)}… (${token.length} chars)`
+      : token;
+    const segments = token.split('.').length;
+    const summary = `${res.algorithm || algorithm} · ${res.signed ? 'signed' : 'unsigned'} · ${segments} segment(s) · ${token.length} char(s)`;
+    $('wb-jwt-body').innerHTML = `<div data-testid="wb-jwt-summary">${esc(summary)}</div>`
+      + `<div data-testid="wb-jwt-token">${esc(shownToken)}</div>`;
+    $('wb-jwt-status').textContent = `${res.algorithm || algorithm} ${res.signed ? 'signed' : 'unsigned'}`;
+    $('wb-jwt-key').value = '';
+    log(`JWT built: ${res.algorithm || algorithm} (${res.signed ? 'signed' : 'unsigned'})`, 'success');
+  } catch (e) {
+    $('wb-jwt-body').textContent = `JWT build failed: ${e.message}`;
+    $('wb-jwt-status').textContent = 'failed';
+    log(`JWT build failed: ${e.message}`, 'error');
+  }
+}
+
+async function wbRegex() {
+  const pattern = $('wb-regex-pattern').value;
+  if (!pattern) {
+    $('wb-regex-body').textContent = 'enter a regex pattern first';
+    $('wb-regex-status').textContent = 'missing pattern';
+    log('fuzz workbench regex needs a pattern', 'warn');
+    return;
+  }
+  const text = $('wb-regex-text').value;
+  const entries = wbLines($('wb-regex-entries').value);
+  if (!text && !entries.length) {
+    $('wb-regex-body').textContent = 'add sample text or at least one dictionary entry first';
+    $('wb-regex-status').textContent = 'missing sample';
+    log('fuzz workbench regex needs sample text or entries', 'warn');
+    return;
+  }
+  const body = { pattern, text, entries, flags: wbList($('wb-regex-flags').value) };
+  $('wb-regex-body').textContent = 'testing regex (offline)…';
+  $('wb-regex-status').textContent = '';
+  try {
+    const res = await api('/api/fuzz-workbench/regex', { method: 'POST', body });
+    if (!Array.isArray(res.matches)) throw new Error(typeof res.detail === 'string' ? res.detail : 'regex test failed');
+    const matches = res.matches || [];
+    const entryRows = res.entries || [];
+    const shownMatches = matches.slice(0, MAX_WB_ROWS);
+    const matchRows = shownMatches.map((m) => {
+      const groups = Array.isArray(m.groups) && m.groups.length
+        ? ` · groups ${m.groups.map((g) => (g === null ? 'null' : String(g))).join(', ')}`
+        : '';
+      return `<div data-testid="wb-regex-row">${esc(`${m.start ?? '?'}-${m.end ?? '?'}: ${m.text ?? ''}${groups}`)}</div>`;
+    }).join('');
+    const omitted = matches.length > shownMatches.length
+      ? `<div class="muted" data-testid="wb-regex-omitted">+${matches.length - shownMatches.length} more match(es) omitted</div>`
+      : '';
+    const shownEntries = entryRows.slice(0, MAX_WB_ROWS);
+    const entryHtml = shownEntries.map((entry) => `<div data-testid="wb-regex-entry-row">${esc(`${entry.entry ?? ''} → ${entry.match_count ?? 0} match(es)`)}</div>`).join('');
+    const entryOmitted = entryRows.length > shownEntries.length
+      ? `<div class="muted" data-testid="wb-regex-entry-omitted">+${entryRows.length - shownEntries.length} more entry row(s) omitted</div>`
+      : '';
+    const summary = `${res.match_count || 0} match(es) · ${res.entry_matches || 0} entry match(es) · flags ${(res.flags || []).join(', ') || 'none'}${res.truncated ? ' · truncated' : ''}`;
+    $('wb-regex-body').innerHTML = `<div data-testid="wb-regex-summary">${esc(summary)}</div>`
+      + (matchRows ? `<div data-testid="wb-regex-rows">${matchRows}</div>` : '')
+      + omitted
+      + (entryHtml ? `<div data-testid="wb-regex-entries">${entryHtml}</div>` : '')
+      + entryOmitted;
+    $('wb-regex-status').textContent = `${res.match_count || 0} match(es)`;
+    log(`fuzz workbench regex: ${res.match_count || 0} match(es) (offline)`, 'success');
+  } catch (e) {
+    $('wb-regex-body').textContent = `regex test failed: ${e.message}`;
+    $('wb-regex-status').textContent = 'failed';
+    log(`fuzz workbench regex failed: ${e.message}`, 'error');
+  }
+}
+
 async function startRateProbe() {
   const btn = $('btn-rate-start');
   if (btn) btn.disabled = true;
@@ -4497,6 +4724,11 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-ws-fuzz').addEventListener('click', websocketFuzz);
   $('btn-grpc-import').addEventListener('click', grpcImport);
   $('btn-har-import').addEventListener('click', harImport);
+  $('btn-wb-catalog').addEventListener('click', wbCatalog);
+  $('btn-wb-dict').addEventListener('click', wbBuildDictionary);
+  $('btn-wb-encode').addEventListener('click', wbEncode);
+  $('btn-wb-jwt').addEventListener('click', wbBuildJwt);
+  $('btn-wb-regex').addEventListener('click', wbRegex);
   $('btn-corpus-add').addEventListener('click', corpusAdd);
   $('btn-corpus-list').addEventListener('click', corpusList);
   $('btn-corpus-diff').addEventListener('click', corpusDiff);
