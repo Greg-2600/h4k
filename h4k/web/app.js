@@ -2952,23 +2952,60 @@ async function auditRbac() {
   }
 }
 
+function renderDockerGuard(res) {
+  const findings = res.findings || [];
+  const sev = res.by_severity || {};
+  const count = res.finding_count ?? findings.length;
+  const bits = [
+    `score ${res.score ?? 0}/100`,
+    res.guarded ? 'guarded' : `${count} finding(s)`,
+    `${res.present_count || 0} socket(s) reachable`,
+    `severity ${sev.CRITICAL || 0}C/${sev.HIGH || 0}H/${sev.MEDIUM || 0}M/${sev.LOW || 0}L`,
+  ];
+  if (res.sandbox) bits.push('sandbox');
+  if (res.ingested) bits.push(`${res.ingested} in ledger`);
+  if ((res.skipped_out_of_scope || []).length) bits.push('out of scope (not stored)');
+  const rows = findings.slice(0, 12).map((f) =>
+    `<div data-testid="dg-finding">${esc(`${f.severity || 'INFO'} · ${f.kind || 'finding'} · ${f.cwe || 'CWE-284'}${f.policy ? ` · ${f.policy}` : ''}`)}</div>`
+  ).join('');
+  $('dg-body').innerHTML = `<div data-testid="dg-result">${esc(bits.join(' · '))}</div>${rows ? `<div data-testid="dg-findings">${rows}</div>` : ''}`;
+  const state = `${res.guarded ? 'guarded' : `${count} finding(s)`} · score ${res.score ?? 0}`;
+  $('dg-status').textContent = state;
+  return state;
+}
+
 async function auditDockerGuard() {
   const host = $('dg-host').value.trim() || '127.0.0.1';
-  $('dg-body').textContent = 'auditing runtime exposure (read-only)…';
-  $('dg-status').textContent = '';
+  const rawSnapshot = ($('dg-snapshot')?.value || '').trim();
+  let snapshot = null;
+  if (rawSnapshot) {
+    try { snapshot = JSON.parse(rawSnapshot); } catch {
+      $('dg-body').textContent = 'snapshot must be valid JSON';
+      $('dg-status').textContent = 'invalid snapshot';
+      log('docker guard: snapshot must be valid JSON', 'warn');
+      return;
+    }
+    if (snapshot === null || typeof snapshot !== 'object' || Array.isArray(snapshot)) {
+      $('dg-body').textContent = 'snapshot must be a JSON object';
+      $('dg-status').textContent = 'invalid snapshot';
+      log('docker guard: snapshot must be a JSON object', 'warn');
+      return;
+    }
+  }
+  $('dg-body').textContent = snapshot
+    ? 'auditing supplied runtime snapshot (offline)…'
+    : 'auditing runtime exposure (read-only)…';
+  $('dg-status').textContent = 'auditing…';
   try {
     const engId = await currentEngagementId();
-    const res = await api('/api/docker/guard', {
-      method: 'POST',
-      body: { host, engagement_id: engId || null },
-    });
-    const names = (res.findings || []).map((f) => `${f.kind || 'finding'} (${f.severity || '?'})`).slice(0, 8).join(', ');
-    const state = res.guarded ? 'guarded' : `${res.finding_count || 0} finding(s) · score ${res.score}`;
-    $('dg-body').innerHTML = `<div data-testid="dg-findings">${esc(`${state} · ${res.present_count || 0} socket(s) reachable${res.ingested ? ` · ${res.ingested} in ledger` : ''}${(res.skipped_out_of_scope || []).length ? ' · out of scope (not stored)' : ''}${names ? `: ${names}` : ''}`)}</div>`;
-    $('dg-status').textContent = state;
+    const body = { host, engagement_id: engId || null };
+    if (snapshot) body.snapshot = snapshot;
+    const res = await apiOrThrow('/api/docker/guard', { method: 'POST', body });
+    const state = renderDockerGuard(res);
     log(`docker guard done: ${state}`, res.guarded ? 'success' : 'warn');
   } catch (e) {
     $('dg-body').textContent = `docker guard failed: ${e.message}`;
+    $('dg-status').textContent = 'failed';
     log(`docker guard failed: ${e.message}`, 'error');
   }
 }

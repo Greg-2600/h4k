@@ -1,5 +1,23 @@
 # h4k — Release Notes
 
+## Next up — Docker socket guard UI card
+
+Exploit → **Container surfaces** now completes the offline Docker socket guard
+card: alongside the host label and **Audit socket** button, an optional
+`dg-snapshot` paste box accepts an exposure snapshot (sockets, docker-group
+membership, `DOCKER_HOST`/TLS, daemon listeners) and is validated client-side
+(JSON object required) before `POST /api/docker/guard`. The compact readout
+shows the 0-100 score, guarded/finding/severity counts, reachable-socket count,
+ledger/sandbox state and static finding rows (severity, kind, CWE and hardening
+policy). Supplied snapshot values, `DOCKER_HOST` userinfo and evidence are
+never rendered, and nothing opens a daemon socket, calls the daemon API or
+writes files. Command palette entry `dockerguard` dispatches the same button.
+
+Tests: `tests/test_docker_guard.py` asserts the static UI/palette contract
+without leaking raw snapshot fields, and `tests/e2e/test_docker_guard_ui.py`
+drives the snapshot card, score/policy readout, credential non-disclosure and
+bad-JSON/array guards in headless Chromium.
+
 ## Next up — Cache deception + host-header audit UI card
 
 Recon → **Cache deception + host-header audit** now wires the existing offline
