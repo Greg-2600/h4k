@@ -1318,9 +1318,25 @@ sandboxed (D5/D24). None is claimed by an open PR.
       contract in `test_engagement_snapshot_diff.py` and Selenium
       `test_engagement_snapshot_diff_ui.py`. Pure UI over the offline
       endpoints — no store write, clock, network, model or password copying.)
-- [ ] **Nmap XML import UI card** [wow] — wire the existing offline Nmap `-oX`
+- [x] **Nmap XML import UI card** [wow] — wire the existing offline Nmap `-oX`
       import (`POST /api/engagement/{id}/nmap/import` and `.../upload`) into a
       native Recon card with an XML paste box or file picker, scope-checked
       import readout and skipped-host counts; pure UI over the existing
       endpoints, no nmap process, network, file read, clock or credential
       material.
+      (done: Recon → Nmap XML import gains `nmap-import-xml` paste box,
+      `nmap-import-file` picker, **Import XML** button and compact status/body
+      over `POST /api/engagement/{id}/nmap/import` (pasted XML) or
+      `.../nmap/import/upload` (multipart file); the readout shows parsed host,
+      added asset/service and skipped out-of-scope/down counts plus bounded
+      skipped-host rows, and raw XML, service product/version strings and
+      other supplied fields are never rendered. Missing XML and invalid XML
+      errors are guarded, palette entry `nmapimport`; static UI contract in
+      `test_nmap_import.py` and Selenium `test_nmap_import_ui.py`. Pure UI
+      over the existing offline endpoints — no nmap process, network, clock or
+      credential material.)
+- [ ] **OpenAPI import UI card** [risk] — wire the existing offline OpenAPI
+      3.x / Swagger 2.0 import (`POST /api/openapi/import`) into a native
+      Fuzz-lab card with a spec paste box, method/URL target rows and a
+      mutation-point readout; pure UI over the offline endpoint, no fetch,
+      socket, file read, clock, model or credential material.
