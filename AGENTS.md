@@ -121,6 +121,7 @@ Host recon/scan:
 - `GET /api/kev/check` + `POST /api/kev/enrich` (bundled snapshot) + `POST /api/kev/refresh` (opt-in live)
 - `POST /spider` (opt-in same-origin DAST crawl: depth-bounded link/form map, auth header/cookie, scope-enforced asset ledger)
 - `POST /fuzz`, `GET /fuzz/{id}`, `POST /fuzz/minimize`, `POST /fuzz/bisect`
+- `GET|POST /api/fuzz-workbench/*` (offline string workbench: dictionary presets, encoders, unsigned/HMAC JWT builder, regex tester) + `POST /api/fuzz-workbench/digest` (bounded Markdown handoff of saved dictionary/encode/jwt/regex results; no token, key material or secret echo)
 - `POST /api/fuzz/shard` (N workers, merged registry)
 - `POST /api/fuzz/afl` (offline AFL++ handoff: persistent harness + compile/run argv, `fuzzer_stats` parse, crash-trace dedup; sandbox canned)
 - `POST /api/rate_fuzz` (polite throttle probe + ledger)
@@ -305,7 +306,7 @@ Health/diagnostic:
 | `web_inject_pack.py` | offline web-injection audit: SSTI markers/timing/engine errors, XXE file/OOB/DOCTYPE, deserialization sink index + magic leads (no payloads), SSRF metadata/internal/redirect/scheme, allowlist confusion tester (userinfo, encoding, numeric IP) |
 | `web_logic_pack.py` | offline web-logic + asset-hygiene audit: IDOR cross-tenant/anon/predictable-id, race duplicates/idempotency/TOCTOU, price negative/client-supplied/coupon/currency, dangling/claimable/parked CNAMEs, expired/parked/SRI-less includes, public sourcemaps + secret kinds (labels only) + endpoint leaks + debug flags |
 | `xss_lab.py` | offline XSS catch/replay lab: lab-only catcher plan (public callbacks refused, marker, no payload), reflected/stored/DOM capture triage (cookie names + token kinds only, values never echoed), receipt-only replay plan with confirmed/rejected/inconclusive outcome, scope-enforced ledger, sandbox canned |
-| `fuzz_workbench.py` | offline fuzz workbench: bounded/deduped dictionary presets + base64/url/hex/html/unicode/json encoders + unsigned or HMAC JWT builder + regex tester with highlight spans (key never echoed) |
+| `fuzz_workbench.py` | offline fuzz workbench: bounded/deduped dictionary presets + base64/url/hex/html/unicode/json encoders + unsigned or HMAC JWT builder + regex tester with highlight spans + bounded Markdown digest of saved results (key/token material never echoed) |
 | `coverage_import.py` | offline llvm-cov HTML / lcov import: per-file + total line/function/branch/region coverage, shields.io-shaped badge (line coverage bands), optional threshold gate; no run, file read or network |
 | `openapi_import.py` | offline OpenAPI 3.x / Swagger 2.0 JSON or YAML → sorted method/URL/parameter/body/auth fuzz targets; local refs only, no fetch, socket, file read or ledger |
 | `har_import.py` | offline HAR 1.2 JSON → sorted, deduped HTTP request fuzz seeds (method, URL, safe selected headers, redacted body template); cookie/auth values, userinfo and sensitive fields scrubbed; no replay, socket, file read or ledger |

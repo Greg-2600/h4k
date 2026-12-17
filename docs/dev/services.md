@@ -113,7 +113,7 @@ One line per service: what it does, what it touches, and how to test it.
 | `web_inject_pack.py` | offline web-injection audit: SSTI + XXE + deserialization index + SSRF + allowlist confusion tester |
 | `web_logic_pack.py` | offline web-logic audit: IDOR/race/price templates + takeover CNAMEs + broken-link includes + JS secret-kind/sourcemap harvester |
 | `xss_lab.py` | offline XSS catch/replay lab: lab-only catcher plan + reflected/stored/DOM capture triage (cookie names/token kinds only) + receipt-only replay plan with confirmed/rejected/inconclusive outcome |
-| `fuzz_workbench.py` | offline fuzz workbench: dictionary merge/presets + b64/url/hex/html/unicode/json encoders + HMAC JWT builder + regex tester with highlight spans |
+| `fuzz_workbench.py` | offline fuzz workbench: dictionary merge/presets + b64/url/hex/html/unicode/json encoders + HMAC JWT builder + regex tester with highlight spans + bounded Markdown digest of saved results (stats/encoded values/JWT metadata/regex summary; no key material or secret echo) |
 | `pcap_seeds.py` | offline classic-pcap reader → sequence-reassembled, SHA-256 deduped per-flow fuzz seeds + opt-in verbatim TCP replay; no upload, sandbox canned |
 | `coverage_import.py` | offline llvm-cov HTML summary-table / lcov import → per-file + total coverage, shields.io-shaped badge and optional line-coverage gate; no llvm-cov/lcov run, file read or network |
 | `corpus_diff.py` | pure offline diff of two corpus manifests (added/removed/resized rows, byte deltas, duplicate counts) plus a bounded Markdown growth digest; never reads seed bytes, the clock, the network or a model |

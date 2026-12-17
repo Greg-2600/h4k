@@ -1,5 +1,30 @@
 # h4k — Release Notes
 
+## Next up — Fuzz workbench Markdown digest
+
+`services/fuzz_workbench.py` now renders saved offline workbench results as a
+bounded, deterministic Markdown handoff through `build_digest` / `render_digest`
+and `POST /api/fuzz-workbench/digest`. The request accepts saved
+dictionary/encode/jwt/regex responses, raw JSON text, content envelopes or
+`None` per section and returns the Markdown plus `h4k-fuzz-workbench.md`, the
+four whitelisted sections, summary counts and skipped-row errors.
+
+- **Dictionary** carries stats only (entries count, provided/unique/duplicates/
+  blank/rejected/truncated, bytes, cap, order) — raw wordlist entries are not
+  echoed.
+- **Encode** shows the input, chain names and bounded encoding/value rows.
+- **JWT** shows metadata only (algorithm, signed flag, token length and segment
+  lengths, header/payload key names) — never the token, header/payload values or
+  any key material, so a tampered saved result with a `key` field cannot leak it.
+- **Regex** shows the pattern, sorted flags, match/entry-match counts and
+  bounded match/entry tables (result truncation preserved).
+- Tables are pipe/backtick escaped and capped at 40 rows with omitted notes;
+  malformed rows are counted in `errors`/`skipped_rows`. Invalid JSON/shape is a
+  400, schema violations are 422. Pure offline: no request, socket, file, store,
+  clock, network, model or secret echo; sandbox mode is identical.
+
+Tests: `tests/test_fuzz_workbench.py` (unit + API, offline).
+
 ## Next up — Fuzz workbench UI card
 
 Exploit → **Fuzz lab** now exposes the existing offline fuzz workbench

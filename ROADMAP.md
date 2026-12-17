@@ -1365,8 +1365,28 @@ sandboxed (D5/D24). None is claimed by an open PR.
       entries `wbcatalog`/`wbdict`/`wbencode`/`wbjwt`/`wbregex` dispatch the
       same buttons; static UI contract in `test_fuzz_workbench.py` and
       Selenium `test_fuzz_workbench_ui.py`.)
-- [ ] **Fuzz workbench Markdown digest** [debt] — render the offline fuzz
+- [x] **Fuzz workbench Markdown digest** [debt] — render the offline fuzz
       workbench results (dictionary stats, encoded values, JWT metadata
       without key material, regex match summary) as a bounded pastable
       Markdown handoff; pure offline, no store, clock, network, model or
+      secret echo.
+      (done: `services/fuzz_workbench.py` `build_digest(dictionary, encode_result,
+      jwt_result, regex_result, label=)` + `render_digest(report)` accept saved
+      `/api/fuzz-workbench/*` responses (or raw JSON / content envelopes /
+      `None`) and render a deterministic Markdown handoff with four sections:
+      dictionary stats only (no entries), encoded values/chain steps, JWT
+      metadata (algorithm, signed flag, segment lengths, header/payload key
+      names — never token, values or key material) and regex match/entry
+      summaries. Tables are escaped and capped at 40 rows with omitted notes,
+      malformed rows are counted, and stray fields/secrets are dropped;
+      `POST /api/fuzz-workbench/digest` (400 bad JSON/shape, 422 schema)
+      returns `fmt`, `markdown`, `h4k-fuzz-workbench.md`, summaries/sections/
+      errors and `read_only: true` without any request, socket, file, store,
+      clock, network, model or secret echo; unit + API `test_fuzz_workbench*`.
+      Offline only — no request, socket, file, store, clock, network, model or
+      secret echo.)
+- [ ] **Fuzz workbench digest UI card** [wow] — wire the offline workbench
+      digest endpoint into the existing Fuzz-lab workbench card with a
+      bounded digest action/download and palette entry; pure UI over the
+      offline endpoint, no request, socket, file, clock, network, model or
       secret echo.

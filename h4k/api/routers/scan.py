@@ -53,6 +53,7 @@ from schemas import (
     FuzzWorkbenchCatalogResult,
     FuzzWorkbenchDictionaryRequest,
     FuzzWorkbenchDictionaryResult,
+    FuzzWorkbenchDigestRequest,
     FuzzWorkbenchEncodeRequest,
     FuzzWorkbenchEncodeResult,
     FuzzWorkbenchJwtRequest,
@@ -3072,6 +3073,45 @@ def fuzz_workbench_regex(req: FuzzWorkbenchRegexRequest) -> FuzzWorkbenchRegexRe
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return FuzzWorkbenchRegexResult(**result)
+
+
+@router.post("/fuzz-workbench/digest")
+def fuzz_workbench_digest(req: FuzzWorkbenchDigestRequest) -> dict[str, Any]:
+    """Offline Markdown digest of saved fuzz workbench results.
+
+    Accepts saved dictionary/encode/jwt/regex responses, raw JSON text, content
+    envelopes or ``None`` per section and returns a bounded, pastable Markdown
+    handoff. Dictionary stats, encoded values, JWT metadata (never token or key
+    material) and regex match/entry summaries are whitelisted; nothing is
+    requested, stored, read from disk or the clock, or executed.
+    """
+    from services.fuzz_workbench import DIGEST_FILENAME, build_digest, render_digest
+
+    try:
+        report = build_digest(
+            req.dictionary,
+            req.encode,
+            req.jwt,
+            req.regex,
+            label=req.label,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "fmt": "md",
+        "markdown": render_digest(report),
+        "filename": DIGEST_FILENAME,
+        "label": report["label"],
+        "summary": report["summary"],
+        "dictionary": report["dictionary"],
+        "encode": report["encode"],
+        "jwt": report["jwt"],
+        "regex": report["regex"],
+        "skipped_rows": report["skipped_rows"],
+        "errors": report["errors"],
+        "errors_truncated": report["errors_truncated"],
+        "read_only": True,
+    }
 
 
 @router.post("/coverage/import", response_model=CoverageImportResult)
