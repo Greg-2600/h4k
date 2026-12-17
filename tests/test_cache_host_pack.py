@@ -463,3 +463,50 @@ def test_router_real_analysis_scope_and_bad_input(
     assert out_of_scope.status_code == 200
     assert out_of_scope.json()["ingested"] == 0
     assert out_of_scope.json()["skipped_out_of_scope"] == ["203.0.113.9"]
+
+
+def test_ui_exposes_the_cache_host_audit_card() -> None:
+    from pathlib import Path
+
+    web = Path(__file__).resolve().parents[1] / "h4k" / "web"
+    html = (web / "index.html").read_text(encoding="utf-8")
+    js = (web / "app.js").read_text(encoding="utf-8")
+
+    assert 'id="btn-cache-host-audit"' in html
+    assert 'data-testid="btn-cache-host-audit"' in html
+    for ident in (
+        "cache-host-audit-host",
+        "cache-host-audit-url",
+        "cache-host-audit-allowed-hosts",
+        "cache-host-audit-deception",
+        "cache-host-audit-host-header",
+        "cache-host-audit-status",
+        "cache-host-audit-body",
+    ):
+        assert f'id="{ident}"' in html
+        assert f'data-testid="{ident}"' in html
+    assert "nothing is requested" in html
+    assert (
+        "$('btn-cache-host-audit').addEventListener('click', runCacheHostAudit)" in js
+    )
+    assert "'/api/source/cache-host-audit'" in js
+    assert 'data-testid="cache-host-audit-result"' in js
+    assert 'data-testid="cache-host-audit-finding"' in js
+    assert 'data-cmd="cachehostaudit"' in html
+    # Readout renders counts, risk and static finding metadata only — never
+    # operator-supplied targets, headers, body flags or evidence.
+    assert "res.sandbox" in js
+    assert "res.findings" in js
+    render_js = js.split("function renderCacheHostAudit")[1].split(
+        "async function runCacheHostAudit"
+    )[0]
+    for forbidden in (
+        "body_markers",
+        "body_contains_host",
+        "headers",
+        "evidence",
+        "targets",
+        "sent_host",
+        "location",
+    ):
+        assert forbidden not in render_js

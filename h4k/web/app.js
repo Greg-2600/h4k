@@ -2217,6 +2217,79 @@ async function runNtlmRelayPlan() {
   }
 }
 
+function collectCacheHostAudit() {
+  const body = {};
+  const parseRows = (id, label) => {
+    const raw = ($(id)?.value || '').trim();
+    if (!raw) return [];
+    let rows;
+    try { rows = JSON.parse(raw); } catch { throw new Error(`${label} must be valid JSON`); }
+    if (!Array.isArray(rows)) throw new Error(`${label} must be a JSON array`);
+    return rows;
+  };
+  const deception = parseRows('cache-host-audit-deception', 'deception observations');
+  if (deception.length) body.deception = deception;
+  const hostHeader = parseRows('cache-host-audit-host-header', 'host-header observations');
+  if (hostHeader.length) body.host_header = hostHeader;
+  if (!body.deception && !body.host_header) {
+    throw new Error('paste at least one cache deception or host-header observation');
+  }
+  const url = ($('cache-host-audit-url')?.value || '').trim();
+  if (url) body.url = url;
+  const allowedRaw = ($('cache-host-audit-allowed-hosts')?.value || '').trim();
+  const allowedHosts = allowedRaw
+    ? allowedRaw.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean)
+    : [];
+  if (allowedHosts.length) body.allowed_hosts = allowedHosts;
+  body.host = ($('cache-host-audit-host')?.value || '').trim() || '127.0.0.1';
+  return body;
+}
+
+function renderCacheHostAudit(res) {
+  const summary = res.summary || {};
+  const findings = res.findings || [];
+  const deception = res.deception || {};
+  const hostHeader = res.host_header || {};
+  const count = summary.findings ?? findings.length;
+  const bits = [
+    `risk ${res.risk || summary.risk || 'unknown'} (${res.risk_score ?? summary.risk_score ?? 0}/100)`,
+    `${count} finding(s)`,
+    `deception ${deception.observations ?? 0} obs`,
+    `host header ${hostHeader.observations ?? 0} obs`,
+  ];
+  if (res.sandbox) bits.push('sandbox');
+  if (res.ingested) bits.push(`${res.ingested} in ledger`);
+  if ((res.skipped_out_of_scope || []).length) bits.push('out of scope (not stored)');
+  const rows = findings.slice(0, 12).map((f) =>
+    `<div data-testid="cache-host-audit-finding">${esc(`${f.severity || 'INFO'} · ${f.kind || 'finding'} · ${f.title || ''}`)}</div>`
+  ).join('');
+  $('cache-host-audit-body').innerHTML = `<div data-testid="cache-host-audit-result">${esc(bits.join(' · '))}</div>${rows ? `<div data-testid="cache-host-audit-findings">${rows}</div>` : ''}`;
+  $('cache-host-audit-status').textContent = `${count} finding(s) · risk ${res.risk || summary.risk || 'unknown'}`;
+}
+
+async function runCacheHostAudit() {
+  let payload;
+  try { payload = collectCacheHostAudit(); } catch (e) {
+    $('cache-host-audit-body').textContent = e.message;
+    log(`cache/host audit: ${e.message}`, 'warn');
+    return;
+  }
+  $('cache-host-audit-body').textContent = 'auditing cache/host observations (offline)…';
+  $('cache-host-audit-status').textContent = 'auditing…';
+  try {
+    const engId = await currentEngagementId();
+    const res = await apiOrThrow('/api/source/cache-host-audit', {
+      method: 'POST',
+      body: { ...payload, engagement_id: engId || null },
+    });
+    renderCacheHostAudit(res);
+    log(`cache/host audit: ${(res.summary || {}).findings || 0} finding(s)`, 'success');
+  } catch (e) {
+    $('cache-host-audit-body').textContent = `cache/host audit failed: ${e.message}`;
+    log(`cache/host audit failed: ${e.message}`, 'error');
+  }
+}
+
 function collectEvidenceLocker() {
   const body = {};
   const parseArray = (id, label) => {
@@ -4129,6 +4202,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-finding-workflow-digest').addEventListener('click', downloadFindingWorkflowDigest);
   $('btn-evidence-locker').addEventListener('click', runEvidenceLocker);
   $('btn-ntlm-relay-plan').addEventListener('click', runNtlmRelayPlan);
+  $('btn-cache-host-audit').addEventListener('click', runCacheHostAudit);
   $('btn-vulns-json-delta').addEventListener('click', diffFindingsJson);
   $('btn-vulns-json-delta-digest').addEventListener('click', diffFindingsJsonDigest);
   $('btn-assets-csv').addEventListener('click', downloadAssetInventoryCsv);
