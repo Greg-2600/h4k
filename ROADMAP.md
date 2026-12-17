@@ -1299,3 +1299,9 @@ sandboxed (D5/D24). None is claimed by an open PR.
       over the offline endpoint — nothing is requested or written, and
       operator-supplied targets, headers, body content and evidence are never
       rendered.)
+- [ ] **Engagement snapshot diff UI card** [wow] — wire the existing offline
+      snapshot diff and its Markdown digest
+      (`POST /api/engagement/snapshot-diff`) into a native Recon card with two
+      snapshot JSON paste boxes, diff/digest actions and a compact
+      added/removed/changed readout; pure UI over the offline endpoints, no
+      store write, clock, network, model or password copying.
