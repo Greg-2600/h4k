@@ -1,5 +1,28 @@
 # h4k — Release Notes
 
+## Next up — Engagement snapshot diff UI card
+
+Recon → **Engagement snapshot diff** now wires the existing offline
+`POST /api/engagement/snapshot-diff` and
+`POST /api/engagement/snapshot-diff/digest` endpoints into a native card: two
+snapshot JSON paste boxes (`snapshot-diff-before`/`snapshot-diff-after`),
+**Diff snapshots** and **Digest (.md)** buttons plus a compact status/readout.
+Inputs are validated client-side (JSON objects required) before the request.
+The diff readout shows the changed flag, summary counts for hosts, services,
+findings, verified credentials and objectives, attack-path count/score deltas,
+and bounded added/removed host and finding rows. The digest action downloads
+`h4k-snapshot-diff.md` and shows the same counts. Raw snapshot fields,
+attempts, access rows and credential material are never rendered, and nothing
+is stored, read from the clock, fetched over the network or ran through a
+model. Command palette entries `snapshotdiff` and `snapshotdiffdigest`
+dispatch the same buttons.
+
+Tests: `tests/test_engagement_snapshot_diff.py` asserts the static
+UI/palette contract and non-disclosure boundary, and
+`tests/e2e/test_engagement_snapshot_diff_ui.py` drives the diff/digest card,
+summary rows, secret non-disclosure and bad-JSON/missing-side guards in
+headless Chromium.
+
 ## Next up — Docker socket guard UI card
 
 Exploit → **Container surfaces** now completes the offline Docker socket guard

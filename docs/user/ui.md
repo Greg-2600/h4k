@@ -91,6 +91,12 @@ target input + mode/depth, Scan, Neighbors (ARP), passive auto-scan state
   allowed hosts) for a risk/finding readout with static finding rows. Nothing
   is requested, and response body content, headers and operator-supplied
   targets are never rendered.
++ **Engagement snapshot diff** — paste two exported engagement snapshots
+  (JSON objects) for an offline added/cleared/changed readout covering hosts,
+  services, findings, verified credentials, objectives and attack-path
+  count/score deltas, plus a Markdown digest download (`h4k-snapshot-diff.md`).
+  Nothing is stored, and raw snapshot fields, attempts and credential material
+  are never rendered.
 
 ### 3. Exploit — win the first shell
 

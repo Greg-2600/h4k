@@ -547,3 +547,56 @@ def test_snapshot_diff_digest_api_offline_contract(client: Any) -> None:
         json={"before": {}, "after": {}, "before_paths": "nope"},
     )
     assert invalid_shape.status_code == 422
+
+
+def test_ui_exposes_the_engagement_snapshot_diff_card() -> None:
+    from pathlib import Path
+
+    web = Path(__file__).resolve().parents[1] / "h4k" / "web"
+    html = (web / "index.html").read_text(encoding="utf-8")
+    js = (web / "app.js").read_text(encoding="utf-8")
+
+    assert 'id="btn-snapshot-diff"' in html
+    assert 'data-testid="btn-snapshot-diff"' in html
+    assert 'id="btn-snapshot-diff-digest"' in html
+    assert 'data-testid="btn-snapshot-diff-digest"' in html
+    for ident in (
+        "snapshot-diff-before",
+        "snapshot-diff-after",
+        "snapshot-diff-status",
+        "snapshot-diff-body",
+    ):
+        assert f'id="{ident}"' in html
+        assert f'data-testid="{ident}"' in html
+    assert "passwords are never copied" in html
+    assert (
+        "$('btn-snapshot-diff').addEventListener('click', diffEngagementSnapshots)"
+        in js
+    )
+    assert (
+        "$('btn-snapshot-diff-digest').addEventListener('click', "
+        "downloadSnapshotDiffDigest)" in js
+    )
+    assert "'/api/engagement/snapshot-diff'" in js
+    assert "'/api/engagement/snapshot-diff/digest'" in js
+    assert 'data-testid="snapshot-diff-result"' in js
+    assert 'data-testid="snapshot-diff-row"' in js
+    assert 'data-testid="snapshot-diff-digest-done"' in js
+    assert "snapshot must be valid JSON" in js
+    assert "snapshot must be a JSON object" in js
+    assert "paste the ${label} snapshot first" in js
+    assert 'data-cmd="snapshotdiff"' in html
+    assert 'data-cmd="snapshotdiffdigest"' in html
+    # Readout renders counts plus host/finding labels only — never credential
+    # material, collected attempts, access rows or password fields.
+    render_js = js.split("function renderSnapshotDiff")[1].split(
+        "async function diffEngagementSnapshots"
+    )[0]
+    for forbidden in (
+        "password",
+        "credentials",
+        "attempts",
+        "access",
+        "jewels",
+    ):
+        assert forbidden not in render_js

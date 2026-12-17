@@ -1299,9 +1299,28 @@ sandboxed (D5/D24). None is claimed by an open PR.
       over the offline endpoint — nothing is requested or written, and
       operator-supplied targets, headers, body content and evidence are never
       rendered.)
-- [ ] **Engagement snapshot diff UI card** [wow] — wire the existing offline
+- [x] **Engagement snapshot diff UI card** [wow] — wire the existing offline
       snapshot diff and its Markdown digest
       (`POST /api/engagement/snapshot-diff`) into a native Recon card with two
       snapshot JSON paste boxes, diff/digest actions and a compact
       added/removed/changed readout; pure UI over the offline endpoints, no
       store write, clock, network, model or password copying.
+      (done: Recon → Engagement snapshot diff gains `snapshot-diff-before` and
+      `snapshot-diff-after` paste boxes plus **Diff snapshots** and
+      **Digest (.md)** actions; inputs are validated client-side as JSON
+      objects before `POST /api/engagement/snapshot-diff` or
+      `POST /api/engagement/snapshot-diff/digest`, and the readout shows the
+      changed flag, summary counts (hosts/services/findings/verified
+      credentials/objectives), path and score deltas plus bounded added/removed
+      host and finding rows. The digest downloads `h4k-snapshot-diff.md`; raw
+      snapshot fields, attempts, access rows and credential material are never
+      rendered; palette entries `snapshotdiff`/`snapshotdiffdigest`; static UI
+      contract in `test_engagement_snapshot_diff.py` and Selenium
+      `test_engagement_snapshot_diff_ui.py`. Pure UI over the offline
+      endpoints — no store write, clock, network, model or password copying.)
+- [ ] **Nmap XML import UI card** [wow] — wire the existing offline Nmap `-oX`
+      import (`POST /api/engagement/{id}/nmap/import` and `.../upload`) into a
+      native Recon card with an XML paste box or file picker, scope-checked
+      import readout and skipped-host counts; pure UI over the existing
+      endpoints, no nmap process, network, file read, clock or credential
+      material.
