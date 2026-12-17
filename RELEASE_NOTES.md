@@ -1,5 +1,25 @@
 # h4k — Release Notes
 
+## Next up — Fuzz workbench digest UI card
+
+Exploit → **Fuzz lab** now wires the offline fuzz workbench Markdown digest
+into the existing workbench card: a **Digest (.md)** action (`btn-wb-digest`)
+posts the last successful in-memory dictionary, encode, JWT and regex results
+to `POST /api/fuzz-workbench/digest` and downloads `h4k-fuzz-workbench.md`.
+The bounded readout (`wb-digest-done`) shows section counts, dictionary/encode
+totals, JWT signed state and regex match count only — never the token, saved
+entries, signing key or raw results; an empty digest is guarded with
+"run a workbench action first" and the signing key is never stored in the
+in-memory results. Command palette entry `wbdigest` dispatches the same
+button. Nothing is requested, stored, read from the clock or a file, or sent
+to a model; sandbox mode is identical.
+
+Tests: `tests/test_fuzz_workbench.py` asserts the static UI/palette contract
+and digest non-disclosure boundary, and
+`tests/e2e/test_fuzz_workbench_ui.py` drives the digest guard, all four saved
+sections, download readout and secret/token non-disclosure in headless
+Chromium.
+
 ## Next up — Fuzz workbench Markdown digest
 
 `services/fuzz_workbench.py` now renders saved offline workbench results as a
