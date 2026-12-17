@@ -668,7 +668,6 @@ def _digest_jwt(data: Mapping[str, Any], errors: list[str]) -> dict[str, Any]:
     token = data.get("token")
     if token is not None and not isinstance(token, str):
         errors.append("jwt.token: must be a string")
-        token = ""
     token_text = token if isinstance(token, str) else ""
     if segments:
         lengths = {
