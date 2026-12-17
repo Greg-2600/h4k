@@ -552,3 +552,330 @@ def test_router_regex(tmp_path: Any, monkeypatch: Any) -> None:
     assert (
         client.post("/api/fuzz-workbench/regex", json={"text": "a"}).status_code == 400
     )
+
+
+def test_digest_summarizes_saved_results_and_hides_secrets() -> None:
+    from services.fuzz_workbench import (
+        DIGEST_FILENAME,
+        MAX_DIGEST_ROWS,
+        build_digest,
+        render_digest,
+    )
+
+    assert DIGEST_FILENAME == "h4k-fuzz-workbench.md"
+    dictionary = build_dictionary(
+        entries=["alpha", "beta", "alpha"],
+        presets=["boundary"],
+        max_entries=20,
+    )
+    dictionary["entries"].append("secret-dict-entry")
+    dictionary["secret-field"] = "secret-dict-extra"
+    encode_result = encode("a/b", chain=["url", "base64"])
+    encode_result["secret-field"] = "secret-encode-extra"
+    jwt_result = build_jwt(
+        header={"typ": "JWT", "x-header-secret": "secret-header-value"},
+        payload={"sub": "lab", "password": "secret-payload-value"},
+        key="TOPSECRETLABKEY",
+        algorithm="HS256",
+    )
+    jwt_result["key"] = "TOPSECRETLABKEY"
+    jwt_result["secret-field"] = "secret-jwt-extra"
+    regex_result = regex_check(
+        pattern=r"(?P<word>[a-z]+)-(\d+)",
+        text="abc-12 and def-34",
+        entries=["abc-1", "nope"],
+    )
+    regex_result["secret-field"] = "secret-regex-extra"
+
+    report = build_digest(
+        dictionary,
+        encode_result,
+        jwt_result,
+        regex_result,
+        label="lab",
+    )
+    assert report == build_digest(
+        json.dumps(dictionary),
+        json.dumps(encode_result),
+        json.dumps(jwt_result),
+        json.dumps(regex_result),
+        label="lab",
+    )
+    assert report["label"] == "lab"
+    assert report["read_only"] is True
+    assert report["skipped_rows"] == 0
+    assert report["errors"] == []
+    assert report["summary"] == {
+        "dictionary": True,
+        "encode": True,
+        "jwt": True,
+        "regex": True,
+        "sections": 4,
+        "dictionary_count": len(dictionary["entries"]),
+        "encode_count": 2,
+        "jwt_signed": True,
+        "regex_matches": 2,
+        "regex_entry_matches": 1,
+        "read_only": True,
+    }
+    assert report["dictionary"]["count"] == len(dictionary["entries"])
+    assert report["dictionary"]["stats"]["duplicates"] == 1
+    assert report["dictionary"]["stats"]["order"] == "sorted"
+    assert report["encode"]["chain"] == ["url", "base64"]
+    assert report["encode"]["rows"][0] == {
+        "encoding": "url",
+        "value": "a%2Fb",
+    }
+    assert report["jwt"]["algorithm"] == "HS256"
+    assert report["jwt"]["signed"] is True
+    assert report["jwt"]["header_keys"] == ["alg", "typ", "x-header-secret"]
+    assert report["jwt"]["payload_keys"] == ["password", "sub"]
+    assert report["jwt"]["token_length"] == len(jwt_result["token"])
+    assert report["jwt"]["segment_lengths"]["signature"] > 0
+    assert report["regex"]["pattern"] == r"(?P<word>[a-z]+)-(\d+)"
+    assert report["regex"]["match_count"] == 2
+    assert report["regex"]["entry_matches"] == 1
+    assert report["regex"]["matches"]["rows"][0] == {
+        "start": 0,
+        "end": 6,
+        "text": "abc-12",
+    }
+    assert report["regex"]["entries"]["rows"][0] == {
+        "entry": "abc-1",
+        "match_count": 1,
+        "span_count": 1,
+        "truncated": False,
+    }
+
+    markdown = render_digest(report)
+    assert markdown == render_digest(report)
+    assert markdown.startswith("# Fuzz workbench digest — lab\n")
+    assert "## Dictionary" in markdown
+    assert "## Encode" in markdown
+    assert "## JWT" in markdown
+    assert "## Regex" in markdown
+    assert "Duplicates" not in markdown  # stats stay compact lowercase prose
+    assert "duplicates 1" in markdown
+    assert "a%2Fb" in markdown
+    assert "url -> base64" in markdown
+    assert "Algorithm: HS256" in markdown
+    assert "Token: " in markdown
+    assert "Key material: never included" in markdown
+    assert "Header keys (3): alg, typ, x-header-secret" in markdown
+    assert "Payload keys (2): password, sub" in markdown
+    assert "abc-12" in markdown
+
+    serialized = json.dumps(report) + markdown
+    for secret in (
+        "TOPSECRETLABKEY",
+        jwt_result["token"],
+        "secret-header-value",
+        "secret-payload-value",
+        "secret-dict-entry",
+        "secret-dict-extra",
+        "secret-encode-extra",
+        "secret-jwt-extra",
+        "secret-regex-extra",
+    ):
+        assert secret not in serialized
+    assert MAX_DIGEST_ROWS == 40
+
+
+def test_digest_shapes_errors_and_row_bounds() -> None:
+    from services.fuzz_workbench import MAX_DIGEST_ROWS, build_digest, render_digest
+
+    empty = build_digest(None)
+    assert empty["summary"]["sections"] == 0
+    assert empty["read_only"] is True
+    empty_markdown = render_digest(empty)
+    assert "Dictionary result not supplied." in empty_markdown
+    assert "Encode result not supplied." in empty_markdown
+    assert "JWT result not supplied." in empty_markdown
+    assert "Regex result not supplied." in empty_markdown
+    assert build_digest("").get("summary") == empty["summary"]
+
+    dictionary = build_dictionary(entries=["a"])
+    assert build_digest({"content": dictionary}) == build_digest(dictionary)
+    assert build_digest({"content": json.dumps(dictionary)}) == build_digest(dictionary)
+    jwt_result = build_jwt(payload={"a": 1}, algorithm="none")
+    assert build_digest(jwt_result=jwt_result) == build_digest(
+        jwt_result={"content": jwt_result}
+    )
+
+    tampered = {
+        "dictionary": {
+            "entries": [f"e{i}" for i in range(MAX_DIGEST_ROWS + 5)],
+            "count": 999,
+            "stats": {
+                "provided": "bad",
+                "unique": True,
+                "duplicates": -3,
+                "blank": 2,
+                "rejected": 1,
+                "truncated": True,
+                "bytes": 123,
+                "max_entries": 20,
+                "order": "sorted|`",
+                "secret": "hidden",
+            },
+        },
+        "encode": {
+            "encoded": {f"enc{i}": f"v{i}" for i in range(MAX_DIGEST_ROWS + 4)},
+            "count": 999,
+        },
+        "jwt": {
+            "algorithm": "HS256",
+            "signed": "yes",  # non-bool coerces to false, not trusted
+            "header": {"alg": "HS256"},
+            "payload": {"a": 1},
+            "segments": {"header": "a", "payload": "bb", "signature": "ccc"},
+            "token": "",
+        },
+        "regex": {
+            "pattern": "a",
+            "flags": ["m", "i", "i"],
+            "matches": [
+                {"start": i, "end": i + 1, "text": "a", "groups": ["secret"]}
+                for i in range(MAX_DIGEST_ROWS + 3)
+            ]
+            + ["bad-row"],
+            "entries": [
+                {"entry": f"e{i}", "match_count": i, "spans": [[0, 1]]}
+                for i in range(MAX_DIGEST_ROWS + 2)
+            ]
+            + ["bad-entry-row"],
+            "truncated": True,
+        },
+    }
+    report = build_digest(
+        tampered["dictionary"],
+        tampered["encode"],
+        tampered["jwt"],
+        tampered["regex"],
+    )
+    assert report["dictionary"]["count"] == MAX_DIGEST_ROWS + 5
+    assert report["dictionary"]["stats"]["provided"] == 0
+    assert report["dictionary"]["stats"]["unique"] == 0
+    assert report["dictionary"]["stats"]["duplicates"] == 0
+    assert report["dictionary"]["stats"]["truncated"] is True
+    assert report["encode"]["truncated"] is True
+    assert len(report["encode"]["rows"]) == MAX_DIGEST_ROWS
+    assert report["jwt"]["signed"] is False
+    assert report["jwt"]["segment_lengths"] == {
+        "header": 1,
+        "payload": 2,
+        "signature": 3,
+    }
+    assert report["regex"]["flags"] == ["i", "m"]
+    assert len(report["regex"]["matches"]["rows"]) == MAX_DIGEST_ROWS
+    assert report["regex"]["matches"]["truncated"] is True
+    assert len(report["regex"]["entries"]["rows"]) == MAX_DIGEST_ROWS
+    assert report["regex"]["entries"]["truncated"] is True
+    assert report["regex"]["result_truncated"] is True
+    assert report["skipped_rows"] == 2
+    assert report["errors"] == [
+        "regex.matches: malformed row",
+        "regex.entries: malformed row",
+    ]
+    assert "hidden" not in json.dumps(report)
+    markdown = render_digest(report)
+    assert "omitted" in markdown
+    assert "sorted" in markdown
+    assert "| enc0 | v0 |" in markdown
+    assert "a<br>" not in markdown
+    assert "order: sorted\\|'" in markdown
+
+    bad_shape = build_digest({"entries": "not-a-list", "stats": [], "count": 3})
+    assert bad_shape["dictionary"]["count"] == 3
+    assert bad_shape["skipped_rows"] == 2
+    assert bad_shape["errors"] == [
+        "dictionary.entries: must be a list",
+        "dictionary.stats: must be an object",
+    ]
+
+    with pytest.raises(ValueError, match="not valid JSON"):
+        build_digest("{not json")
+    with pytest.raises(ValueError, match="fuzz workbench result"):
+        build_digest(123)
+    with pytest.raises(ValueError, match="fuzz workbench result"):
+        build_digest({"content": 123})
+    with pytest.raises(ValueError, match="nested too deeply"):
+        build_digest(
+            {"content": {"content": {"content": {"content": {"content": {}}}}}}
+        )
+    with pytest.raises(ValueError, match="exceeds"):
+        build_digest(" " * (2 * 1024 * 1024 + 1))
+    with pytest.raises(ValueError, match="exceeds 5000 rows"):
+        build_digest(regex_result={"matches": [{}] * 5001})
+    with pytest.raises(ValueError, match="not valid JSON data"):
+        build_digest({"stats": {"provided": object()}})
+
+
+def test_digest_router(tmp_path: Any, monkeypatch: Any) -> None:
+    client = _client(tmp_path, monkeypatch)
+    dictionary = client.post(
+        "/api/fuzz-workbench/dictionary",
+        json={"entries": ["b", "a", "a"], "presets": ["sql"], "max_entries": 20},
+    ).json()
+    encoded = client.post(
+        "/api/fuzz-workbench/encode",
+        json={"payload": "a/b", "chain": ["url", "base64"]},
+    ).json()
+    jwt_res = client.post(
+        "/api/fuzz-workbench/jwt",
+        json={"payload": {"sub": "lab"}, "key": "TOPSECRETLABKEY"},
+    ).json()
+    regex = client.post(
+        "/api/fuzz-workbench/regex",
+        json={"pattern": "a+", "text": "baa", "flags": ["i"]},
+    ).json()
+    jwt_res["key"] = "TOPSECRETLABKEY"
+    jwt_res["payload"]["password"] = "secret-payload-value"
+
+    response = client.post(
+        "/api/fuzz-workbench/digest",
+        json={
+            "dictionary": dictionary,
+            "encode": encoded,
+            "jwt": jwt_res,
+            "regex": regex,
+            "label": "lab",
+        },
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["fmt"] == "md"
+    assert body["filename"] == "h4k-fuzz-workbench.md"
+    assert body["label"] == "lab"
+    assert body["read_only"] is True
+    assert body["summary"]["sections"] == 4
+    assert body["summary"]["dictionary_count"] == dictionary["count"]
+    assert body["summary"]["encode_count"] == 2
+    assert body["summary"]["jwt_signed"] is True
+    assert body["summary"]["regex_matches"] == 1
+    assert "# Fuzz workbench digest — lab" in body["markdown"]
+    assert "TOPSECRETLABKEY" not in response.text
+    assert "secret-payload-value" not in response.text
+    assert jwt_res["token"] not in response.text
+
+    content = client.post(
+        "/api/fuzz-workbench/digest",
+        json={"dictionary": {"content": json.dumps(dictionary)}},
+    )
+    assert content.status_code == 200
+    assert content.json()["dictionary"]["count"] == dictionary["count"]
+    assert content.json()["summary"]["sections"] == 1
+
+    assert (
+        client.post(
+            "/api/fuzz-workbench/digest", json={"regex": "{not json"}
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post("/api/fuzz-workbench/digest", json={"dictionary": 123}).status_code
+        == 422
+    )
+    assert (
+        client.post("/api/fuzz-workbench/digest", json={}).json()["read_only"] is True
+    )

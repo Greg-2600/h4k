@@ -3155,6 +3155,23 @@ class FuzzWorkbenchCatalogResult(BaseModel):
     limitations: str = ""
 
 
+class FuzzWorkbenchDigestRequest(BaseModel):
+    """Offline fuzz workbench Markdown digest request.
+
+    Each field accepts a saved workbench response (dictionary/encode/jwt/regex),
+    raw JSON text, a content envelope or ``None``. Only whitelisted fields are
+    rendered: dictionary stats, encoded values, JWT metadata without token or
+    key material, and regex match/entry summaries. Nothing is requested,
+    stored, read from disk or the clock, or executed.
+    """
+
+    dictionary: str | dict[str, Any] | None = None
+    encode: str | dict[str, Any] | None = None
+    jwt: str | dict[str, Any] | None = None
+    regex: str | dict[str, Any] | None = None
+    label: str = ""
+
+
 # ---- coverage import (backlog #62) ----
 class CoverageImportRequest(BaseModel):
     """One operator-supplied coverage report: lcov text or llvm-cov HTML.
