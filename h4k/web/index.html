@@ -761,6 +761,11 @@
             <textarea id="wb-regex-entries" data-testid="wb-regex-entries" rows="2" class="grow" placeholder="Optional dictionary entries, one per line — per-entry match counts"></textarea>
             <div id="wb-regex-body" data-testid="wb-regex-body" class="muted">Pattern in, bounded matches, offsets and per-entry counts out. Offline, no backtracking timeout.</div>
             <div class="row">
+              <button class="btn" id="btn-wb-digest" data-testid="btn-wb-digest" title="Download the saved offline workbench results as a bounded Markdown handoff">Digest (.md)</button>
+              <span class="muted" id="wb-digest-status" data-testid="wb-digest-status"></span>
+            </div>
+            <div id="wb-digest-body" data-testid="wb-digest-body" class="muted">Build any workbench result above, then download a bounded offline Markdown digest of the saved in-memory results — stats and metadata only, never token or key material.</div>
+            <div class="row">
               <input type="text" id="corpus-name" data-testid="corpus-name" value="seed" title="Seed name (content-addressed by hash)" />
               <input type="text" id="corpus-text" data-testid="corpus-text" class="grow" placeholder="Seed bytes as text (or base64:…)" title="Prefix with base64: for raw bytes" />
               <button class="btn" id="btn-corpus-add" data-testid="btn-corpus-add">Share seed</button>
@@ -1324,6 +1329,7 @@
         <div class="cmd-item" data-cmd="wbencode" data-tab="exploit" data-btn="btn-wb-encode"><span>Exploit: encode a fuzz payload offline</span></div>
         <div class="cmd-item" data-cmd="wbjwt" data-tab="exploit" data-btn="btn-wb-jwt"><span>Exploit: build a JWT offline (no key echo)</span></div>
         <div class="cmd-item" data-cmd="wbregex" data-tab="exploit" data-btn="btn-wb-regex"><span>Exploit: test a regex offline</span></div>
+        <div class="cmd-item" data-cmd="wbdigest" data-tab="exploit" data-btn="btn-wb-digest"><span>Exploit: fuzz workbench results as Markdown digest</span></div>
         <div class="cmd-item" data-cmd="gqlspec" data-tab="exploit" data-btn="btn-gql-import"><span>Exploit: GraphQL introspection → probe targets</span></div>
         <div class="cmd-item" data-cmd="wsfuzz" data-tab="exploit" data-btn="btn-ws-fuzz"><span>Exploit: WebSocket frame mutations (opt-in replay)</span></div>
         <div class="cmd-item" data-cmd="grpcspec" data-tab="exploit" data-btn="btn-grpc-import"><span>Exploit: gRPC descriptor → method targets</span></div>

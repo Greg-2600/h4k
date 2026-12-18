@@ -1443,8 +1443,23 @@ open PR.
       clock, network, model or secret echo; unit + API `test_fuzz_workbench*`.
       Offline only — no request, socket, file, store, clock, network, model or
       secret echo.)
-- [ ] **Fuzz workbench digest UI card** [wow] — wire the offline workbench
+- [x] **Fuzz workbench digest UI card** [wow] — wire the offline workbench
       digest endpoint into the existing Fuzz-lab workbench card with a
       bounded digest action/download and palette entry; pure UI over the
       offline endpoint, no request, socket, file, clock, network, model or
       secret echo.
+      (done: Exploit → Fuzz lab workbench card gains a `btn-wb-digest`
+      **Digest (.md)** action plus `wb-digest-status`/`wb-digest-body` and a
+      `wb-digest-done` readout; the last successful in-memory dictionary,
+      encode, JWT and regex results are posted to
+      `POST /api/fuzz-workbench/digest` and the returned `h4k-fuzz-workbench.md`
+      is downloaded. The readout shows only section counts and signed/regex
+      metadata — never tokens, entries, keys or raw saved results; an empty
+      digest is guarded with "run a workbench action first"; palette entry
+      `wbdigest`; static UI contract in `test_fuzz_workbench.py` and Selenium
+      `test_fuzz_workbench_ui.py`. Pure UI over the offline endpoint — no
+      request, socket, file, clock, network, model or secret echo.)
+- [ ] **Docker socket guard Markdown digest** [debt] — render the existing
+      offline socket-exposure audit (score, findings, hardening policy) as a
+      bounded pastable Markdown handoff; pure offline, no daemon call, socket
+      open, store, clock, network, model or credential material.
