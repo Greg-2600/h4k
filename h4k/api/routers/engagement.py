@@ -71,9 +71,16 @@ def list_engagements() -> dict[str, Any]:
 @router.post("/parse-scope")
 def parse_scope_endpoint(body: dict[str, Any]) -> dict[str, Any]:
     """Turn a human-typed scope string into a validated CIDR list, so the UI
-    can reject a bad scope before an engagement is created."""
+    can reject a bad scope before an engagement is created.
+
+    Bare IPv4 addresses become ``/32`` and bare IPv6 addresses become
+    ``/128``. An invalid token is rejected with HTTP 400. Nothing is stored.
+    """
     text = str((body or {}).get("text") or "")
-    return {"scope": parse_scope(text)}
+    try:
+        return {"scope": parse_scope(text)}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post("/snapshot-diff")
