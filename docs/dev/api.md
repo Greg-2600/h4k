@@ -89,7 +89,7 @@ Conventions:
 | `GET` | `/api/engagement` | List + summaries |
 | `GET` | `/api/engagement/{id}` | One engagement |
 | `DELETE` | `/api/engagement/{id}` | Delete (cascades) |
-| `POST` | `/api/engagement/parse-scope` | `{text}` → validated CIDR list |
+| `POST` | `/api/engagement/parse-scope` | `{text}` → validated CIDR list (bare IPv4 `/32`, bare IPv6 `/128`, first-seen dedupe); invalid token → 400; nothing stored |
 | `POST` | `/api/engagement/{id}/ingest` | Raw report or `{job_id}` → asset graph |
 | `POST` | `/api/engagement/{id}/nmap/import` | Pasted `{xml}` from `nmap -oX` → asset graph; down/out-of-scope hosts skipped and reported |
 | `POST` | `/api/engagement/{id}/nmap/import/upload` | Same as above for an uploaded XML file (multipart `file`) |

@@ -26,6 +26,11 @@ curl -X POST http://127.0.0.1:3137/api/engagement/parse-scope \
 # -> {"scope": ["10.0.0.0/24", "192.168.5.7/32"]}
 ```
 
+An invalid token (`nope`, a malformed CIDR) is rejected with HTTP 400 and
+nothing is stored. Duplicate networks are dropped, keeping the first one.
+Bare IPv6 addresses normalise to `/128`. Empty or whitespace-only text
+returns `{"scope": []}`.
+
 ## 2. Where it lives
 
 | Where | Form |

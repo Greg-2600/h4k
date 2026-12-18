@@ -627,7 +627,7 @@ open PR.
 
 ### Basics first (added 2026-12-17)
 
-- [ ] **Validate and normalise `/api/engagement/parse-scope`** [debt] —
+- [x] **Validate and normalise `/api/engagement/parse-scope`** [debt] —
       `services/engagement.py::parse_scope` only splits on commas/whitespace and
       returns raw tokens, so `routers/engagement.py::parse_scope_endpoint`
       accepts garbage like `nope` and returns `192.168.5.7` unnormalised even
@@ -637,6 +637,12 @@ open PR.
       invalid entries with a 400, normalise bare IPs to `/32`/`/128`, dedupe,
       and extend `tests/test_engagement.py` with invalid/mixed-input cases.
       Offline — no store write, network or clock.
+      (done: `parse_scope` parses each token with
+      `ipaddress.ip_network(..., strict=False)` and the route returns HTTP 400
+      naming the bad token. Bare IPv4/IPv6 become `/32`/`/128`, host bits are
+      masked, and duplicates collapse in first-seen order. Empty or
+      whitespace-only text returns `[]`. Covered by `tests/test_engagement.py`.
+      Offline — no store write, network or clock.)
 - [ ] **Reject malformed numeric and target fields on existing routes** [debt] —
       bare `int()`/`float()` casts in `routers/net.py` (`net_sniff`,
       `net_mitm`, `net_wifi_capture`, `tls_proxy`, `net_sniff_deep`),
