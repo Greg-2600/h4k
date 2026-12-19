@@ -234,8 +234,9 @@ pip install -r requirements-dev.txt
 pip install selenium        # only needed for `make e2e`
 
 make fmt     # black + isort
-make lint    # black ruff isort flake8 mypy pylint bandit
-make test    # pytest (unit + API)
+make fix     # ruff --fix
+make lint    # every linter: black ruff isort flake8 mypy pylint bandit + shellcheck, hadolint, yamllint, actionlint, markdownlint, eslint
+make test    # pytest (unit + API, in a container)
 make e2e     # Selenium browser suite (headless Chrome)
 make coverage # pytest --cov (90% gate)
 ```

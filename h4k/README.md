@@ -325,8 +325,9 @@ The repo is kept honest with a full static-analysis stack, wired through
 make setup      build a .venv with the dev toolchain
 make fmt        black + isort in place
 make fix        ruff --fix
-make lint       black · ruff · isort · flake8 · mypy · pylint · bandit
-make test       pytest (1835 collected)
+make lint       black · ruff · isort · flake8 · mypy · pylint · bandit + shellcheck · hadolint · yamllint · actionlint · markdownlint · eslint
+make test       pytest (1835 collected, in a container)
+make e2e        Selenium browser suite (headless Chrome)
 make coverage   pytest --cov   (90% gate)
 ```
 

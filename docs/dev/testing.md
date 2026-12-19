@@ -12,9 +12,11 @@ Three layers, each with a different job.
 make test          # unit + API (in a python:3.11-slim container)
 make e2e           # Selenium, host chromium
 make e2e-container # Selenium, fully containerized
-make lint          # black ruff isort flake8 mypy pylint bandit + shellcheck (all scripts) + hadolint (all Dockerfiles)
+make lint          # black ruff isort flake8 mypy pylint bandit + shellcheck + hadolint + yamllint/actionlint + markdownlint + eslint
 make coverage      # pytest + coverage (90% gate, in container)
 make qualify       # fresh images + live stack + full feature workout
+make sanity        # sanity-check a RUNNING deployment (scripts/sanity_check.py)
+make sanity-test   # same checks, as pytest (needs the stack up)
 ```
 
 ---
@@ -173,7 +175,7 @@ because it needs the stack up:
 
 ```sh
 docker compose up -d
-H4K_LIVE=1 pytest tests/test_live_stack.py -v
+make sanity-test   # or: H4K_LIVE=1 pytest tests/test_live_stack.py -v
 ```
 
 It proves the parts unit tests cannot: Metasploit's RPC daemon, the real
