@@ -6,7 +6,7 @@
 git clone https://github.com/Greg-2600/h4k.git
 cd h4k
 python3 -m venv .venv && source .venv/bin/activate
-make setup          # pip install -r requirements-dev.txt
+make setup          # create .venv + install runtime deps and the toolchain
 ```
 
 `make setup` installs the runtime deps **and** the toolchain (black, ruff,
@@ -54,10 +54,10 @@ make coverage # coverage report (90% gate)
 * New/changed UI → a Selenium test in `tests/e2e/`, targeting `data-testid`
   hooks.
 * Tests must be offline. Never require a live Metasploit or the network.
-  The two exceptions are opt-in and skipped by default: `H4K_LIVE=1 pytest
-  tests/test_live_stack.py` (live API) and `H4K_LIVE_E2E=1` +
-  `tests/e2e/test_live_flow.py` (live browser flow against a target you own,
-  recon only).
+  The two exceptions are opt-in and skipped by default: `make sanity-test`
+  (`H4K_LIVE=1 pytest tests/test_live_stack.py`, live API) and
+  `H4K_LIVE_E2E=1` + `tests/e2e/test_live_flow.py` (live browser flow against
+  a target you own, recon only).
 
 ```sh
 pytest -k "my_feature" -v

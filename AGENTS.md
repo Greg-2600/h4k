@@ -23,7 +23,7 @@ disclosure scaffolding.
 HACKING/                 git root
   .venv/                 local dev venv (host tooling only; NOT in the container)
   pyproject.toml         linter/test config (black/ruff/isort/flake8/mypy/pylint/bandit)
-  Makefile               fmt / fix / lint / test / e2e / coverage / docker
+  Makefile               fmt / fix / lint / test / e2e / coverage / build / up / down
   requirements.txt       runtime deps
   requirements-dev.txt   lint+test toolchain
   RELEASE_NOTES.md       feature + design-decision inventory
