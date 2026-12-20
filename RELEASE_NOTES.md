@@ -17,6 +17,7 @@ credentials and local-admin PtH plans are ledgered on the labeled host
 scope-enforced (out-of-scope hosts skipped and reported); sandbox returns a
 canned result. Tests: `tests/test_ad_cred_ops.py` (unit + API, 100% service
 coverage, fully offline).
+
 ## Next up — Validated engagement scope parser
 
 `POST /api/engagement/parse-scope` now validates each comma- or
