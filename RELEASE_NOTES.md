@@ -19,6 +19,7 @@ and digest non-disclosure boundary, and
 `tests/e2e/test_fuzz_workbench_ui.py` drives the digest guard, all four saved
 sections, download readout and secret/token non-disclosure in headless
 Chromium.
+
 ## Next up — Validated engagement scope parser
 
 `POST /api/engagement/parse-scope` now validates each comma- or
