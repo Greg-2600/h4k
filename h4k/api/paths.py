@@ -27,6 +27,7 @@ WORDLISTS: dict[str, str] = {
     "users": "users.txt",
     "passwords": "passwords.txt",
     "web-words": "web-words.txt",
+    "ffuf-words": "ffuf-words.txt",
 }
 
 

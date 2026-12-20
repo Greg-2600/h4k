@@ -7,11 +7,13 @@
 import logging
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, File, HTTPException, UploadFile
 from schemas import (
     EngagementQueryRequest,
     EngagementQueryResult,
     EngagementRequest,
+    EngagementSnapshotDiffRequest,
+    NmapImportRequest,
     PropagateRequest,
     SimilarBugRequest,
     SimilarBugResult,
@@ -24,6 +26,7 @@ from services.engagement import (
     ScopeError,
     parse_scope,
 )
+from services.nmap_import import MAX_XML_BYTES, NmapImportError, import_nmap_xml
 from services.propagate import MAX_ATTEMPTS, PropagationService
 
 logger = logging.getLogger("h4k.routers.engagement")
@@ -68,9 +71,68 @@ def list_engagements() -> dict[str, Any]:
 @router.post("/parse-scope")
 def parse_scope_endpoint(body: dict[str, Any]) -> dict[str, Any]:
     """Turn a human-typed scope string into a validated CIDR list, so the UI
-    can reject a bad scope before an engagement is created."""
+    can reject a bad scope before an engagement is created.
+
+    Bare IPv4 addresses become ``/32`` and bare IPv6 addresses become
+    ``/128``. An invalid token is rejected with HTTP 400. Nothing is stored.
+    """
     text = str((body or {}).get("text") or "")
-    return {"scope": parse_scope(text)}
+    try:
+        return {"scope": parse_scope(text)}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/snapshot-diff")
+def snapshot_diff(req: EngagementSnapshotDiffRequest) -> dict[str, Any]:
+    """Offline diff of two exported engagement snapshots (nothing is stored).
+
+    Reports the same added/cleared/changed host, service, finding, verified
+    credential and objective sections as the live compare endpoint, plus
+    attack-path count/score deltas when supplied. No engagement store, clock,
+    network or password is involved.
+    """
+    from services.engagement_snapshot_diff import diff_offline_snapshots
+
+    try:
+        return diff_offline_snapshots(
+            req.before, req.after, req.before_paths, req.after_paths
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/snapshot-diff/digest")
+def snapshot_diff_digest(req: EngagementSnapshotDiffRequest) -> dict[str, Any]:
+    """Render the offline snapshot diff as a bounded Markdown handoff.
+
+    Same inputs as ``POST /api/engagement/snapshot-diff``, but returns a
+    compact Markdown digest (from/to labels, summary counts, bounded
+    added/removed/changed host/service/finding/credential/objective tables and
+    attack-path count/score deltas) plus the report counts. Nothing is stored,
+    and no engagement store, clock, network, model or password is involved.
+    """
+    from services.engagement_snapshot_diff import (
+        DIGEST_FILENAME,
+        diff_offline_snapshots,
+        render_digest,
+    )
+
+    try:
+        report = diff_offline_snapshots(
+            req.before, req.after, req.before_paths, req.after_paths
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "markdown": render_digest(report),
+        "filename": DIGEST_FILENAME,
+        "changed": report["changed"],
+        "from": report["from"],
+        "to": report["to"],
+        "summary": report["summary"],
+        "paths": report["paths"],
+    }
 
 
 @router.get("/{engagement_id}")
@@ -117,6 +179,44 @@ def ingest_scan(engagement_id: str, body: dict[str, Any]) -> dict[str, Any]:
         return store.ingest_scan(engagement_id, report)
     except ScopeError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _nmap_import(engagement_id: str, xml_text: str) -> dict[str, Any]:
+    store = get_store()
+    if not store.get_engagement(engagement_id):
+        raise HTTPException(status_code=404, detail="engagement not found")
+    try:
+        return import_nmap_xml(store, engagement_id, xml_text)
+    except NmapImportError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/{engagement_id}/nmap/import")
+def import_nmap(engagement_id: str, req: NmapImportRequest) -> dict[str, Any]:
+    """Fold a pasted ``nmap -oX`` export into the engagement asset graph.
+
+    Offline: the XML is parsed locally and upserted through the store, so
+    out-of-scope hosts are skipped and reported just like a live scan ingest.
+    """
+    return _nmap_import(engagement_id, req.xml)
+
+
+@router.post("/{engagement_id}/nmap/import/upload")
+async def import_nmap_upload(
+    engagement_id: str,
+    file: UploadFile = File(...),  # noqa: B008 - FastAPI idiom for a required upload
+) -> dict[str, Any]:
+    """Same as ``/nmap/import`` for an uploaded ``nmap -oX`` file."""
+    data = await file.read(MAX_XML_BYTES + 1)
+    if len(data) > MAX_XML_BYTES:
+        raise HTTPException(status_code=400, detail="nmap XML is too large")
+    try:
+        xml_text = data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise HTTPException(
+            status_code=400, detail="nmap XML must be UTF-8 text"
+        ) from exc
+    return _nmap_import(engagement_id, xml_text)
 
 
 @router.post("/{engagement_id}/watch/baseline")
@@ -292,6 +392,33 @@ def list_assets(engagement_id: str) -> dict[str, Any]:
     return {"assets": get_store().assets(engagement_id)}
 
 
+@router.get("/{engagement_id}/assets/export")
+def export_asset_inventory_csv(engagement_id: str) -> dict[str, Any]:
+    """One read-only spreadsheet handoff of the engagement asset graph.
+
+    One row per host with its recorded OS/vendor/technology, open services and
+    ports, coarse service classes, whether a verified login exists and how many
+    SMB shares were enumerated. Credential material never enters a row — only
+    the verified-access flag. No live calls, no clock.
+    """
+    from services.asset_inventory import (
+        asset_inventory_filename,
+        render_asset_inventory_csv,
+    )
+
+    store = get_store()
+    if not store.get_engagement(engagement_id):
+        raise HTTPException(status_code=404, detail="engagement not found")
+    result = render_asset_inventory_csv(
+        store.assets(engagement_id),
+        services=store.services(engagement_id),
+        credentials=store.credentials(engagement_id),
+        shares=store.shares(engagement_id),
+    )
+    result["filename"] = asset_inventory_filename(engagement_id)
+    return result
+
+
 @router.get("/{engagement_id}/credentials")
 def list_credentials(engagement_id: str) -> dict[str, Any]:
     """Credentials with every host each one was verified against — the
@@ -344,6 +471,44 @@ def list_shares(engagement_id: str) -> dict[str, Any]:
     if not store.get_engagement(engagement_id):
         raise HTTPException(status_code=404, detail="engagement not found")
     return {"shares": store.shares(engagement_id)}
+
+
+@router.get("/{engagement_id}/shares/digest")
+def shares_ledger_digest(engagement_id: str) -> dict[str, Any]:
+    """Read-only Markdown handoff of the stored SMB share ledger.
+
+    Renders the share inventory recorded for the engagement as a bounded
+    Markdown digest (host, share, type, stored access flags, comment and
+    first-seen) with no credential material, no store writes, no live calls
+    and no clock read. An unknown engagement is 404.
+    """
+    from services.smb_shares import (
+        build_shares_digest,
+        render_digest,
+        shares_digest_filename,
+    )
+
+    store = get_store()
+    engagement = store.get_engagement(engagement_id)
+    if not engagement:
+        raise HTTPException(status_code=404, detail="engagement not found")
+    report = build_shares_digest(
+        store.shares(engagement_id),
+        engagement_id=engagement_id,
+        name=str(engagement.get("name") or ""),
+    )
+    return {
+        "fmt": "md",
+        "engagement_id": engagement_id,
+        "markdown": render_digest(report),
+        "filename": shares_digest_filename(engagement_id),
+        "count": report["count"],
+        "host_count": report["host_count"],
+        "access": report["access"],
+        "returned": report["returned"],
+        "truncated": report["truncated"],
+        "read_only": True,
+    }
 
 
 @router.get("/{engagement_id}/timeline")
@@ -506,6 +671,51 @@ def effective_vulns(
     if hide_suppressed:
         vulns = [v for v in vulns if not v.get("suppressed")]
     return {"vulns": vulns, "count": len(vulns)}
+
+
+@router.get("/{engagement_id}/vulns/export")
+def export_findings(
+    engagement_id: str,
+    include_suppressed: bool = True,
+    fmt: str = "csv",
+) -> dict[str, Any]:
+    """One read-only handoff of the effective findings (CSV or JSON).
+
+    Each row is one finding with its effective severity, CWE, CVSS score and
+    vector, and explicit suppression/re-score state. Suppressed rows are kept
+    by default so the export shows what was hidden and why; pass
+    ``include_suppressed=false`` for an active-only export. ``fmt=json``
+    returns a schema-versioned, password-free JSON document (the default
+    ``fmt=csv`` is the spreadsheet handoff). No passwords, unrelated
+    engagement data or live calls are involved.
+    """
+    from services.findings_csv import csv_filename, render_findings_csv
+
+    store = get_store()
+    if not store.get_engagement(engagement_id):
+        raise HTTPException(status_code=404, detail="engagement not found")
+    eff = store.effective_vulns(engagement_id)
+    suppressions = store.list_suppressions(engagement_id)
+    kind = (fmt or "csv").strip().lower()
+    if kind == "json":
+        from services.findings_json import json_filename, render_findings_json
+
+        result = render_findings_json(
+            eff,
+            suppressions=suppressions,
+            include_suppressed=include_suppressed,
+        )
+        result["filename"] = json_filename(engagement_id)
+        return result
+    if kind not in ("csv", "text/csv"):
+        raise HTTPException(status_code=400, detail="fmt must be csv or json")
+    result = render_findings_csv(
+        eff,
+        suppressions=suppressions,
+        include_suppressed=include_suppressed,
+    )
+    result["filename"] = csv_filename(engagement_id)
+    return result
 
 
 @router.get("/{engagement_id}/graph")
@@ -850,6 +1060,27 @@ def import_engagement(engagement_id: str, body: dict[str, Any]) -> dict[str, Any
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+@router.get("/{engagement_id}/compare/{other_id}")
+def compare_engagement(
+    engagement_id: str, other_id: str, fmt: str = "json"
+) -> dict[str, Any]:
+    """Diff two engagement runs: hosts, services, vulns, credentials, paths.
+
+    Read-only on both engagements. Credentials are reported as account +
+    service only (never a password), and attack paths are reduced to summary
+    counts. ``fmt=md`` returns a handoff-ready Markdown note.
+    """
+    from services.engagement_compare import compare_engagements, compare_markdown
+
+    try:
+        result = compare_engagements(get_store(), engagement_id, other_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if fmt.lower() == "md":
+        return {"fmt": "md", "content": compare_markdown(result)}
+    return result
+
+
 @router.get("/{engagement_id}/flags")
 def list_flags(engagement_id: str) -> dict[str, Any]:
     """All captured flags for this engagement."""
@@ -924,6 +1155,60 @@ def delete_flag(engagement_id: str, flag_id: str) -> dict[str, Any]:
     if not fs.delete(flag_id):
         raise HTTPException(status_code=404, detail="flag not found")
     return {"deleted": flag_id, "total": fs.count(engagement_id)}
+
+
+@router.get("/{engagement_id}/attack-surface")
+def attack_surface_endpoint(engagement_id: str) -> dict[str, Any]:
+    """Rank hosts by a deterministic 0-100 attack-surface score."""
+    store = get_store()
+    if not store.get_engagement(engagement_id):
+        raise HTTPException(status_code=404, detail="engagement not found")
+    from services.attack_surface import build_attack_surface
+
+    return build_attack_surface(store, engagement_id)
+
+
+@router.get("/{engagement_id}/attack-surface/digest")
+def attack_surface_digest_endpoint(engagement_id: str) -> dict[str, Any]:
+    """Read-only Markdown handoff of the per-host attack-surface score.
+
+    Renders the stored ranking as a bounded Markdown digest (bands, named
+    factors, verified access and crown-jewel exposure) with no credential
+    material, no store writes, no live calls and no clock read. An unknown
+    engagement is 404.
+    """
+    from services.attack_surface import (
+        attack_surface_digest_filename,
+        build_attack_surface,
+        build_attack_surface_digest,
+        render_attack_surface_digest,
+    )
+
+    store = get_store()
+    engagement = store.get_engagement(engagement_id)
+    if not engagement:
+        raise HTTPException(status_code=404, detail="engagement not found")
+    report = build_attack_surface_digest(
+        build_attack_surface(store, engagement_id),
+        engagement_id=engagement_id,
+        name=str(engagement.get("name") or ""),
+    )
+    summary = report["summary"]
+    return {
+        "fmt": "md",
+        "engagement_id": engagement_id,
+        "markdown": render_attack_surface_digest(report),
+        "filename": attack_surface_digest_filename(engagement_id),
+        "count": report["count"],
+        "scored": summary["scored"],
+        "top": summary["top"],
+        "top_score": summary["top_score"],
+        "bands": summary["bands"],
+        "returned": report["returned"],
+        "truncated": report["truncated"],
+        "skipped_rows": report["skipped_rows"],
+        "read_only": True,
+    }
 
 
 @router.get("/{engagement_id}/next-move")

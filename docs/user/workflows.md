@@ -113,7 +113,10 @@ Every technique carries log sources, event IDs and a short "what to look for".
 
 1. **Fuzz** your own service (Fuzz tab, or `POST /api/fuzz`).
 2. **Minimize** — `POST /api/fuzz/minimize` reduces the input to the smallest
-   trigger (libFuzzer `-minimize_crash=1`).
+   trigger (libFuzzer `-minimize_crash=1`). For a black-box input with no local
+   binary, `POST /api/fuzz/bisect` delta-debugs any pasted body down to the
+   smallest substring that still contains your crash marker (offline), or
+   replays the shrinking candidates at your own URL when `url` is supplied.
 3. **Triage** — `POST /api/source/triage` maps the crash to a bug class and a
    CWE, and proposes a patch direction.
 4. **AI assist** — `POST /api/source/ai/loop` (keyless local relay or any

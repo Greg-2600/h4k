@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pytest
@@ -102,6 +103,91 @@ def test_sandbox_and_ledger_shapes() -> None:
     assert rows[0]["module"] == "rbac-audit"
     assert rows[0]["severity"] == "CRITICAL"
     assert to_ledger("h", []) == []
+
+
+def _manifest(kind: str, rules: list[Any], name: str = "test") -> str:
+    """Serialize a Role/ClusterRole manifest as JSON (valid YAML)."""
+    return json.dumps(
+        {"kind": kind, "metadata": {"name": name}, "rules": rules},
+    )
+
+
+@pytest.mark.parametrize(
+    "rule,title_fragment",
+    [
+        ({"resources": ["pods"], "verbs": ["*"]}, "wildcard verbs"),
+        ({"resources": ["*"], "verbs": ["get"]}, "wildcard resources"),
+    ],
+)
+def test_single_axis_wildcards(rule: dict[str, Any], title_fragment: str) -> None:
+    out = audit_documents([_manifest("ClusterRole", [rule])])
+    assert out["parsed"] == 1
+    titles = [f["title"] for f in out["findings"]]
+    assert any(title_fragment in title for title in titles)
+    assert all(f["severity"] == "HIGH" for f in out["findings"])
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        {"resources": "pods", "verbs": "get"},
+        {"resources": None, "verbs": None},
+        {"resources": ["pods"], "verbs": ["get", "list"]},
+    ],
+)
+def test_scalar_or_missing_rule_fields_are_tolerated(rule: dict[str, Any]) -> None:
+    """`_as_list` accepts scalars and None without inventing findings."""
+    out = audit_documents([_manifest("Role", [rule])])
+    assert out["parsed"] == 1
+    assert out["findings"] == []
+    assert out["errors"] == []
+
+
+def test_non_dict_rule_is_skipped() -> None:
+    rules = ["not-a-rule", {"resources": ["secrets"], "verbs": ["get"]}]
+    out = audit_documents([_manifest("ClusterRole", rules)])
+    assert out["parsed"] == 1
+    assert out["finding_count"] == 1
+    assert "secret read" in out["findings"][0]["title"]
+
+
+def test_binding_to_cluster_admin_role_is_flagged() -> None:
+    doc = {
+        "kind": "RoleBinding",
+        "metadata": {"name": "admins"},
+        "roleRef": {"kind": "ClusterRole", "name": "cluster-admin"},
+    }
+    out = audit_documents([json.dumps(doc)])
+    assert out["finding_count"] == 1
+    assert out["findings"][0]["severity"] == "HIGH"
+    assert "cluster-admin" in out["findings"][0]["title"]
+
+
+def test_non_dict_subject_is_skipped() -> None:
+    doc = {
+        "kind": "RoleBinding",
+        "metadata": {"name": "mixed"},
+        "subjects": [
+            "not-a-subject",
+            {"kind": "Group", "name": "system:unauthenticated"},
+        ],
+    }
+    out = audit_documents([json.dumps(doc)])
+    assert out["finding_count"] == 1
+    assert "system:unauthenticated" in out["findings"][0]["title"]
+
+
+def test_non_manifest_documents_reported() -> None:
+    out = audit_documents(["- just\n- a\n- list", "metadata: {name: no-kind}"])
+    assert out["parsed"] == 0
+    assert len(out["errors"]) == 2
+    assert any("not a K8s manifest" in e for e in out["errors"])
+
+
+def test_ledger_falls_back_to_rbac_and_unknown_severity() -> None:
+    row = to_ledger("h", [{"role": "   ", "title": "t", "evidence": "e"}])[0]
+    assert row["name"] == "rbac rbac"
+    assert row["severity"] == "UNKNOWN"
 
 
 def _client(tmp_path: Any, monkeypatch: Any) -> Any:

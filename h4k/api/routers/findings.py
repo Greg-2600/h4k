@@ -9,6 +9,7 @@ import logging
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
+from schemas import FindingsCsvDeltaRequest, FindingsJsonDeltaRequest
 from services.findings import FindingError, FindingNotFound, FindingStore
 
 logger = logging.getLogger("h4k.routers.findings")
@@ -111,6 +112,119 @@ def create_finding(body: dict[str, Any] | None = None) -> dict[str, Any]:
 @router.get("/summary")
 def findings_summary(engagement_id: str = "") -> dict[str, Any]:
     return get_store().summary(engagement_id)
+
+
+@router.post("/csv-delta")
+def findings_csv_delta(req: FindingsCsvDeltaRequest) -> dict[str, Any]:
+    """Offline diff of two findings CSV exports (nothing is stored).
+
+    Rows only in `after` are new, rows only in `before` are fixed (the retest
+    convention — the supplied exports are the only evidence) and rows in both
+    with any changed column are reported with per-column before/after values.
+    No engagement store, clock, network or password is involved.
+    """
+    from services.findings_delta import diff_findings_csv
+
+    try:
+        return diff_findings_csv(req.before, req.after)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/csv-delta/digest")
+def findings_csv_delta_digest(req: FindingsCsvDeltaRequest) -> dict[str, Any]:
+    """Offline Markdown digest of a findings CSV delta (nothing is stored).
+
+    Same inputs as ``POST /api/findings/csv-delta``, but returns a short
+    Markdown retest handoff (counts, severity movement and bounded
+    added/fixed/changed tables) so movement can be pasted into a report
+    without opening both sheets. No engagement store, clock, network or
+    password is involved.
+    """
+    from services.findings_delta import (
+        DIGEST_FILENAME,
+        diff_findings_csv,
+        render_digest,
+    )
+
+    try:
+        report = diff_findings_csv(req.before, req.after)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "markdown": render_digest(report),
+        "filename": DIGEST_FILENAME,
+        "changed": report["changed"],
+        "added_count": report["added_count"],
+        "fixed_count": report["fixed_count"],
+        "changed_count": report["changed_count"],
+        "severity_changes_count": len(report["severity_changes"]),
+        "count_delta": report["count_delta"],
+    }
+
+
+@router.post("/json-delta")
+def findings_json_delta(req: FindingsJsonDeltaRequest) -> dict[str, Any]:
+    """Offline diff of two schema-versioned findings JSON exports.
+
+    Rows only in `after` are new, rows only in `before` are fixed (the retest
+    convention — the supplied exports are the only evidence) and rows in both
+    with any changed field are reported with per-field before/after values,
+    preserving suppression and re-score fields. No engagement store, clock,
+    network or password is involved.
+    """
+    from services.findings_json_delta import diff_findings_json
+
+    try:
+        return diff_findings_json(req.before, req.after)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/json-delta/digest")
+def findings_json_delta_digest(req: FindingsJsonDeltaRequest) -> dict[str, Any]:
+    """Offline Markdown digest of a findings JSON delta (nothing is stored).
+
+    Same inputs as ``POST /api/findings/json-delta``, but returns a short
+    Markdown retest handoff (counts, severity/suppression/re-score movement
+    and bounded added/fixed/changed tables) so movement can be pasted into a
+    report without opening both exports. No engagement store, clock, network
+    or password is involved.
+    """
+    from services.findings_json_delta import (
+        DIGEST_FILENAME,
+        RESCORE_COLUMNS,
+        SUPPRESSION_COLUMNS,
+        diff_findings_json,
+        render_digest,
+    )
+
+    try:
+        report = diff_findings_json(req.before, req.after)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    def movement_count(columns: tuple[str, ...]) -> int:
+        wanted = set(columns)
+        return sum(
+            1
+            for row in report["changed_rows"]
+            for change in row["changes"]
+            if change["column"] in wanted
+        )
+
+    return {
+        "markdown": render_digest(report),
+        "filename": DIGEST_FILENAME,
+        "changed": report["changed"],
+        "added_count": report["added_count"],
+        "fixed_count": report["fixed_count"],
+        "changed_count": report["changed_count"],
+        "severity_changes_count": len(report["severity_changes"]),
+        "suppression_changes_count": movement_count(SUPPRESSION_COLUMNS),
+        "rescore_changes_count": movement_count(RESCORE_COLUMNS),
+        "count_delta": report["count_delta"],
+    }
 
 
 @router.get("/report")

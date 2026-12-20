@@ -22,7 +22,7 @@ The list this session worked through, and what is still open. Items marked
 | TD-11 | **No schema migrations** — `engagements.db` evolves by `CREATE TABLE IF NOT EXISTS` only | Column changes need a manual migration. Needs a `schema_version` table + runner | open |
 | TD-12 | **Global mutable `app_state`** (module-level singletons) | Harder to run tests in parallel, awkward to reason about. Wants a small dependency container | open |
 | TD-13 | **The Docker build is slow** — an unpinned `semgrep` made pip backtrack through dozens of 70 MB wheels | Pinned `semgrep==1.182.0`; a base/app layer split would help more | partly **[done]** |
-| TD-14 | **`/api/health` is too thin** — it says "ok" while the Metasploit DB is dead | `/api/capabilities` now covers it; `/api/health` should probably gain a `ready` flag | open |
+| TD-14 | **`/api/health` is too thin** — it says "ok" while the Metasploit DB is dead | `GET /api/health` now also returns `ready` + `readiness:{database,reasons}` from a cheap probe (version + `db.workspaces`, no tool probes); `status` stays a liveness signal, sandbox mode is ready | **[done]** (`services/capabilities.readiness`, `tests/test_capabilities.py`, `tests/test_api.py`) |
 | TD-15 | **The lab tooling is undocumented and untested** (`scripts/transmission_rpc.py`, `torrent_seeder.py`, `torrent_tracker.py`) | They are the reason the Transmission chain works; they need docs + unit tests | **[done]** (`tests/test_lab_scripts.py`: bencode, RPC retry, seeder piece-serving, tracker/sanity client/report) |
 | TD-16 | **No per-tool rate limits or job quotas** — one operator can queue 50 scans | `H4K_RATE_LIMIT` exists for HTTP but not for tool invocations | open |
 
@@ -44,7 +44,7 @@ The list this session worked through, and what is still open. Items marked
 | F-10 | **`labs/transmission-rce`** — a lab that demonstrates unauthenticated RPC → file write → RCE | **[done]** |
 | F-11 | **Wordlist management** — list the bundled lists *and* the distro ones (nmap 5 k, seclists, rockyou) so password attacks are not limited to 74 words | partly **[done]** (discovery in `/api/capabilities`; the selector UI is open) |
 | F-12 | **Scheduled scans** (cron-like) | open |
-| F-13 | **Attack-surface score per host** — one number that says "this host is the interesting one" | open |
+| F-13 | **Attack-surface score per host** — one number that says "this host is the interesting one" | **[done]** (`services/attack_surface.py` + `GET /api/engagement/{id}/attack-surface`; named factors, 0-100 cap and severity bands) |
 | F-14 | **Job dashboard** — every job family in one list with cancel/retry | open |
 | F-15 | **Snapshot import UI** — drag a `.h4k` snapshot into the UI | open |
 | F-16 | **A "what changed since last run" diff** for engagements | open |

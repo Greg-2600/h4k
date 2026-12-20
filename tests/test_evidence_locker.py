@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 from services.evidence_locker import (
+    EVIDENCE_DIGEST_FILENAME,
     GENESIS_HASH,
     KIT_REQUIRED,
     MAX_BUNDLE_BYTES,
@@ -19,9 +20,11 @@ from services.evidence_locker import (
     analyze,
     build_bundle,
     build_custody,
+    build_digest,
     build_ledger,
     field_kit,
     register_signer,
+    render_digest,
     sandbox_result,
     to_ledger,
     verify_chain,
@@ -552,3 +555,418 @@ def test_router_real_analysis_import_and_validation(
         ).status_code
         == 400
     )
+
+
+def test_digest_from_saved_result_whitelists_and_is_deterministic() -> None:
+    result = sandbox_result()
+    tampered = json.loads(json.dumps(result))
+    tampered["password"] = "hunter2"
+    tampered["ledger"]["items"][0]["description"] = "secret-desc"
+    tampered["ledger"]["items"][0]["path"] = "secret/path"
+    tampered["ledger"]["items"][0]["custodian"] = "secret-custodian"
+    tampered["custody"]["events"][0]["note"] = "secret-note"
+    tampered["custody"]["events"][0]["actor"] = "secret-actor"
+    tampered["export"]["attestation"]["statement"] = "secret-statement"
+    tampered["export"]["attestation"]["cryptographic"] = True
+    tampered["field_kit"]["available"] = ["secret-kit", "write-blocker"]
+    tampered["field_kit"]["extra"] = ["secret-extra"]
+    tampered["field_kit"]["missing"] = [
+        {"id": "camera", "label": "secret-label"},
+        {"id": "faraday-bag", "label": "drop-label"},
+    ]
+    tampered["summary"]["ledger_valid"] = False
+    tampered["summary"]["evidence_items"] = 99
+    tampered["summary"]["signer"] = "secret-signer"
+
+    report = build_digest(tampered, label="lab")
+    assert report == build_digest(json.dumps(tampered), label="lab")
+    assert report["label"] == "lab"
+    assert report["as_of"] == "2020-03-01"
+    assert report["engagement_id"] == "eng-demo"
+    assert report["read_only"] is True
+    assert report["sandbox"] is True
+    assert report["summary"]["evidence_items"] == 2
+    assert report["summary"]["ledger_valid"] is True
+    assert report["summary"]["hash_mismatches"] == 0
+    assert report["summary"]["custody_events"] == 3
+    assert report["summary"]["custody_valid"] is True
+    assert report["summary"]["custody_missing_refs"] == 0
+    assert report["summary"]["signer"] == "hash-attestation"
+    assert report["summary"]["attestation_valid"] is True
+    assert report["summary"]["import_valid"] is None
+    assert report["summary"]["kit_missing"] == 2
+    assert report["summary"]["kit_ready"] is False
+    assert report["summary"]["read_only"] is True
+    assert report["summary"]["sandbox"] is True
+    assert report["ledger"]["count"] == 2
+    assert report["ledger"]["returned"] == 2
+    assert report["ledger"]["truncated"] is False
+    assert report["ledger"]["valid"] is True
+    assert report["ledger"]["head"] == result["ledger"]["head"]
+    assert [row["id"] for row in report["ledger"]["rows"]] == ["loot-1", "pcap-1"]
+    assert set(report["ledger"]["rows"][0]) == {
+        "id",
+        "kind",
+        "sha256",
+        "bytes",
+        "collected_at",
+        "sealed",
+        "hash_ok",
+    }
+    assert report["custody"]["count"] == 3
+    assert report["custody"]["valid"] is True
+    assert report["custody"]["by_action"]["collected"] == 1
+    assert report["custody"]["by_action"]["transferred"] == 1
+    assert report["custody"]["by_action"]["sealed"] == 1
+    assert report["custody"]["referenced_missing"]["count"] == 0
+    assert report["attestation"]["present"] is True
+    assert report["attestation"]["valid"] is True
+    assert report["attestation"]["name"] == "hash-attestation"
+    assert report["attestation"]["signer"] == "operator"
+    assert report["attestation"]["cryptographic"] is False
+    assert report["import"]["present"] is False
+    assert report["import"]["valid"] is None
+    assert report["field_kit"]["present"] is True
+    assert report["field_kit"]["ready"] is False
+    assert report["field_kit"]["available_count"] == 2
+    assert report["field_kit"]["extra_count"] == 1
+    assert report["field_kit"]["missing"]["items"] == ["camera", "faraday-bag"]
+    assert report["field_kit"]["missing_count"] == 2
+    assert report["skipped_rows"] == 0
+
+    markdown = render_digest(report)
+    assert markdown == render_digest(report)
+    assert markdown.startswith("# Evidence locker digest — lab\n")
+    assert "## Ledger" in markdown
+    assert "## Custody" in markdown
+    assert "## Attestation" in markdown
+    assert "## Air-gap import" in markdown
+    assert "## Field kit" in markdown
+    assert "loot-1" in markdown
+    assert "pcap-1" in markdown
+    assert "Cryptographic signature: no" in markdown
+    assert "No imported bundle was verified." in markdown
+    assert "Missing (2): camera" in markdown
+    assert "faraday-bag" in markdown
+    serialized = json.dumps(report) + markdown
+    for secret in (
+        "hunter2",
+        "secret-desc",
+        "secret/path",
+        "secret-custodian",
+        "secret-note",
+        "secret-actor",
+        "secret-statement",
+        "secret-kit",
+        "secret-extra",
+        "secret-label",
+        "secret-signer",
+        "demo-flag",
+    ):
+        assert secret not in serialized
+
+
+def test_digest_shapes_import_errors_and_row_bounds() -> None:
+    raw = {
+        "as_of": "2020-03-01",
+        "engagement_id": "eng|`1",
+        "ledger": {
+            "items": [
+                {
+                    "id": f"ev-{index:02d}",
+                    "kind": "weird",
+                    "sha256": "A" * 64,
+                    "bytes": index,
+                    "collected_at": "2020-02-01",
+                    "sealed": index % 2 == 0,
+                    "hash_ok": index % 2 == 0,
+                    "description": "drop-me",
+                }
+                for index in range(45)
+            ]
+            + [
+                {"id": ""},
+                "bad-row",
+                {"id": "bad-sha", "sha256": "secret-sha", "hash_ok": False},
+            ],
+            "entries": [],
+            "count": 999,
+            "verification": {
+                "valid": True,
+                "checked": 45,
+                "first_bad": None,
+                "head": "c" * 64,
+            },
+        },
+        "custody": {
+            "count": 45,
+            "verification": {
+                "valid": False,
+                "checked": 44,
+                "first_bad": 7,
+                "head": "not-a-hash-secret",
+            },
+            "by_action": {"collected": 3, "bogus": 99},
+            "referenced_missing": [f"miss-{index}" for index in range(45)]
+            + ["miss|`x"],
+        },
+        "export": {
+            "verified": False,
+            "manifest": {"items": [{"id": "x"}]},
+            "attestation": {
+                "name": "hash-attestation",
+                "algorithm": "sha256",
+                "signer": "bob|`x",
+                "digest": "secret-digest",
+            },
+        },
+        "imported": {
+            "valid": False,
+            "as_of": "2020-02-01",
+            "engagement_id": "eng-1",
+            "checked": 2,
+            "ledger": {"valid": False, "first_bad": 0},
+            "custody": {"valid": True, "first_bad": None},
+            "missing_payloads": ["p|1", "p`2"],
+            "mismatched": [{"nested": "drop-me"}],
+            "bundle_sha256_ok": True,
+            "attestation_ok": False,
+            "items": [{"id": "secret-item"}],
+        },
+        "field_kit": {
+            "ready": False,
+            "missing": [
+                "camera",
+                {"id": "faraday-bag"},
+                {"id": "secret-custom"},
+                7,
+                {},
+            ],
+            "available": [{"id": "secret-avail"}, "hash-utility"],
+            "extra": ["secret-extra"],
+        },
+    }
+    report = build_digest(raw, label="lab|`x")
+    assert report["label"] == "lab|`x"
+    assert report["engagement_id"] == "eng|`1"
+    assert report["ledger"]["count"] == 46
+    assert report["ledger"]["total_bytes"] == sum(range(45))
+    assert report["ledger"]["returned"] == 40
+    assert report["ledger"]["truncated"] is True
+    assert report["ledger"]["valid"] is True
+    assert report["ledger"]["head"] == "c" * 64
+    assert report["ledger"]["mismatched_count"] == 23
+    assert len(report["ledger"]["mismatched_items"]) == 23
+    by_id = {row["id"]: row for row in report["ledger"]["rows"]}
+    assert by_id["bad-sha"]["sha256"] == ""
+    assert by_id["bad-sha"]["kind"] == "other"
+    assert by_id["ev-00"]["sha256"] == "a" * 64
+    assert report["custody"]["count"] == 45
+    assert report["custody"]["valid"] is False
+    assert report["custody"]["first_bad"] == 7
+    assert report["custody"]["head"] == ""
+    assert report["custody"]["by_action"]["collected"] == 3
+    assert report["custody"]["by_action"]["other"] == 0
+    assert report["custody"]["referenced_missing"]["count"] == 46
+    assert report["custody"]["referenced_missing"]["returned"] == 40
+    assert report["custody"]["referenced_missing"]["truncated"] is True
+    assert report["attestation"]["present"] is True
+    assert report["attestation"]["valid"] is False
+    assert report["attestation"]["signer"] == "bob|`x"
+    assert report["attestation"]["cryptographic"] is False
+    assert report["attestation"]["digest"] == ""
+    assert report["attestation"]["manifest_items"] == 1
+    assert report["import"]["present"] is True
+    assert report["import"]["valid"] is False
+    assert report["import"]["checked"] == 2
+    assert report["import"]["ledger_valid"] is False
+    assert report["import"]["custody_valid"] is True
+    assert report["import"]["ledger_first_bad"] == 0
+    assert report["import"]["missing_payloads"]["count"] == 2
+    assert report["import"]["missing_payloads"]["items"] == ["p`2", "p|1"]
+    assert report["import"]["mismatched"]["count"] == 0
+    assert report["import"]["bundle_sha256_ok"] is True
+    assert report["import"]["attestation_ok"] is False
+    assert report["import"]["items_count"] == 1
+    assert report["field_kit"]["present"] is True
+    assert report["field_kit"]["missing"]["items"] == ["camera", "faraday-bag"]
+    assert report["field_kit"]["missing_count"] == 2
+    assert report["field_kit"]["available_count"] == 2
+    assert report["field_kit"]["extra_count"] == 1
+    assert report["skipped_rows"] == 5
+    assert report["errors_truncated"] is False
+    assert any("ledger.items[45]" in error for error in report["errors"])
+    assert any("ledger.items[46]" in error for error in report["errors"])
+    assert any("field_kit.missing[3]" in error for error in report["errors"])
+    assert any("unknown required item" in error for error in report["errors"])
+
+    markdown = render_digest(report)
+    assert markdown.startswith("# Evidence locker digest — lab\\|'x\n")
+    assert "- Engagement: eng\\|'1" in markdown
+    assert "6 more item(s) omitted" in markdown
+    assert "more missing references omitted (showing 40)" in markdown
+    assert "Signer: bob\\|'x" in markdown
+    assert "Missing payloads (2): p'2, p\\|1" in markdown
+    assert "## Skipped rows (5)" in markdown
+    serialized = json.dumps(report) + markdown
+    for secret in (
+        "drop-me",
+        "secret-sha",
+        "secret-digest",
+        "not-a-hash-secret",
+        "secret-item",
+        "secret-custom",
+        "secret-avail",
+        "secret-extra",
+        "bogus",
+    ):
+        assert secret not in serialized
+
+
+def test_digest_imported_bundle_and_input_shapes_validation() -> None:
+    analyzed = analyze(evidence=EVIDENCE, custody=CUSTODY, as_of="2020-03-01")
+    imported = analyze(import_bundle=analyzed["bundle"])
+    report = build_digest(imported)
+    assert report["import"]["present"] is True
+    assert report["import"]["valid"] is True
+    assert report["import"]["checked"] == 3
+    assert report["import"]["bundle_sha256_ok"] is True
+    assert report["import"]["attestation_ok"] is True
+    assert report["summary"]["import_valid"] is True
+    markdown = render_digest(report)
+    assert "## Air-gap import" in markdown
+    assert "- Valid: yes" in markdown
+    assert "Bundle digest ok: yes, attestation ok: yes" in markdown
+
+    from_json = build_digest(json.dumps(sandbox_result()))
+    assert from_json["summary"] == build_digest(sandbox_result())["summary"]
+    assert build_digest({"content": sandbox_result()}) == from_json
+    assert build_digest({"content": json.dumps(sandbox_result())}) == from_json
+    empty = build_digest(None)
+    assert empty["ledger"]["present"] is False
+    assert empty["summary"]["evidence_items"] == 0
+    empty_markdown = render_digest(empty)
+    assert "Ledger not supplied." in empty_markdown
+    assert "Custody chain not supplied." in empty_markdown
+    assert "Attestation not supplied." in empty_markdown
+    assert "No imported bundle was verified." in empty_markdown
+    assert "Field kit not supplied." in empty_markdown
+    assert build_digest("").get("summary") == empty["summary"]
+
+    with pytest.raises(ValueError, match="not valid JSON"):
+        build_digest("{not json")
+    with pytest.raises(ValueError, match="evidence locker result"):
+        build_digest(123)
+    with pytest.raises(ValueError, match="evidence locker result"):
+        build_digest([])
+    with pytest.raises(ValueError, match="evidence locker result"):
+        build_digest({"content": 123})
+    with pytest.raises(ValueError, match="nested too deeply"):
+        build_digest(
+            {"content": {"content": {"content": {"content": {"content": {}}}}}}
+        )
+    with pytest.raises(ValueError, match="exceeds"):
+        build_digest(" " * (2 * 1024 * 1024 + 1))
+    with pytest.raises(ValueError, match="exceeds 5000 rows"):
+        build_digest({"ledger": {"items": [{"id": "x"}] * 5001}})
+    with pytest.raises(ValueError, match="exceeds 5000 rows"):
+        build_digest({"custody": {"events": [{}] * 5001}})
+    with pytest.raises(ValueError, match="not valid JSON data"):
+        build_digest({"ledger": {"items": [{"id": "x", "sha256": object()}]}})
+
+
+def test_digest_router(tmp_path: Any, monkeypatch: Any) -> None:
+    client = _client(tmp_path, monkeypatch, sandbox=True)
+    response = client.post(
+        "/api/source/evidence-locker",
+        json={"evidence": EVIDENCE, "custody": CUSTODY, "kit": ["write-blocker"]},
+    )
+    assert response.status_code == 200, response.text
+    saved = response.json()
+    saved["password"] = "hunter2"
+    saved["ledger"]["items"][0]["description"] = "s3cret-desc"
+    saved["custody"]["events"][0]["note"] = "s3cret-note"
+    saved["export"]["attestation"]["statement"] = "s3cret-attest"
+    saved["bundle"]["payloads"]["pcap-1"] = {"secret": "s3cret-payload"}
+    digest = client.post(
+        "/api/source/evidence-locker/digest",
+        json={"locker": saved, "label": "lab"},
+    )
+    assert digest.status_code == 200, digest.text
+    body = digest.json()
+    assert body["fmt"] == "md"
+    assert body["filename"] == EVIDENCE_DIGEST_FILENAME
+    assert body["label"] == "lab"
+    assert body["summary"]["evidence_items"] == saved["summary"]["evidence_items"]
+    assert body["summary"]["custody_events"] == saved["summary"]["custody_events"]
+    assert body["summary"]["kit_missing"] == saved["summary"]["kit_missing"]
+    assert body["ledger"]["count"] == saved["ledger"]["count"]
+    assert body["custody"]["count"] == saved["custody"]["count"]
+    assert body["attestation"]["valid"] is True
+    assert body["import"]["present"] is False
+    assert body["read_only"] is True
+    assert "# Evidence locker digest — lab" in body["markdown"]
+    for secret in (
+        "hunter2",
+        "s3cret-desc",
+        "s3cret-note",
+        "s3cret-attest",
+        "s3cret-payload",
+    ):
+        assert secret not in digest.text
+
+    content = client.post(
+        "/api/source/evidence-locker/digest",
+        json={"locker": {"content": json.dumps(saved)}},
+    )
+    assert content.status_code == 200
+    assert content.json()["ledger"]["count"] == saved["ledger"]["count"]
+    assert (
+        client.post(
+            "/api/source/evidence-locker/digest", json={"locker": "{not json"}
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            "/api/source/evidence-locker/digest", json={"locker": 123}
+        ).status_code
+        == 422
+    )
+
+
+def test_ui_exposes_the_evidence_locker_card() -> None:
+    from pathlib import Path
+
+    web = Path(__file__).resolve().parents[1] / "h4k" / "web"
+    html = (web / "index.html").read_text(encoding="utf-8")
+    js = (web / "app.js").read_text(encoding="utf-8")
+
+    assert 'id="btn-evidence-locker"' in html
+    assert 'data-testid="btn-evidence-locker"' in html
+    for ident in (
+        "evidence-locker-host",
+        "evidence-locker-as-of",
+        "evidence-locker-kit",
+        "evidence-locker-evidence",
+        "evidence-locker-custody",
+        "evidence-locker-bundle",
+        "evidence-locker-status",
+        "evidence-locker-body",
+    ):
+        assert f'id="{ident}"' in html
+        assert f'data-testid="{ident}"' in html
+    assert "nothing is written" in html.lower()
+    assert "$('btn-evidence-locker').addEventListener('click', runEvidenceLocker)" in js
+    assert "'/api/source/evidence-locker'" in js
+    assert 'data-testid="evidence-locker-result"' in js
+    assert 'data-cmd="evidencelocker"' in html
+    # Readout only renders counts and integrity flags — never the raw evidence
+    # payloads, ledger item rows or custody event values.
+    render_js = js.split("function renderEvidenceLocker")[1].split(
+        "async function runEvidenceLocker"
+    )[0]
+    assert "payload" not in render_js
+    assert "res.ledger.items" not in render_js
+    assert "res.custody.events" not in render_js
+    assert "custody.missing" not in render_js

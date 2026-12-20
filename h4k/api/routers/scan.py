@@ -1,5 +1,6 @@
 # REST endpoints for launching, caching, aborting, exporting and attacking.
 import asyncio
+import base64
 import json
 import logging
 import socket
@@ -19,19 +20,31 @@ from schemas import (
     ADBloodhoundRequest,
     ADMitm6Request,
     ADResponderRequest,
+    AflRunRequest,
+    AflRunResult,
     AircrackRequest,
     AircrackResult,
     AttackRequest,
     BatchScanRequest,
     BatchScanResult,
+    BisectRequest,
+    BisectResult,
     ContainerEscapeResult,
     ContainerFuzzRequest,
     ContainerFuzzResult,
     CorpusAddRequest,
+    CorpusDiffRequest,
     CorpusEntry,
     CorpusImportRequest,
+    CorpusRetentionRequest,
+    CoverageImportRequest,
+    CoverageImportResult,
     DBInterrogateRequest,
     DeepAttackRequest,
+    DockerGuardRequest,
+    DockerGuardResult,
+    FfufRequest,
+    FfufResult,
     FireTVRequest,
     FireTVResult,
     FuzzProfile,
@@ -40,6 +53,7 @@ from schemas import (
     FuzzWorkbenchCatalogResult,
     FuzzWorkbenchDictionaryRequest,
     FuzzWorkbenchDictionaryResult,
+    FuzzWorkbenchDigestRequest,
     FuzzWorkbenchEncodeRequest,
     FuzzWorkbenchEncodeResult,
     FuzzWorkbenchJwtRequest,
@@ -48,6 +62,12 @@ from schemas import (
     FuzzWorkbenchRegexResult,
     GobusterRequest,
     GobusterResult,
+    GraphQLImportRequest,
+    GraphQLImportResult,
+    GrpcImportRequest,
+    GrpcImportResult,
+    HarImportRequest,
+    HarImportResult,
     Job,
     JohnRequest,
     JohnResult,
@@ -64,32 +84,49 @@ from schemas import (
     NmapNSEResult,
     NucleiRequest,
     NucleiResult,
+    OpenApiImportRequest,
+    OpenApiImportResult,
     PaginatedJobs,
+    PcapSeedRequest,
+    PcapSeedResult,
     RateFuzzRequest,
     RateFuzzResult,
     RbacAuditRequest,
     RbacAuditResult,
     Report,
     ScanRequest,
+    SessionFuzzRequest,
+    SessionFuzzResult,
     ShardFuzzRequest,
     ShardFuzzResult,
+    SmbSharesDeltaRequest,
     SmbSharesRequest,
     SmbSharesResult,
+    SnmpAuditRequest,
+    SnmpAuditResult,
     SpiderRequest,
     SpiderResult,
+    SqlmapDumpRequest,
+    SqlmapDumpResult,
     SqlmapRequest,
     SqlmapResult,
+    SqlmapTamperRequest,
     SsrfProbeRequest,
     SsrfProbeResult,
     StatefulFuzzRequest,
     StatefulFuzzResult,
     TlsFingerprintRequest,
     TlsFingerprintResult,
+    TlsInventoryDigestRequest,
     TlsInventoryRequest,
     TlsInventoryResult,
     TsharkRequest,
     TsharkResult,
     VulnLeadsRequest,
+    WebSocketFuzzRequest,
+    WebSocketFuzzResult,
+    WpscanRequest,
+    WpscanResult,
     ZapRequest,
     ZapResult,
 )
@@ -1878,6 +1915,12 @@ def pass_attack(req: dict[str, Any], background: BackgroundTasks) -> dict[str, A
             detail="http-form needs form:{path?, user_field?, pass_field?, fail} — "
             "fail is a response marker present ONLY on a failed login",
         )
+    from services import hydra_tuning
+
+    try:
+        tune = hydra_tuning.profile(req.get("profile"))
+    except hydra_tuning.TuneError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     _demand_scope(host)
     msf = _get_msf()
     if msf is None:
@@ -1889,6 +1932,10 @@ def pass_attack(req: dict[str, Any], background: BackgroundTasks) -> dict[str, A
         "host": host,
         "service": service,
         "port": int(req.get("port") or PASSATTACK_SERVICES[service]["default_port"]),
+        "profile": tune.name,
+        "resume": bool(req.get("resume")),
+        "chunks": 0,
+        "attempts_done": 0,
         "status": "running",
         "progress": 0.0,
         "message": f"starting {service} password attack on {host}...",
@@ -1908,8 +1955,61 @@ def pass_attack(req: dict[str, Any], background: BackgroundTasks) -> dict[str, A
         req.get("users"),
         req.get("passwords"),
         req.get("form") if service == "http-form" else None,
+        tune.name,
+        bool(req.get("resume")),
     )
     return {"job_id": job_id, "status": "running"}
+
+
+@router.get("/passattack/profiles")
+def pass_attack_profiles() -> dict[str, Any]:
+    """Hydra tuning profiles (parallel tasks, inter-attempt wait, chunk size)."""
+    from services import hydra_tuning
+
+    return hydra_tuning.catalog()
+
+
+@router.post("/passattack/plan")
+def pass_attack_plan(req: dict[str, Any]) -> dict[str, Any]:
+    """OFFLINE: chunked hydra plan + checkpoint/resume state (nothing is run)."""
+    host = (req.get("host") or "").strip()
+    service = (req.get("service") or "").strip()
+    if not host or service not in PASSATTACK_SERVICES:
+        raise HTTPException(
+            status_code=422,
+            detail="host + service required (ssh/ftp/telnet/mysql/http-basic/http-form)",
+        )
+    from services import hydra_tuning
+
+    cfg = PASSATTACK_SERVICES[service]
+    try:
+        port = int(req.get("port") or cfg["default_port"])
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=422, detail="port must be an integer") from None
+    users = req.get("users")
+    passwords = req.get("passwords")
+    user_count = (
+        len([u for u in users if str(u).strip()])
+        if users
+        else hydra_tuning.count_lines(_RUNTIME_DATA / "users.txt")
+    )
+    pass_count = (
+        len([p for p in passwords if str(p).strip()])
+        if passwords
+        else hydra_tuning.count_lines(_RUNTIME_DATA / "passwords.txt")
+    )
+    try:
+        return hydra_tuning.plan(
+            base=_RUNTIME_DATA,
+            host=host,
+            service=service,
+            port=port,
+            users=user_count,
+            passwords=pass_count,
+            profile_name=req.get("profile"),
+        )
+    except hydra_tuning.TuneError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 def _run_pass_attack(
@@ -1920,6 +2020,8 @@ def _run_pass_attack(
     users: list[str] | None = None,
     passwords: list[str] | None = None,
     form: dict[str, Any] | None = None,
+    tune_profile: str | None = None,
+    resume: bool = False,
 ) -> None:
     if job.get("status") == "queued":
         _update(job, status="running", message="password attack starting")
@@ -1927,46 +2029,67 @@ def _run_pass_attack(
     import re as _re
     import time as _time
 
+    from services import hydra_tuning
     from services.toolkit import ToolkitRunner
 
+    try:
+        tune = hydra_tuning.profile(tune_profile)
+    except hydra_tuning.TuneError:
+        # The endpoint validates; a direct caller gets the safe default.
+        tune = hydra_tuning.profile()
     runner = ToolkitRunner(
         progress=lambda msg, pct: _update(job, message=msg, progress=pct)
     )
     cfg = PASSATTACK_SERVICES[service]
 
     userlist = str(_RUNTIME_DATA / "users.txt")
-    passlist = str(_RUNTIME_DATA / "passwords.txt")
     if users:
         with open(userlist + ".run", "w", encoding="utf-8") as fh:
-            fh.write("\n".join(users))
+            fh.write("\n".join(str(u) for u in users))
         userlist += ".run"
+    n_users = hydra_tuning.count_lines(userlist)
+
+    # A supplied list is chunked for resume; the bundled list keeps the legacy
+    # single run when it cannot be read so hydra itself reports the missing
+    # wordlist instead of the job silently doing nothing.
+    pass_lines: list[str] | None
     if passwords:
-        with open(passlist + ".run", "w", encoding="utf-8") as fh:
-            fh.write("\n".join(passwords))
-        passlist += ".run"
+        pass_lines = [str(p) for p in passwords if str(p).strip()]
+    else:
+        pass_lines = hydra_tuning.read_lines(_RUNTIME_DATA / "passwords.txt") or None
 
-    def _count(path: str) -> int:
-        try:
-            return sum(1 for line in open(path, encoding="utf-8") if line.strip())
-        except OSError:
-            return 0
-
-    n_users, n_pass = _count(userlist), _count(passlist)
+    run_dir = hydra_tuning.job_dir(_RUNTIME_DATA, host, service, port)
+    if pass_lines is None:
+        chunk_lists: list[list[str]] = []
+        sources = [str(_RUNTIME_DATA / "passwords.txt")]
+        n_pass = 0
+    else:
+        chunk_lists = hydra_tuning.chunks(pass_lines, tune.chunk_size)
+        sources = [
+            str(hydra_tuning.job_dir(_RUNTIME_DATA, host, service, port) / name)
+            for name in (f"passwords-{i:04d}.txt" for i in range(len(chunk_lists)))
+        ]
+        n_pass = len(pass_lines)
+    total_chunks = len(sources)
     job["attempts"] = n_users * n_pass
+    job["profile"] = tune.name
+    job["resume"] = bool(resume)
+    job["chunks"] = total_chunks
+
+    state = hydra_tuning.new_state(n_users, n_pass, tune, total_chunks)
+    skip: set[int] = set()
+    if resume and pass_lines is not None:
+        saved = hydra_tuning.load_state(run_dir)
+        if saved and saved.get("fingerprint") == state["fingerprint"]:
+            saved["profile"] = tune.name
+            state = saved
+            skip = hydra_tuning.completed_chunks(state, total_chunks)
+    job["attempts_done"] = int(state.get("attempts_done", 0))
 
     # no "-o -": hydra treats that as a *file* named "-" and litters the
     # working directory. Without it, hydra prints the hits to stdout, which is
     # what we parse below.
-    argv = [
-        "hydra",
-        "-L",
-        userlist,
-        "-P",
-        passlist,
-        "-t",
-        "6",
-        "-f",
-    ]
+    form_spec = ""
     if service == "http-form":
         form = form or {}
         path = str(form.get("path", "/index.php"))
@@ -1977,45 +2100,119 @@ def _run_pass_attack(
             job["error"] = "http-form needs form.fail"
             _update(job, status="error", progress=100.0, message="no fail marker")
             return
-        spec = f"{path}:{user_field}=^USER^&{pass_field}=^PASS^:{fail}"
-        argv += ["-s", str(port), host, "http-post-form", spec]
-    elif service == "http-basic":
-        argv += [f"http-get://{host}:{port}{cfg.get('path', '/')}"]
-    else:
-        argv += [host, cfg["hydra"]]
+        form_spec = f"{path}:{user_field}=^USER^&{pass_field}=^PASS^:{fail}"
+
+    def _argv_for(chunk_path: str) -> list[str]:
+        argv = [
+            "hydra",
+            "-L",
+            userlist,
+            "-P",
+            chunk_path,
+            "-t",
+            str(tune.tasks),
+            "-f",
+        ]
+        if tune.wait:
+            argv += ["-W", str(tune.wait)]
+        if service == "http-form":
+            argv += ["-s", str(port), host, "http-post-form", form_spec]
+        elif service == "http-basic":
+            argv += [f"http-get://{host}:{port}{cfg.get('path', '/')}"]
+        else:
+            argv += [host, cfg["hydra"]]
+        return argv
 
     def _logline(msg: str) -> None:
         job["log"].append(msg)
 
-    _logline(
-        f"$ hydra {' '.join(argv[6:])} ({n_users} users x {n_pass} passwords = {n_users * n_pass} attempts)"
-    )
-    start = _time.time()
-    result = runner.run_tool("hydra", argv, timeout=900)
-    _logline(
-        f"hydra rc={result['rc']} elapsed={result['elapsed']}s"
-        + (" (timed out)" if result["timed_out"] else "")
-    )
-    out = result["stdout"] + "\n" + result["stderr"]
-
-    # hydra success line: [22][ssh] host: 192.168.1.11   login: root   password: secret
     creds: list[dict[str, Any]] = []
-    for match_ in _re.findall(
-        r"\[\d+\]\[[^\]]+\]\s*host:\s*([\d.]+)\s+login:\s*([^\s]+)\s+password:\s*([^\s]+)",
-        out,
-    ):
-        creds.append(
-            {
+    seen: set[tuple[str, str, str, int, str]] = set()
+    start = _time.time()
+    for index, source in enumerate(sources):
+        if index in skip:
+            _logline(
+                f"chunk {index + 1}/{total_chunks} already complete — skipped (resume)"
+            )
+            continue
+        if chunk_lists:
+            source = str(hydra_tuning.write_chunk(run_dir, index, chunk_lists[index]))
+        attempts = n_users * (len(chunk_lists[index]) if chunk_lists else n_pass)
+        argv = _argv_for(source)
+        _logline(
+            f"$ hydra {' '.join(argv[6:])} (chunk {index + 1}/{total_chunks}, "
+            f"{attempts} attempts, profile {tune.name})"
+        )
+        result = runner.run_tool("hydra", argv, timeout=tune.timeout)
+        _logline(
+            f"hydra rc={result['rc']} elapsed={result['elapsed']}s"
+            + (" (timed out)" if result["timed_out"] else "")
+        )
+        out = result["stdout"] + "\n" + result["stderr"]
+
+        # hydra success line:
+        # [22][ssh] host: 192.168.1.11   login: root   password: secret
+        new_hits = 0
+        for match_ in _re.findall(
+            r"\[\d+\]\[[^\]]+\]\s*host:\s*([\d.]+)\s+login:\s*([^\s]+)\s+password:\s*([^\s]+)",
+            out,
+        ):
+            cred = {
                 "host": match_[0],
                 "port": port,
                 "service": service,
                 "user": match_[1],
                 "password": match_[2],
             }
-        )
+            key = (
+                cred["host"],
+                cred["user"],
+                cred["password"],
+                cred["port"],
+                cred["service"],
+            )
+            if key in seen:
+                continue
+            seen.add(key)
+            creds.append(cred)
+            new_hits += 1
 
-    # dedupe
-    creds = [dict(t) for t in {tuple(sorted(d.items())) for d in creds}]
+        if chunk_lists:
+            hydra_tuning.record_chunk(state, index, attempts, new_hits, total_chunks)
+            hydra_tuning.save_state(run_dir, state)
+        else:
+            state["attempts_done"] = int(state.get("attempts_done", 0)) + attempts
+        job["attempts_done"] = int(state.get("attempts_done", 0))
+        done = len(state.get("completed", [])) if chunk_lists else index + 1
+        _update(
+            job,
+            progress=min(99.0, round(100 * done / max(1, total_chunks), 1)),
+            message=f"chunk {done}/{total_chunks} done ({len(creds)} cred(s))",
+        )
+        if creds and tune.stop_on_first:
+            _logline("first hit found — stopping (profile stops on first success)")
+            break
+
+    if chunk_lists:
+        if state.get("complete"):
+            # Finished runs keep only the (secret-free) checkpoint.
+            hydra_tuning.clear_chunks(run_dir)
+        else:
+            _logline(
+                f"resume available: chunks {sorted(skip | set(state['completed']))}"
+                f"/{total_chunks} — relaunch with resume=true"
+            )
+    if chunk_lists and len(skip) == total_chunks:
+        _update(
+            job,
+            status="done",
+            progress=100.0,
+            message=(
+                f"checkpoint complete: {int(state.get('found', 0))} hit(s) recorded "
+                "(run without resume to re-test)"
+            ),
+        )
+        return
 
     if creds:
         conn = _neighbor_db()
@@ -2039,7 +2236,7 @@ def _run_pass_attack(
         message=(
             f"found {len(creds)} credential(s)"
             if creds
-            else f"no match ({n_users * n_pass} attempts, {round(_time.time() - start)}s)"
+            else f"no match ({job['attempts']} attempts, {round(_time.time() - start)}s)"
         ),
     )
 
@@ -2878,6 +3075,215 @@ def fuzz_workbench_regex(req: FuzzWorkbenchRegexRequest) -> FuzzWorkbenchRegexRe
     return FuzzWorkbenchRegexResult(**result)
 
 
+@router.post("/fuzz-workbench/digest")
+def fuzz_workbench_digest(req: FuzzWorkbenchDigestRequest) -> dict[str, Any]:
+    """Offline Markdown digest of saved fuzz workbench results.
+
+    Accepts saved dictionary/encode/jwt/regex responses, raw JSON text, content
+    envelopes or ``None`` per section and returns a bounded, pastable Markdown
+    handoff. Dictionary stats, encoded values, JWT metadata (never token or key
+    material) and regex match/entry summaries are whitelisted; nothing is
+    requested, stored, read from disk or the clock, or executed.
+    """
+    from services.fuzz_workbench import DIGEST_FILENAME, build_digest, render_digest
+
+    try:
+        report = build_digest(
+            req.dictionary,
+            req.encode,
+            req.jwt,
+            req.regex,
+            label=req.label,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "fmt": "md",
+        "markdown": render_digest(report),
+        "filename": DIGEST_FILENAME,
+        "label": report["label"],
+        "summary": report["summary"],
+        "dictionary": report["dictionary"],
+        "encode": report["encode"],
+        "jwt": report["jwt"],
+        "regex": report["regex"],
+        "skipped_rows": report["skipped_rows"],
+        "errors": report["errors"],
+        "errors_truncated": report["errors_truncated"],
+        "read_only": True,
+    }
+
+
+@router.post("/coverage/import", response_model=CoverageImportResult)
+def coverage_import(req: CoverageImportRequest) -> CoverageImportResult:
+    """Turn an llvm-cov HTML report or lcov tracefile into a coverage badge (#62).
+
+    Exactly one of `lcov` and `html` is accepted. Totals, a sorted per-file
+    table, a shields.io-shaped badge and an optional threshold gate are
+    deterministic and fully offline — nothing is run, read or fetched.
+    """
+    from services.coverage_import import analyze
+
+    try:
+        result = analyze(
+            lcov=req.lcov,
+            html=req.html,
+            threshold=req.threshold,
+            label=req.label,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return CoverageImportResult(**result)
+
+
+@router.post("/openapi/import", response_model=OpenApiImportResult)
+def openapi_import(req: OpenApiImportRequest) -> OpenApiImportResult:
+    """Plan fuzz targets from an operator-supplied OpenAPI/Swagger spec (#55).
+
+    The document is parsed offline into sorted method/URL/parameter/body
+    mutation points. Nothing is fetched or called; the operator chooses a
+    target and runs the fuzzer explicitly.
+    """
+    from services.openapi_import import analyze
+
+    try:
+        result = analyze(
+            spec=req.spec,
+            base_url=req.base_url,
+            include_methods=req.include_methods,
+            max_targets=req.max_targets,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return OpenApiImportResult(**result)
+
+
+@router.post("/har/import", response_model=HarImportResult)
+def har_import(req: HarImportRequest) -> HarImportResult:
+    """Turn an operator-supplied HAR export into redacted fuzz seeds.
+
+    The HAR JSON is parsed offline into sorted, deduped HTTP request seeds
+    (method, URL, selected safe headers, redacted body template). Cookie and
+    authorization values, URL userinfo, sensitive query/body fields and common
+    token shapes are scrubbed. Nothing is fetched, replayed or called; the
+    operator chooses a seed and runs the fuzzer explicitly.
+    """
+    from services.har_import import analyze
+
+    try:
+        result = analyze(har=req.har, max_seeds=req.max_seeds)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return HarImportResult(**result)
+
+
+@router.post("/graphql/import", response_model=GraphQLImportResult)
+def graphql_import(req: GraphQLImportRequest) -> GraphQLImportResult:
+    """Plan probe targets from an operator-supplied introspection result (#54).
+
+    The introspection JSON is parsed offline into sorted operation documents
+    with nested selections, typed variables and mutation points. No
+    introspection query is sent and nothing is fetched or called; the operator
+    chooses a target and runs it explicitly.
+    """
+    from services.graphql_import import analyze
+
+    try:
+        result = analyze(
+            schema_text=req.schema_text,
+            base_url=req.base_url,
+            depth=req.depth,
+            include_types=req.include_types,
+            max_targets=req.max_targets,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return GraphQLImportResult(**result)
+
+
+@router.post("/grpc/import", response_model=GrpcImportResult)
+def grpc_import(req: GrpcImportRequest) -> GrpcImportResult:
+    """Plan gRPC method targets from an operator-supplied reflection dump (#53).
+
+    The `FileDescriptorSet` JSON (the reflection reply decoded to protobuf
+    JSON) is parsed offline into sorted method paths with streaming flags,
+    type-shaped request templates and field mutation points. No reflection
+    request is sent, no channel is opened and nothing is fetched or called; the
+    operator chooses a method and sends it explicitly.
+    """
+    from services.grpc_import import analyze
+
+    try:
+        result = analyze(
+            descriptor_text=req.descriptor_text,
+            target=req.target,
+            depth=req.depth,
+            include_services=req.include_services,
+            max_targets=req.max_targets,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return GrpcImportResult(**result)
+
+
+@router.post("/fuzz/bisect", response_model=BisectResult)
+def fuzz_bisect(req: BisectRequest) -> BisectResult:
+    """Halve a crashing input to its minimal trigger (Backlog #59).
+
+    Offline `marker` mode never touches the network; with `url`, shrunken
+    candidates are replayed at that endpoint only (opt-in). Sandbox returns a
+    canned bisection without touching anything.
+    """
+    from services import sandbox as sandbox_mode
+    from services.bisect import MAX_INPUT_BYTES, bisect_input, sandbox_result
+
+    if req.input_b64 is not None:
+        try:
+            data = base64.b64decode(req.input_b64, validate=True)
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(
+                status_code=400, detail=f"bad base64 input: {exc}"
+            ) from exc
+    elif req.input is not None:
+        data = req.input.encode("utf-8")
+    else:
+        raise HTTPException(status_code=400, detail="input or input_b64 required")
+    if not data:
+        raise HTTPException(status_code=400, detail="input required (nothing to halve)")
+    if len(data) > MAX_INPUT_BYTES:
+        raise HTTPException(
+            status_code=400, detail=f"input too large (max {MAX_INPUT_BYTES} bytes)"
+        )
+    if not req.url and not req.marker:
+        raise HTTPException(
+            status_code=400, detail="marker required when no url is supplied"
+        )
+    if not req.url and req.marker.encode("utf-8") not in data:
+        raise HTTPException(
+            status_code=400,
+            detail="original input is not interesting — check the marker",
+        )
+    if req.url:
+        parsed = urllib.parse.urlparse(req.url)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            raise HTTPException(status_code=400, detail="url must be an http(s) URL")
+    if sandbox_mode.enabled():
+        return BisectResult(**sandbox_result())
+    try:
+        result = bisect_input(
+            data,
+            marker=req.marker,
+            url=req.url,
+            method=req.method,
+            status_ge=req.status_ge,
+            max_rounds=req.max_rounds,
+            timeout=req.timeout,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return BisectResult(**result)
+
+
 @router.post("/fuzz")
 def run_fuzz(req: FuzzRequest, background: BackgroundTasks) -> dict[str, Any]:
     """LAB-ONLY: fuzz a service you own to surface NEW bug candidates.
@@ -3272,6 +3678,44 @@ def tls_inventory_api(req: TlsInventoryRequest) -> TlsInventoryResult:
     )
 
 
+@router.post("/tls/inventory/digest")
+def tls_inventory_digest_api(req: TlsInventoryDigestRequest) -> dict[str, Any]:
+    """Offline Markdown digest of a saved TLS certificate inventory.
+
+    Accepts the saved ``POST /api/tls/inventory`` result, a bare entry list,
+    raw JSON text, a content envelope or ``None`` and returns a bounded,
+    pastable Markdown handoff with whitelisted certificate/lead rows. No live
+    handshake, store write, clock read or credential material is involved.
+    """
+    from services.cert_inventory import (
+        INVENTORY_DIGEST_FILENAME,
+        build_inventory_digest,
+        render_inventory_digest,
+    )
+
+    try:
+        report = build_inventory_digest(req.inventory, label=req.label)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "fmt": "md",
+        "markdown": render_inventory_digest(report),
+        "filename": INVENTORY_DIGEST_FILENAME,
+        "label": report["label"],
+        "count": report["count"],
+        "hosts": report["hosts"],
+        "ok": report["ok"],
+        "failed": report["failed"],
+        "lead_count": report["lead_count"],
+        "lead_levels": report["lead_levels"],
+        "self_signed": report["self_signed"],
+        "returned": report["returned"],
+        "truncated": report["truncated"],
+        "skipped_rows": report["skipped_rows"],
+        "read_only": True,
+    }
+
+
 @router.get("/cpe/correlate")
 def cpe_correlate(
     service: str = "",
@@ -3394,6 +3838,118 @@ def gobuster_scan_api(req: GobusterRequest) -> GobusterResult:
         argv += ["-x", req.extensions.strip()]
     out = ToolkitRunner().run_tool("gobuster", argv, timeout=900)
     return GobusterResult(target=req.target, tool=out)
+
+
+def _web_enum_scope(engagement_id: str | None, host: str) -> Any:
+    """Resolve an engagement and refuse an out-of-scope target before running."""
+    if not engagement_id:
+        return None
+    from routers.engagement import get_store
+
+    store = get_store()
+    if not store.get_engagement(engagement_id):
+        raise HTTPException(status_code=404, detail="engagement not found")
+    if not store.in_scope(engagement_id, host):
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                f"{host} is outside the authorized scope of engagement "
+                f"{engagement_id}"
+            ),
+        )
+    return store
+
+
+@router.post("/ffuf", response_model=FfufResult)
+def ffuf_api(req: FfufRequest) -> FfufResult:
+    """Standalone ffuf content discovery (opt-in, scope-checked).
+
+    Uses the curated bundled wordlist by default. With `engagement_id` the
+    target host must be in scope *before* ffuf runs, and discovered paths are
+    ledgered as findings (scope-enforced). Sandbox returns canned results.
+    """
+    from services import sandbox as sandbox_mode
+    from services.engagement import ScopeError
+    from services.web_enum import (
+        normalize_target,
+        run_ffuf,
+        sandbox_ffuf,
+        to_ledger_ffuf,
+    )
+
+    try:
+        base, host = normalize_target(req.target)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    store = _web_enum_scope(req.engagement_id, host)
+    if sandbox_mode.enabled():
+        result = sandbox_ffuf(base)
+    else:
+        result = run_ffuf(
+            base,
+            wordlist=req.wordlist,
+            extensions=req.extensions,
+            match_codes=req.match_codes,
+            threads=req.threads,
+        )
+    ingested = 0
+    skipped: list[str] = []
+    if store is not None and req.engagement_id:
+        for entry in to_ledger_ffuf(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except (ScopeError, ValueError):
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return FfufResult(
+        **{**result, "ingested": ingested, "skipped_out_of_scope": skipped}
+    )
+
+
+@router.post("/wpscan", response_model=WpscanResult)
+def wpscan_api(req: WpscanRequest) -> WpscanResult:
+    """Standalone WPScan WordPress assessment (opt-in, scope-checked).
+
+    Curated default enumeration (vulnerable plugins/themes + users), JSON
+    output parsed into structured plugins/themes/users/findings. With
+    `engagement_id` the target host must be in scope *before* WPScan runs,
+    and findings are ledgered (scope-enforced). Sandbox returns canned results.
+    """
+    from services import sandbox as sandbox_mode
+    from services.engagement import ScopeError
+    from services.web_enum import (
+        normalize_target,
+        run_wpscan,
+        sandbox_wpscan,
+        to_ledger_wpscan,
+    )
+
+    try:
+        base, host = normalize_target(req.target)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    store = _web_enum_scope(req.engagement_id, host)
+    if sandbox_mode.enabled():
+        result = sandbox_wpscan(base)
+    else:
+        result = run_wpscan(
+            base,
+            enumerate_categories=req.enumerate,
+            threads=req.threads,
+            plugins_detection=req.plugins_detection,
+        )
+    ingested = 0
+    skipped: list[str] = []
+    if store is not None and req.engagement_id:
+        for entry in to_ledger_wpscan(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except (ScopeError, ValueError):
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return WpscanResult(
+        **{**result, "ingested": ingested, "skipped_out_of_scope": skipped}
+    )
 
 
 @router.post("/container_escape", response_model=ContainerEscapeResult)
@@ -3627,6 +4183,64 @@ def kubelet_audit_api(req: KubeletAuditRequest) -> KubeletAuditResult:
     )
 
 
+@router.post("/docker/guard", response_model=DockerGuardResult)
+def docker_guard_api(req: DockerGuardRequest) -> DockerGuardResult:
+    """Audit container-runtime exposure and pair it with hardening policy.
+
+    With no `snapshot` this stats well-known daemon socket paths, checks the
+    process group ids and reads `DOCKER_HOST` (read-only; no daemon call, no
+    container run). A supplied `snapshot` audits that structure instead, which
+    keeps reviews of another machine deterministic. `engagement_id` ledgers
+    findings as vulns on `host` (scope-enforced). Sandbox returns canned data.
+    """
+    from services import sandbox as sandbox_mode
+    from services.docker_guard import (
+        analyze,
+        collect_snapshot,
+        normalize_snapshot,
+        sandbox_result,
+        to_ledger,
+    )
+
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    snapshot = None
+    if req.snapshot is not None:
+        try:
+            snapshot = normalize_snapshot(req.snapshot)
+        except ValueError as exc:
+            from fastapi import HTTPException
+
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        result = analyze(snapshot if snapshot is not None else collect_snapshot())
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from fastapi import HTTPException
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return DockerGuardResult(
+        **{
+            **result,
+            "host": host,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
 @router.post("/rbac/audit", response_model=RbacAuditResult)
 def rbac_audit_api(req: RbacAuditRequest) -> RbacAuditResult:
     """Audit pasted K8s RBAC manifests for over-permissive grants.
@@ -3848,6 +4462,65 @@ def jwt_test_api(req: JwtTestRequest) -> JwtTestResult:
     )
 
 
+@router.post("/session/fuzz", response_model=SessionFuzzResult)
+def session_fuzz_api(req: SessionFuzzRequest) -> SessionFuzzResult:
+    """Triage header/cookie session-fuzz observations offline (#56).
+
+    The baseline and mutation replays are operator-supplied; nothing is
+    requested. With `engagement_id`, findings are ledgered on `host`
+    scope-enforced; out-of-scope hosts are skipped and reported. Sandbox
+    returns canned data.
+    """
+    from services import sandbox as sandbox_mode
+    from services.session_fuzz import (
+        analyze,
+        sandbox_result,
+        to_ledger as to_vuln_ledger,
+    )
+
+    if not req.probes:
+        raise HTTPException(
+            status_code=400,
+            detail="at least one probe observation is required",
+        )
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        try:
+            result = analyze(
+                baseline=req.baseline,
+                probes=req.probes,
+                url=req.url,
+                authed_marker=req.authed_marker,
+                privileged_marker=req.privileged_marker,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_vuln_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return SessionFuzzResult(
+        **{
+            **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
 @router.post("/rate_fuzz", response_model=RateFuzzResult)
 def run_rate_fuzz(req: RateFuzzRequest) -> RateFuzzResult:
     """Characterize one endpoint's throttling, politely (bounded GETs).
@@ -4053,6 +4726,46 @@ def run_shard_fuzz(req: ShardFuzzRequest) -> ShardFuzzResult:
     return ShardFuzzResult(**result)
 
 
+@router.post("/fuzz/afl", response_model=AflRunResult)
+def run_afl_handoff(req: AflRunRequest) -> AflRunResult:
+    """Offline AFL++ handoff: harness plan, stats parse, crash dedup.
+
+    Renders a persistent-mode harness with compile/run argv, normalises a
+    pasted `fuzzer_stats` file and folds supplied crash traces through the
+    existing CrashRegistry. Nothing is compiled, executed, read from disk or
+    sent over the network; sandbox returns canned stats when none are given.
+    """
+    from services import sandbox as sandbox_mode
+    from services.afl_runner import plan, sandbox_result
+
+    target = (req.target or "").strip()
+    if not target:
+        raise HTTPException(status_code=400, detail="target required")
+    try:
+        stats_given = bool((req.stats or "").strip())
+        if sandbox_mode.enabled() and not stats_given and not req.crashes:
+            result = sandbox_result(
+                target,
+                iterations=req.iterations,
+                sanitizer=req.sanitizer,
+            )
+        else:
+            result = plan(
+                target,
+                stats=req.stats,
+                crashes=req.crashes,
+                iterations=req.iterations,
+                sanitizer=req.sanitizer,
+                host=req.host,
+                service=req.service,
+                port=req.port,
+                vector=req.vector,
+            )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return AflRunResult(**result)
+
+
 @router.get("/corpus")
 def corpus_list() -> dict[str, Any]:
     """List the shared corpus (newest first)."""
@@ -4097,6 +4810,117 @@ def corpus_import(req: CorpusImportRequest) -> dict[str, Any]:
     return import_bytes_batch(req.items, source=req.source)
 
 
+@router.post("/corpus/diff")
+def corpus_diff(req: CorpusDiffRequest) -> dict[str, Any]:
+    """Offline diff of two corpus manifests (seed bytes are never read).
+
+    `after` defaults to the live corpus manifest, so a saved baseline is
+    enough to show seed growth between campaign runs.
+    """
+    from services.corpus import list_entries
+    from services.corpus_diff import diff_manifests
+
+    if req.before is None and req.after is None:
+        raise HTTPException(status_code=400, detail="before or after manifest required")
+    after = req.after if req.after is not None else list_entries()
+    try:
+        return diff_manifests(req.before, after)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/corpus/diff/digest")
+def corpus_diff_digest(req: CorpusDiffRequest) -> dict[str, Any]:
+    """Offline Markdown digest of a corpus manifest diff (no seed bytes read).
+
+    Same inputs as ``POST /api/corpus/diff``, but returns a short Markdown
+    report (per-side entries/bytes, added/removed/resized rows, duplicates and
+    skipped rows) so seed growth can be pasted straight into a write-up.
+    """
+    from services.corpus import list_entries
+    from services.corpus_diff import DIGEST_FILENAME, diff_manifests, render_digest
+
+    if req.before is None and req.after is None:
+        raise HTTPException(status_code=400, detail="before or after manifest required")
+    after = req.after if req.after is not None else list_entries()
+    try:
+        report = diff_manifests(req.before, after)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "markdown": render_digest(report),
+        "filename": DIGEST_FILENAME,
+        "changed": report["changed"],
+        "count_delta": report["count_delta"],
+        "bytes_delta": report["bytes_delta"],
+    }
+
+
+@router.post("/corpus/retention")
+def corpus_retention(req: CorpusRetentionRequest) -> dict[str, Any]:
+    """Offline, read-only keep/drop plan for a corpus manifest (no deletes).
+
+    Takes a `GET /api/corpus` manifest (defaults to the live corpus) plus
+    `max_entries`/`max_bytes` caps and returns the deterministic keep/drop plan
+    in the requested eviction order (`oldest` keeps newest; `newest` keeps
+    oldest). Byte overflow is named per dropped row and in `over_cap`. Seed
+    bytes are never read and nothing is removed.
+    """
+    from services.corpus import list_entries
+    from services.corpus_retention import plan_retention
+
+    if req.max_entries is None and req.max_bytes is None:
+        raise HTTPException(status_code=400, detail="max_entries or max_bytes required")
+    manifest = req.manifest if req.manifest is not None else list_entries()
+    try:
+        return plan_retention(
+            manifest,
+            max_entries=req.max_entries,
+            max_bytes=req.max_bytes,
+            order=req.order,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/corpus/retention/digest")
+def corpus_retention_digest(req: CorpusRetentionRequest) -> dict[str, Any]:
+    """Offline Markdown digest of a corpus retention plan (no seed bytes read).
+
+    Same inputs as ``POST /api/corpus/retention``, but returns a short Markdown
+    keep/drop report (caps, overage, bytes freed and bounded drop rows) so a
+    prune decision can be attached to a write-up without re-reading the JSON
+    envelope. Nothing is deleted and no seed bytes are read.
+    """
+    from services.corpus import list_entries
+    from services.corpus_retention import (
+        RETENTION_DIGEST_FILENAME,
+        plan_retention,
+        render_digest,
+    )
+
+    if req.max_entries is None and req.max_bytes is None:
+        raise HTTPException(status_code=400, detail="max_entries or max_bytes required")
+    manifest = req.manifest if req.manifest is not None else list_entries()
+    try:
+        plan = plan_retention(
+            manifest,
+            max_entries=req.max_entries,
+            max_bytes=req.max_bytes,
+            order=req.order,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "markdown": render_digest(plan),
+        "filename": RETENTION_DIGEST_FILENAME,
+        "changed": plan["changed"],
+        "freed_bytes": plan["freed_bytes"],
+        "dropped_count": plan["dropped"]["count"],
+        "kept_count": plan["kept"]["count"],
+    }
+
+
 @router.get("/corpus/{sha}")
 def corpus_get(sha: str) -> Any:
     """Download one raw seed by SHA-256."""
@@ -4125,6 +4949,106 @@ def corpus_delete(sha: str) -> dict[str, Any]:
     return {"deleted": sha}
 
 
+@router.post("/pcap/seeds", response_model=PcapSeedResult)
+def pcap_seeds(req: PcapSeedRequest) -> PcapSeedResult:
+    """Turn a pasted pcap into deterministic fuzz seeds (Backlog #60).
+
+    Parses classic pcap offline (Ethernet/802.1Q, Linux SLL or raw IPv4/TCP),
+    reassembles each directed flow in sequence order and returns one deduped
+    seed per unique payload. `replay: true` sends one chosen seed verbatim over
+    TCP to `replay_host:replay_port` and records a bounded response excerpt;
+    it is explicit, lab-only and disabled in sandbox mode.
+    """
+    import base64 as b64lib
+
+    from services import sandbox as sandbox_mode
+    from services.pcap_seeds import (
+        load_source,
+        parse_pcap,
+        replay_flow,
+        sandbox_result,
+    )
+
+    try:
+        parsed = parse_pcap(load_source(req.pcap_b64))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    result: dict[str, Any] = sandbox_result() if sandbox_mode.enabled() else parsed
+    if not req.replay:
+        result["replay"] = None
+        return PcapSeedResult(**result)
+    if not req.replay_host.strip():
+        raise HTTPException(status_code=400, detail="replay_host required")
+    if req.replay_port is None:
+        raise HTTPException(status_code=400, detail="replay_port required")
+    seeds = result.get("seeds") or []
+    chosen: dict[str, Any] | None = None
+    if req.seed_sha:
+        chosen = next(
+            (seed for seed in seeds if seed.get("sha256") == req.seed_sha), None
+        )
+        if chosen is None:
+            raise HTTPException(status_code=404, detail="seed not found")
+    elif seeds:
+        chosen = seeds[0]
+    if chosen is None:
+        raise HTTPException(status_code=400, detail="no TCP payload seeds to replay")
+    if not result.get("sandbox"):
+        try:
+            payload = b64lib.b64decode(chosen["seed_b64"], validate=True)
+            result["replay"] = replay_flow(
+                req.replay_host, req.replay_port, payload, req.timeout
+            )
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return PcapSeedResult(**result)
+
+
+@router.post("/ws/fuzz", response_model=WebSocketFuzzResult)
+def websocket_fuzz(req: WebSocketFuzzRequest) -> WebSocketFuzzResult:
+    """Build deterministic WebSocket frame mutations (Backlog #52).
+
+    The plan is fully offline: a supplied payload becomes masked client
+    frames for bit flips, length boundaries, control-frame/opcode/RSV
+    violations, fragmentation, invalid UTF-8, lying/truncated lengths, an
+    unmasked frame and a large data frame. `replay: true` explicitly upgrades
+    one connection per case at `url` and records bounded response metadata;
+    it never runs in sandbox mode and never contacts anything else.
+    """
+    from services import sandbox as sandbox_mode
+    from services.websocket_fuzz import build_plan, replay_cases, sandbox_result
+
+    try:
+        plan = build_plan(req.payload, req.mutations, max_cases=req.max_cases)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    result: dict[str, Any] = sandbox_result() if sandbox_mode.enabled() else plan
+    if not req.replay:
+        result["replay"] = None
+        return WebSocketFuzzResult(**result)
+    if not (req.url or "").strip():
+        raise HTTPException(status_code=400, detail="url required for replay")
+    if result.get("sandbox"):
+        result["replay"] = {
+            "url": req.url,
+            "sent": 0,
+            "outcomes": {},
+            "note": "sandbox: canned result, no frames sent",
+        }
+        return WebSocketFuzzResult(**result)
+    try:
+        result["replay"] = replay_cases(
+            req.url or "",
+            result.get("cases") or [],
+            headers=req.headers,
+            timeout=req.timeout,
+            max_cases=req.max_replay,
+        )
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return WebSocketFuzzResult(**result)
+
+
 @router.get("/nuclei/templates")
 def nuclei_templates() -> dict[str, Any]:
     """The offline nuclei template bundle (no network fetch)."""
@@ -4145,6 +5069,112 @@ def sqlmap_scan_api(req: SqlmapRequest) -> SqlmapResult:
     from services.sqlmap import sqlmap_scan
 
     return SqlmapResult(**sqlmap_scan(req.url, **req.options))
+
+
+@router.get("/sqlmap/tampers")
+def sqlmap_tampers() -> dict[str, Any]:
+    """Curated tamper-script checklist (nothing runs implicitly)."""
+    from services.sqlmap_flow import TAMPERS
+
+    return {"tampers": TAMPERS, "count": len(TAMPERS)}
+
+
+@router.post("/sqlmap/tamper", response_model=SqlmapResult)
+def sqlmap_tamper_api(req: SqlmapTamperRequest) -> SqlmapResult:
+    """Explicit tamper-aware scan (validates tamper names first)."""
+    from services import sandbox as sandbox_mode
+    from services.sqlmap_flow import TAMPERS, run_tamper_scan
+
+    unknown = [tamper for tamper in req.tampers if tamper not in TAMPERS]
+    if unknown:
+        raise HTTPException(
+            status_code=400, detail=f"unknown tamper script(s): {', '.join(unknown)}"
+        )
+    if sandbox_mode.enabled():
+        return SqlmapResult(url=req.url, success=True)
+    try:
+        out = run_tamper_scan(req.url, req.tampers, **req.options)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return SqlmapResult(url=req.url, findings=[], **out)
+
+
+@router.post("/sqlmap/dump", response_model=SqlmapDumpResult)
+def sqlmap_dump_api(req: SqlmapDumpRequest) -> SqlmapDumpResult:
+    """Explicit dump: parse tables → ledger flags + UNVERIFIED creds.
+
+    Creds are recorded unverified (propagation ignores them); flags go
+    to the flag ledger. Host-scoped; out-of-scope hosts are skipped.
+    """
+    from services import sandbox as sandbox_mode
+    from services.sqlmap_flow import (
+        TAMPERS,
+        dump_tables,
+        extract_creds,
+        extract_flags,
+        ledger,
+        sandbox_dump,
+    )
+
+    unknown = [tamper for tamper in req.tampers if tamper not in TAMPERS]
+    if unknown:
+        raise HTTPException(
+            status_code=400, detail=f"unknown tamper script(s): {', '.join(unknown)}"
+        )
+    if sandbox_mode.enabled():
+        dumped = sandbox_dump()
+        tables = dumped["tables"]
+        stdout, success = dumped["stdout"], True
+    else:
+        try:
+            out = dump_tables(
+                req.url,
+                tampers=req.tampers,
+                database=req.database,
+                tables=req.tables,
+                timeout=req.timeout,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        tables = out["tables"]
+        stdout, success = out.get("stdout", ""), bool(out.get("success"))
+
+    ingested: dict[str, int] = {"flags": 0, "credentials": 0}
+    skipped: list[str] = []
+    if req.engagement_id and tables:
+        import urllib.parse
+
+        from routers.engagement import get_store
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        host = (req.host or "").strip() or (
+            urllib.parse.urlsplit(req.url).hostname or ""
+        )
+        if not host or not store.in_scope(req.engagement_id, host):
+            skipped.append(host or req.url)
+        else:
+            try:
+                res = ledger(store, req.engagement_id, host, tables)
+            except ValueError as exc:
+                raise HTTPException(status_code=404, detail=str(exc)) from exc
+            ingested = {
+                "flags": res["flags"],
+                "credentials": res["credentials"],
+            }
+
+    return SqlmapDumpResult(
+        url=req.url,
+        tables=tables,
+        flags=[flag["value"] for flag in extract_flags(tables)],
+        credentials=extract_creds(tables),
+        ingested=ingested,
+        skipped_out_of_scope=skipped,
+        stdout=stdout[:4000],
+        success=success,
+        sandbox=sandbox_mode.enabled(),
+    )
 
 
 @router.post("/ad/bloodhound")
@@ -4263,6 +5293,123 @@ def smb_shares_enum(req: SmbSharesRequest) -> SmbSharesResult:
         **{
             **result,
             "target": req.target,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
+@router.post("/smb/shares/delta")
+def smb_shares_delta(req: SmbSharesDeltaRequest) -> dict[str, Any]:
+    """Offline diff of two stored SMB share-ledger snapshots (nothing stored).
+
+    Reports added, removed and access-changed shares (normalized read/write
+    flags) with bounded rows. No engagement store, clock, network or
+    credential material is involved.
+    """
+    from services.smb_shares import diff_shares
+
+    try:
+        return diff_shares(req.before, req.after)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/smb/shares/delta/digest")
+def smb_shares_delta_digest(req: SmbSharesDeltaRequest) -> dict[str, Any]:
+    """Offline Markdown digest of a share-ledger delta (nothing is stored).
+
+    Same inputs as ``POST /api/smb/shares/delta``, but returns a bounded,
+    pastable Markdown retest handoff (per-side counts, added/removed and
+    access-changed tables, duplicates and skipped rows). No engagement store,
+    clock, network or credential material is involved.
+    """
+    from services.smb_shares import (
+        DELTA_DIGEST_FILENAME,
+        diff_shares,
+        render_delta_digest,
+    )
+
+    try:
+        report = diff_shares(req.before, req.after)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "fmt": "md",
+        "markdown": render_delta_digest(report),
+        "filename": DELTA_DIGEST_FILENAME,
+        "changed": report["changed"],
+        "before_shares": report["before"]["shares"],
+        "after_shares": report["after"]["shares"],
+        "count_delta": report["count_delta"],
+        "added_count": report["added_count"],
+        "removed_count": report["removed_count"],
+        "access_changed_count": report["access_changed_count"],
+        "unchanged_count": report["unchanged_count"],
+        "returned": report["returned"],
+        "truncated": report["truncated"],
+        "error_count": report["error_count"],
+        "read_only": True,
+    }
+
+
+def _snmp_host(host: str) -> str:
+    return (host or "127.0.0.1").strip()[:100] or "127.0.0.1"
+
+
+@router.post("/snmp/audit", response_model=SnmpAuditResult)
+def snmp_audit_api(req: SnmpAuditRequest) -> SnmpAuditResult:
+    """Audit supplied SNMP communities and numeric walk rows.
+
+    Offline: nothing is sent to ``host``. Factory community names are
+    reported; every other community, username and varbind value is dropped.
+    ``engagement_id`` ledgers findings on ``host`` (scope-enforced). Sandbox
+    returns a canned result. An empty body is accepted only in sandbox.
+    """
+    from services import sandbox as sandbox_mode
+    from services.snmp_audit import (
+        analyze,
+        is_blank,
+        normalize_observations,
+        sandbox_result,
+        to_ledger,
+    )
+
+    host = _snmp_host(req.host)
+    try:
+        if is_blank(req.observations):
+            if not sandbox_mode.enabled():
+                raise ValueError("observations required")
+            result = sandbox_result()
+        else:
+            normalize_observations(req.observations)
+            result = (
+                sandbox_result()
+                if sandbox_mode.enabled()
+                else analyze(req.observations)
+            )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return SnmpAuditResult(
+        **{
+            **result,
+            "host": host,
+            "port": req.port,
             "ingested": ingested,
             "skipped_out_of_scope": skipped,
         }
@@ -4737,8 +5884,14 @@ def health() -> dict[str, Any]:
         from services import supervisor as supervisor_mod
 
         services = supervisor_mod.supervisor.status().get("services", {})
+    from services.capabilities import readiness
+    from services.sandbox import enabled as sandbox_enabled
+
+    check = readiness(msf, sandbox=sandbox_enabled())
     return {
         "status": "ok",
+        "ready": check["ready"],
+        "readiness": check,
         "msf": {"reachable": msf_ok, "version": msf_info},
         "services": services,
         "jobs": len(JOBS),

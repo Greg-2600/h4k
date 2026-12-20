@@ -281,7 +281,7 @@ GET   /api/deepattack/{id}           poll toolkit results
 POST  /api/vulnleads                 flag EOL/beta/old service versions (research)
 POST  /api/fuzz                      lab-only: fuzz a service you own (bug hunt)
 GET   /api/fuzz/{job_id}             poll fuzz candidates
-GET   /api/health                    msfrpcd reachability + job + cache counts
+GET   /api/health                    liveness + ready flag (msf reachable and DB loaded)
 ```
 
 Scans are **cached for 5 minutes** per `target+mode`: re-scanning the same box
@@ -325,8 +325,9 @@ The repo is kept honest with a full static-analysis stack, wired through
 make setup      build a .venv with the dev toolchain
 make fmt        black + isort in place
 make fix        ruff --fix
-make lint       black · ruff · isort · flake8 · mypy · pylint · bandit
-make test       pytest (1835 collected)
+make lint       black · ruff · isort · flake8 · mypy · pylint · bandit + shellcheck · hadolint · yamllint · actionlint · markdownlint · eslint
+make test       pytest (1835 collected, in a container)
+make e2e        Selenium browser suite (headless Chrome)
 make coverage   pytest --cov   (90% gate)
 ```
 

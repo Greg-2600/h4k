@@ -545,6 +545,7 @@ async function pollAutopilot() {
 
 async function loadCredTargets() {
   try {
+    await loadPassProfiles();
     const res = await api('/api/passattack/targets');
     const targets = res.targets || [];
     $('cred-targets-count').textContent = `${targets.length} targets`;
@@ -554,9 +555,27 @@ async function loadCredTargets() {
   } catch (e) { log(`cred targets failed: ${e.message}`, 'error'); }
 }
 
+async function loadPassProfiles() {
+  const sel = $('pa-profile');
+  if (!sel || sel.dataset.loaded) return;
+  try {
+    const res = await api('/api/passattack/profiles');
+    sel.innerHTML = (res.profiles || []).map((p) => `<option value="${esc(p.name)}"${p.name === res.default ? ' selected' : ''}>${esc(p.label)}</option>`).join('');
+    sel.dataset.loaded = '1';
+  } catch (e) { log(`hydra profiles failed: ${e.message}`, 'error'); }
+}
+
 async function launchPassAttack(host, port, service) {
   try {
-    const res = await api('/api/passattack', { method: 'POST', body: { host: host || undefined, port: port ? parseInt(port, 10) : undefined, service: service || undefined } });
+    const profile = $('pa-profile')?.value || undefined;
+    const resume = !!$('pa-resume')?.checked;
+    if (host && service) {
+      try {
+        const plan = await api('/api/passattack/plan', { method: 'POST', body: { host, port: port ? parseInt(port, 10) : undefined, service, profile } });
+        log(`hydra plan: ${plan.profile.label} · ${plan.total_chunks} chunk(s) · resume ${plan.resume.state}`, 'info');
+      } catch { /* the launch below reports the real error */ }
+    }
+    const res = await api('/api/passattack', { method: 'POST', body: { host: host || undefined, port: port ? parseInt(port, 10) : undefined, service: service || undefined, profile, resume } });
     if (!jobIdOf(res)) { log(`password attack refused: ${res.detail || 'error'}`, 'error'); return; }
     log(`password attack ${jobIdOf(res)}`, 'warn');
     const jobId = jobIdOf(res);
@@ -588,6 +607,398 @@ async function sanitizerDiff() {
   } catch (e) {
     $('sandiff-body').textContent = `sanitizer diff failed: ${e.message}`;
     log(`sanitizer diff failed: ${e.message}`, 'error');
+  }
+}
+
+async function coverageImport() {
+  const raw = $('cov-paste').value.trim();
+  if (!raw) { log('coverage import needs an llvm-cov HTML or lcov report', 'warn'); return; }
+  const isLcov = /^(?:TN|SF):/m.test(raw);
+  const body = isLcov ? { lcov: raw } : { html: raw };
+  const gateValue = parseInt($('cov-threshold').value, 10);
+  if (Number.isFinite(gateValue)) body.threshold = Math.max(0, Math.min(100, gateValue));
+  $('cov-body').textContent = 'reading coverage (offline)…';
+  $('cov-status').textContent = '';
+  try {
+    const res = await api('/api/coverage/import', { method: 'POST', body });
+    if (!res.badge) throw new Error(typeof res.detail === 'string' ? res.detail : 'coverage import failed');
+    const badge = res.badge || {};
+    const palette = ['brightgreen', 'green', 'yellow', 'orange', 'red', 'lightgrey'];
+    const color = palette.includes(badge.color) ? badge.color : 'lightgrey';
+    const summary = res.summary || {};
+    const gate = res.gate && res.gate.threshold !== undefined
+      ? ` · gate ${res.gate.passed ? 'PASS' : 'FAIL'} (≥${res.gate.threshold}%)`
+      : '';
+    const worst = summary.worst_file ? ` · worst ${summary.worst_file} ${summary.worst_percent}%` : '';
+    const lines = (res.totals && res.totals.lines && res.totals.lines.display) || 'n/a';
+    $('cov-body').innerHTML = `<span class="cov-badge cov-${color}" data-testid="cov-badge">${esc(badge.label || 'coverage')}: ${esc(badge.message || 'n/a')}</span> <span data-testid="cov-summary">${esc(`${lines} lines · ${summary.files || 0} file(s)${worst}${gate}`)}</span>`;
+    $('cov-status').textContent = badge.message || 'n/a';
+    log(`coverage badge: ${badge.message} (${badge.color})`, res.gate && res.gate.passed === false ? 'warn' : 'success');
+  } catch (e) {
+    $('cov-body').textContent = `coverage import failed: ${e.message}`;
+    log(`coverage import failed: ${e.message}`, 'error');
+  }
+}
+
+const MAX_OA_ROWS = 12;
+const MAX_OA_MUTATION_ITEMS = 12;
+
+async function openapiImport() {
+  const spec = $('oa-spec').value.trim();
+  if (!spec) {
+    $('oa-body').textContent = 'paste an OpenAPI / Swagger spec first (JSON or YAML)';
+    $('oa-status').textContent = 'missing spec';
+    log('OpenAPI import needs a spec (JSON or YAML)', 'warn');
+    return;
+  }
+  const body = { spec };
+  const base = $('oa-base').value.trim();
+  if (base) body.base_url = base;
+  $('oa-body').textContent = 'parsing spec (offline)…';
+  $('oa-status').textContent = '';
+  try {
+    const res = await api('/api/openapi/import', { method: 'POST', body });
+    if (!Array.isArray(res.targets)) throw new Error(typeof res.detail === 'string' ? res.detail : 'OpenAPI import failed');
+    const s = res.summary || {};
+    const targets = res.targets || [];
+    const head = `${s.spec_version || 'spec'} (${s.source_format || 'json'}) · ${s.operations || 0} operation(s) · ${s.targets || 0} target(s) · ${s.parameters || 0} param(s) · ${s.auth_operations || 0} auth · ${s.mutating_operations || 0} mutating · ${s.resolved_urls || 0}/${s.targets || 0} URL resolved`;
+    const shown = targets.slice(0, MAX_OA_ROWS);
+    const rows = shown.map((t) => {
+      const muts = Array.isArray(t.mutation_points) ? t.mutation_points : [];
+      const flags = `${t.auth_required ? ' [auth]' : ''}${t.deprecated ? ' [deprecated]' : ''}${t.url_resolved === false ? ' [unresolved]' : ''}`;
+      const shownMuts = muts.slice(0, 4).map(esc).join(', ');
+      const moreMuts = muts.length > 4 ? ` +${muts.length - 4} more` : '';
+      const mutText = muts.length ? ` · ${muts.length} mutation point(s): ${shownMuts}${esc(moreMuts)}` : ' · 0 mutation point(s)';
+      return `<div data-testid="oa-target-row">${esc(t.method || '')} ${esc(t.url || t.path || '')}${esc(flags)}${mutText}</div>`;
+    }).join('');
+    const omitted = targets.length > shown.length
+      ? `<div class="muted" data-testid="oa-omitted">+${targets.length - shown.length} more target(s) omitted</div>`
+      : '';
+    const allMuts = [...new Set(targets.flatMap((t) => (Array.isArray(t.mutation_points) ? t.mutation_points : [])))].sort();
+    const shownAllMuts = allMuts.slice(0, MAX_OA_MUTATION_ITEMS);
+    const mutMore = allMuts.length > shownAllMuts.length ? ` +${allMuts.length - shownAllMuts.length} more` : '';
+    const mutations = `<div class="muted" data-testid="oa-mutations">mutation points (${allMuts.length}): ${allMuts.length ? esc(shownAllMuts.join(', ')) : 'none'}${esc(mutMore)}</div>`;
+    const issues = (res.issues || []).slice(0, 3);
+    $('oa-body').innerHTML = `<div data-testid="oa-summary">${esc(head)}</div>`
+      + (rows ? `<div data-testid="oa-targets">${rows}</div>` : '')
+      + omitted
+      + mutations
+      + (issues.length ? `<div class="muted" data-testid="oa-issues">${issues.map(esc).join('<br>')}</div>` : '');
+    $('oa-status').textContent = `${s.targets || 0} target(s)`;
+    log(`OpenAPI import: ${s.targets || 0} fuzz target(s) ready (offline plan)`, 'success');
+  } catch (e) {
+    $('oa-body').textContent = `OpenAPI import failed: ${e.message}`;
+    $('oa-status').textContent = 'failed';
+    log(`OpenAPI import failed: ${e.message}`, 'error');
+  }
+}
+
+async function graphqlImport() {
+  const schemaText = $('gql-schema').value.trim();
+  if (!schemaText) { log('GraphQL import needs introspection JSON', 'warn'); return; }
+  const body = { schema_text: schemaText };
+  const base = $('gql-base').value.trim();
+  if (base) body.base_url = base;
+  $('gql-body').textContent = 'parsing introspection (offline)…';
+  $('gql-status').textContent = '';
+  try {
+    const res = await api('/api/graphql/import', { method: 'POST', body });
+    if (!Array.isArray(res.targets)) throw new Error(typeof res.detail === 'string' ? res.detail : 'GraphQL import failed');
+    const s = res.summary || {};
+    const ops = s.operation_types || {};
+    const head = `${s.root_fields || 0} root field(s) · ${s.targets || 0} target(s) · ${s.arguments || 0} arg(s) · ${s.leaf_fields || 0} leaf(s) · depth ${s.depth || 0}`
+      + ` · ${ops.query || 0} query / ${ops.mutation || 0} mutation / ${ops.subscription || 0} subscription`;
+    const sample = (res.targets || []).slice(0, 3).map(t => `${t.operation_type} ${t.field}${t.returns_list ? ' [list]' : ''}`);
+    const issues = (res.issues || []).slice(0, 3);
+    $('gql-body').innerHTML = `<div data-testid="gql-summary">${esc(head)}</div>`
+      + (sample.length ? `<div data-testid="gql-targets">${sample.map(esc).join('<br>')}</div>` : '')
+      + (issues.length ? `<div class="muted" data-testid="gql-issues">${issues.map(esc).join('<br>')}</div>` : '');
+    $('gql-status').textContent = `${s.targets || 0} target(s)`;
+    log(`GraphQL import: ${s.targets || 0} probe target(s) ready (offline plan)`, 'success');
+  } catch (e) {
+    $('gql-body').textContent = `GraphQL import failed: ${e.message}`;
+    log(`GraphQL import failed: ${e.message}`, 'error');
+  }
+}
+
+async function websocketFuzz() {
+  const payload = $('ws-payload').value;
+  const mutations = $('ws-muts').value.split(',').map((s) => s.trim()).filter(Boolean);
+  const body = { payload, mutations, max_cases: 32 };
+  const replay = $('ws-replay').checked;
+  const url = $('ws-url').value.trim();
+  if (replay && !url) { log('WebSocket replay needs a ws:// URL you own', 'warn'); return; }
+  if (replay) { body.replay = true; body.url = url; }
+  $('ws-body').textContent = replay ? 'sending frame mutations (explicit replay)…' : 'building frame mutations (offline)…';
+  $('ws-status').textContent = '';
+  try {
+    const res = await api('/api/ws/fuzz', { method: 'POST', body });
+    if (!Array.isArray(res.cases)) throw new Error(typeof res.detail === 'string' ? res.detail : 'WebSocket fuzz failed');
+    const kinds = (res.kinds || []).join(', ') || 'none';
+    const head = `${res.case_count || 0} case(s) · ${res.payload_bytes || 0} payload byte(s) · ${kinds}`
+      + (res.omitted ? ` · ${res.omitted} omitted` : '')
+      + (res.replay ? ` · replay ${res.replay.sent || 0} sent (${Object.entries(res.replay.outcomes || {}).map(([k, v]) => `${k} ${v}`).join(', ') || 'no data'})` : ' · offline plan');
+    const sample = (res.cases || []).slice(0, 5).map((c) => `${c.id} · ${c.frame_count} frame(s) · ${c.bytes} byte(s)`);
+    $('ws-body').innerHTML = `<div data-testid="ws-summary">${esc(head)}</div>`
+      + (sample.length ? `<div data-testid="ws-cases">${sample.map(esc).join('<br>')}</div>` : '');
+    $('ws-status').textContent = `${res.case_count || 0} case(s)`;
+    log(`WebSocket fuzz: ${res.case_count || 0} frame mutation(s) ready${res.replay ? ' (replayed)' : ' (offline plan)'}`, 'success');
+  } catch (e) {
+    $('ws-body').textContent = `WebSocket fuzz failed: ${e.message}`;
+    log(`WebSocket fuzz failed: ${e.message}`, 'error');
+  }
+}
+
+async function grpcImport() {
+  const descriptorText = $('grpc-desc').value.trim();
+  if (!descriptorText) { log('gRPC import needs a FileDescriptorSet JSON', 'warn'); return; }
+  const body = { descriptor_text: descriptorText };
+  const target = $('grpc-target').value.trim();
+  if (target) body.target = target;
+  $('grpc-body').textContent = 'parsing descriptor set (offline)…';
+  $('grpc-status').textContent = '';
+  try {
+    const res = await api('/api/grpc/import', { method: 'POST', body });
+    if (!Array.isArray(res.targets)) throw new Error(typeof res.detail === 'string' ? res.detail : 'gRPC import failed');
+    const s = res.summary || {};
+    const head = `${s.services_matched || 0}/${s.services || 0} service(s) · ${s.targets || 0} method target(s) · ${s.messages || 0} message(s) · ${s.mutation_points || 0} mutation point(s) · ${s.streaming_methods || 0} streaming`;
+    const sample = (res.targets || []).slice(0, 3).map(t => `${t.path}${t.client_streaming || t.server_streaming ? ' [stream]' : ''}`);
+    const issues = (res.issues || []).slice(0, 3);
+    $('grpc-body').innerHTML = `<div data-testid="grpc-summary">${esc(head)}</div>`
+      + (sample.length ? `<div data-testid="grpc-targets">${sample.map(esc).join('<br>')}</div>` : '')
+      + (issues.length ? `<div class="muted" data-testid="grpc-issues">${issues.map(esc).join('<br>')}</div>` : '');
+    $('grpc-status').textContent = `${s.targets || 0} target(s)`;
+    log(`gRPC import: ${s.targets || 0} method target(s) ready (offline plan)`, 'success');
+  } catch (e) {
+    $('grpc-body').textContent = `gRPC import failed: ${e.message}`;
+    log(`gRPC import failed: ${e.message}`, 'error');
+  }
+}
+
+const MAX_WB_ROWS = 12;
+const MAX_WB_TOKEN_CHARS = 2000;
+
+function wbList(value) {
+  return String(value || '').split(',').map((part) => part.trim()).filter(Boolean);
+}
+
+function wbLines(value) {
+  return String(value || '').split(/\r?\n/).filter((line) => line.length > 0);
+}
+
+async function wbCatalog() {
+  $('wb-catalog-body').textContent = 'loading catalog (offline)…';
+  $('wb-catalog-status').textContent = '';
+  try {
+    const res = await api('/api/fuzz-workbench');
+    if (!Array.isArray(res.presets)) throw new Error(typeof res.detail === 'string' ? res.detail : 'workbench catalog failed');
+    const presets = res.presets || [];
+    const encodings = (res.encodings || []).map((item) => item.name).filter(Boolean);
+    const algorithms = res.jwt_algorithms || [];
+    const flags = res.regex_flags || [];
+    const limits = res.limits || {};
+    const summary = `${presets.length} preset(s) · ${encodings.length} encoding(s) · JWT ${algorithms.join('/') || 'none'} · ${flags.length} regex flag(s) · caps ${limits.entries || 0} entries / ${limits.entry_length || 0} chars / ${limits.matches || 0} matches`;
+    const shown = presets.slice(0, MAX_WB_ROWS);
+    const rows = shown.map((preset) => `<div data-testid="wb-catalog-preset">${esc(preset.name || '')} · ${esc(preset.count || 0)} entries</div>`).join('');
+    const omitted = presets.length > shown.length
+      ? `<div class="muted" data-testid="wb-catalog-omitted">+${presets.length - shown.length} more preset(s) omitted</div>`
+      : '';
+    $('wb-catalog-body').innerHTML = `<div data-testid="wb-catalog-summary">${esc(summary)}</div>`
+      + (rows ? `<div data-testid="wb-catalog-presets">${rows}</div>` : '')
+      + omitted
+      + `<div class="muted" data-testid="wb-catalog-encodings">encodings: ${esc(encodings.join(', ') || 'none')}</div>`;
+    $('wb-catalog-status').textContent = `${presets.length} presets`;
+    log(`fuzz workbench catalog: ${presets.length} preset(s) (offline)`, 'success');
+  } catch (e) {
+    $('wb-catalog-body').textContent = `workbench catalog failed: ${e.message}`;
+    $('wb-catalog-status').textContent = 'failed';
+    log(`fuzz workbench catalog failed: ${e.message}`, 'error');
+  }
+}
+
+async function wbBuildDictionary() {
+  const text = $('wb-dict-text').value;
+  const presets = wbList($('wb-dict-presets').value);
+  if (!text.trim() && !presets.length) {
+    $('wb-dict-body').textContent = 'add dictionary entries or pick a preset first';
+    $('wb-dict-status').textContent = 'missing input';
+    log('fuzz workbench dictionary needs entries or a preset', 'warn');
+    return;
+  }
+  const body = { text, presets };
+  const maxEntries = parseInt($('wb-dict-max').value, 10);
+  if (Number.isFinite(maxEntries)) body.max_entries = maxEntries;
+  $('wb-dict-body').textContent = 'building dictionary (offline)…';
+  $('wb-dict-status').textContent = '';
+  try {
+    const res = await api('/api/fuzz-workbench/dictionary', { method: 'POST', body });
+    if (!Array.isArray(res.entries)) throw new Error(typeof res.detail === 'string' ? res.detail : 'dictionary build failed');
+    const s = res.stats || {};
+    const entries = res.entries || [];
+    const summary = `${res.count || 0} entr${(res.count || 0) === 1 ? 'y' : 'ies'} · unique ${s.unique || 0} · dup ${s.duplicates || 0} · blank ${s.blank || 0} · rejected ${s.rejected || 0} · ${s.bytes || 0} byte(s)${s.truncated ? ' · truncated' : ''} · sorted`;
+    const shown = entries.slice(0, MAX_WB_ROWS);
+    const rows = shown.map((entry) => `<div data-testid="wb-dict-row">${esc(entry)}</div>`).join('');
+    const omitted = entries.length > shown.length
+      ? `<div class="muted" data-testid="wb-dict-omitted">+${entries.length - shown.length} more entr${entries.length - shown.length === 1 ? 'y' : 'ies'} omitted</div>`
+      : '';
+    $('wb-dict-body').innerHTML = `<div data-testid="wb-dict-summary">${esc(summary)}</div>`
+      + (rows ? `<div data-testid="wb-dict-rows">${rows}</div>` : '')
+      + omitted;
+    $('wb-dict-status').textContent = `${res.count || 0} entries`;
+    log(`fuzz workbench dictionary: ${res.count || 0} entries (offline)`, 'success');
+  } catch (e) {
+    $('wb-dict-body').textContent = `dictionary build failed: ${e.message}`;
+    $('wb-dict-status').textContent = 'failed';
+    log(`fuzz workbench dictionary failed: ${e.message}`, 'error');
+  }
+}
+
+async function wbEncode() {
+  const payload = $('wb-enc-payload').value;
+  if (!payload) {
+    $('wb-enc-body').textContent = 'enter a payload to encode first';
+    $('wb-enc-status').textContent = 'missing payload';
+    log('fuzz workbench encoder needs a payload', 'warn');
+    return;
+  }
+  const encodings = wbList($('wb-enc-names').value);
+  const chain = wbList($('wb-enc-chain').value);
+  const body = { payload };
+  if (encodings.length) body.encodings = encodings;
+  if (chain.length) body.chain = chain;
+  $('wb-enc-body').textContent = 'encoding payload (offline)…';
+  $('wb-enc-status').textContent = '';
+  try {
+    const res = await api('/api/fuzz-workbench/encode', { method: 'POST', body });
+    if (res.encoded === undefined || res.encoded === null) throw new Error(typeof res.detail === 'string' ? res.detail : 'encode failed');
+    let rows = '';
+    let total = 0;
+    if (chain.length) {
+      const steps = Array.isArray(res.steps) ? res.steps : [];
+      total = steps.length;
+      rows = steps.slice(0, MAX_WB_ROWS).map((step) => `<div data-testid="wb-enc-row">${esc(step.encoding || '')}: ${esc(step.value ?? '')}</div>`).join('');
+    } else {
+      const pairs = Object.entries(res.encoded || {});
+      total = pairs.length;
+      rows = pairs.slice(0, MAX_WB_ROWS).map(([name, value]) => `<div data-testid="wb-enc-row">${esc(name)}: ${esc(value)}</div>`).join('');
+    }
+    const summary = chain.length
+      ? `${res.count || 0} step(s) · chain ${(res.chain || chain).join(' → ')}`
+      : `${res.count || 0} encoding(s)`;
+    const omitted = total > MAX_WB_ROWS
+      ? `<div class="muted" data-testid="wb-enc-omitted">+${total - MAX_WB_ROWS} more result(s) omitted</div>`
+      : '';
+    $('wb-enc-body').innerHTML = `<div data-testid="wb-enc-summary">${esc(summary)}</div>`
+      + (rows ? `<div data-testid="wb-enc-rows">${rows}</div>` : '')
+      + omitted;
+    $('wb-enc-status').textContent = chain.length ? `${res.count || 0} step(s)` : `${res.count || 0} encoding(s)`;
+    log(`fuzz workbench encode: ${res.count || 0} result(s) (offline)`, 'success');
+  } catch (e) {
+    $('wb-enc-body').textContent = `encode failed: ${e.message}`;
+    $('wb-enc-status').textContent = 'failed';
+    log(`fuzz workbench encode failed: ${e.message}`, 'error');
+  }
+}
+
+async function wbBuildJwt() {
+  const rawHeader = $('wb-jwt-header').value.trim();
+  const rawPayload = $('wb-jwt-payload').value.trim();
+  let header = {};
+  let payload = {};
+  try {
+    if (rawHeader) {
+      header = JSON.parse(rawHeader);
+      if (!header || typeof header !== 'object' || Array.isArray(header)) throw new Error('header must be a JSON object');
+    }
+    if (rawPayload) {
+      payload = JSON.parse(rawPayload);
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('payload must be a JSON object');
+    }
+  } catch (e) {
+    $('wb-jwt-body').textContent = `JWT builder needs JSON objects: ${e.message}`;
+    $('wb-jwt-status').textContent = 'invalid JSON';
+    log('JWT builder needs valid JSON objects for header and payload', 'warn');
+    return;
+  }
+  const algorithm = $('wb-jwt-alg').value || 'HS256';
+  const signingKey = $('wb-jwt-key').value;
+  $('wb-jwt-body').textContent = 'building JWT (offline)…';
+  $('wb-jwt-status').textContent = '';
+  try {
+    const res = await api('/api/fuzz-workbench/jwt', {
+      method: 'POST',
+      body: { header, payload, algorithm, key: signingKey },
+    });
+    if (typeof res.token !== 'string') throw new Error(typeof res.detail === 'string' ? res.detail : 'JWT build failed');
+    const token = res.token || '';
+    const shownToken = token.length > MAX_WB_TOKEN_CHARS
+      ? `${token.slice(0, MAX_WB_TOKEN_CHARS)}… (${token.length} chars)`
+      : token;
+    const segments = token.split('.').length;
+    const summary = `${res.algorithm || algorithm} · ${res.signed ? 'signed' : 'unsigned'} · ${segments} segment(s) · ${token.length} char(s)`;
+    $('wb-jwt-body').innerHTML = `<div data-testid="wb-jwt-summary">${esc(summary)}</div>`
+      + `<div data-testid="wb-jwt-token">${esc(shownToken)}</div>`;
+    $('wb-jwt-status').textContent = `${res.algorithm || algorithm} ${res.signed ? 'signed' : 'unsigned'}`;
+    $('wb-jwt-key').value = '';
+    log(`JWT built: ${res.algorithm || algorithm} (${res.signed ? 'signed' : 'unsigned'})`, 'success');
+  } catch (e) {
+    $('wb-jwt-body').textContent = `JWT build failed: ${e.message}`;
+    $('wb-jwt-status').textContent = 'failed';
+    log(`JWT build failed: ${e.message}`, 'error');
+  }
+}
+
+async function wbRegex() {
+  const pattern = $('wb-regex-pattern').value;
+  if (!pattern) {
+    $('wb-regex-body').textContent = 'enter a regex pattern first';
+    $('wb-regex-status').textContent = 'missing pattern';
+    log('fuzz workbench regex needs a pattern', 'warn');
+    return;
+  }
+  const text = $('wb-regex-text').value;
+  const entries = wbLines($('wb-regex-entries').value);
+  if (!text && !entries.length) {
+    $('wb-regex-body').textContent = 'add sample text or at least one dictionary entry first';
+    $('wb-regex-status').textContent = 'missing sample';
+    log('fuzz workbench regex needs sample text or entries', 'warn');
+    return;
+  }
+  const body = { pattern, text, entries, flags: wbList($('wb-regex-flags').value) };
+  $('wb-regex-body').textContent = 'testing regex (offline)…';
+  $('wb-regex-status').textContent = '';
+  try {
+    const res = await api('/api/fuzz-workbench/regex', { method: 'POST', body });
+    if (!Array.isArray(res.matches)) throw new Error(typeof res.detail === 'string' ? res.detail : 'regex test failed');
+    const matches = res.matches || [];
+    const entryRows = res.entries || [];
+    const shownMatches = matches.slice(0, MAX_WB_ROWS);
+    const matchRows = shownMatches.map((m) => {
+      const groups = Array.isArray(m.groups) && m.groups.length
+        ? ` · groups ${m.groups.map((g) => (g === null ? 'null' : String(g))).join(', ')}`
+        : '';
+      return `<div data-testid="wb-regex-row">${esc(`${m.start ?? '?'}-${m.end ?? '?'}: ${m.text ?? ''}${groups}`)}</div>`;
+    }).join('');
+    const omitted = matches.length > shownMatches.length
+      ? `<div class="muted" data-testid="wb-regex-omitted">+${matches.length - shownMatches.length} more match(es) omitted</div>`
+      : '';
+    const shownEntries = entryRows.slice(0, MAX_WB_ROWS);
+    const entryHtml = shownEntries.map((entry) => `<div data-testid="wb-regex-entry-row">${esc(`${entry.entry ?? ''} → ${entry.match_count ?? 0} match(es)`)}</div>`).join('');
+    const entryOmitted = entryRows.length > shownEntries.length
+      ? `<div class="muted" data-testid="wb-regex-entry-omitted">+${entryRows.length - shownEntries.length} more entry row(s) omitted</div>`
+      : '';
+    const summary = `${res.match_count || 0} match(es) · ${res.entry_matches || 0} entry match(es) · flags ${(res.flags || []).join(', ') || 'none'}${res.truncated ? ' · truncated' : ''}`;
+    $('wb-regex-body').innerHTML = `<div data-testid="wb-regex-summary">${esc(summary)}</div>`
+      + (matchRows ? `<div data-testid="wb-regex-rows">${matchRows}</div>` : '')
+      + omitted
+      + (entryHtml ? `<div data-testid="wb-regex-entries">${entryHtml}</div>` : '')
+      + entryOmitted;
+    $('wb-regex-status').textContent = `${res.match_count || 0} match(es)`;
+    log(`fuzz workbench regex: ${res.match_count || 0} match(es) (offline)`, 'success');
+  } catch (e) {
+    $('wb-regex-body').textContent = `regex test failed: ${e.message}`;
+    $('wb-regex-status').textContent = 'failed';
+    log(`fuzz workbench regex failed: ${e.message}`, 'error');
   }
 }
 
@@ -644,6 +1055,27 @@ async function startShardFuzz() {
     log(`shard fuzz failed: ${e.message}`, 'error');
   } finally { if (btn) btn.disabled = false; }
 }
+async function runSqlmapDump() {
+  const url = $('sql-url').value.trim();
+  if (!url) { log('sqlmap needs a target URL', 'warn'); return; }
+  const tampers = $('sql-tamper').value.split(',').map((s) => s.trim()).filter(Boolean);
+  $('sql-body').textContent = 'dumping…';
+  $('sql-status').textContent = '';
+  try {
+    const engId = await currentEngagementId();
+    let host = '';
+    try { host = new URL(url).hostname; } catch { host = ''; }
+    const res = await api('/api/sqlmap/dump', {
+      method: 'POST', body: { url, tampers, engagement_id: engId || null, host: host || null },
+    });
+    const skipped = (res.skipped_out_of_scope || []).length
+      ? ` · skipped out of scope: ${res.skipped_out_of_scope.join(', ')}` : '';
+    $('sql-body').innerHTML = `<div data-testid="sql-dump">${esc(`${(res.tables || []).length} table(s), flags: ${(res.flags || []).join(', ') || 'none'}, creds: ${(res.credentials || []).length}`)}${res.ingested ? ` · ledger ${JSON.stringify(res.ingested)}` : ''}${esc(skipped)}</div>`;
+    $('sql-status').textContent = `${(res.tables || []).length} table(s)`;
+    log(`sqlmap dump: ${(res.tables || []).length} table(s)`, 'success');
+  } catch (e) { $('sql-body').textContent = `dump failed: ${e.message}`; }
+}
+
 async function startStatefulFuzz() {
   const btn = $('btn-st-start');
   if (btn) btn.disabled = true;
@@ -731,6 +1163,31 @@ async function listPresets() {
   } catch (e) { log(`preset list failed: ${e.message}`, 'error'); }
 }
 
+async function harImport() {
+  const har = $('har-paste').value.trim();
+  if (!har) { log('HAR import needs a HAR export (JSON)', 'warn'); return; }
+  $('har-body').textContent = 'parsing HAR (offline, redacting credentials)…';
+  $('har-status').textContent = '';
+  try {
+    const res = await api('/api/har/import', { method: 'POST', body: { har } });
+    if (!Array.isArray(res.seeds)) throw new Error(typeof res.detail === 'string' ? res.detail : 'HAR import failed');
+    const s = res.summary || {};
+    const methods = Object.entries(s.methods || {}).map(([m, n]) => `${m} ${n}`).join(' · ');
+    const head = `${s.seeds || 0} seed(s) · ${s.duplicates || 0} duplicate(s) · ${s.skipped || 0} skipped`
+      + (s.omitted ? ` · ${s.omitted} omitted` : '') + (methods ? ` · ${methods}` : '');
+    const sample = (res.seeds || []).slice(0, 3).map((seed) => `${seed.method} ${seed.url}${seed.has_body ? ` [${seed.body.length}B body]` : ''}`);
+    const issues = (res.issues || []).slice(0, 3);
+    $('har-body').innerHTML = `<div data-testid="har-summary">${esc(head)}</div>`
+      + (sample.length ? `<div data-testid="har-seeds">${sample.map(esc).join('<br>')}</div>` : '')
+      + (issues.length ? `<div class="muted" data-testid="har-issues">${issues.map(esc).join('<br>')}</div>` : '');
+    $('har-status').textContent = `${s.seeds || 0} seed(s)`;
+    log(`HAR import: ${s.seeds || 0} redacted fuzz seed(s) ready (offline)`, 'success');
+  } catch (e) {
+    $('har-body').textContent = `HAR import failed: ${e.message}`;
+    log(`HAR import failed: ${e.message}`, 'error');
+  }
+}
+
 async function corpusAdd() {
   const raw = $('corpus-text').value;
   if (!raw.trim()) { log('corpus needs seed bytes', 'warn'); return; }
@@ -752,6 +1209,115 @@ async function corpusList() {
       + (res.entries || []).slice(0, 20).map((e) => `${e.sha.slice(0, 12)} ${e.size}B ${e.name || ''} [${(e.tags || []).join(',')}]`).join('\n').slice(0, 4000);
     $('corpus-status').textContent = `${res.count || 0} seed(s)`;
   } catch (e) { log(`corpus list failed: ${e.message}`, 'error'); }
+}
+
+async function corpusDiff() {
+  const raw = ($('corpus-baseline').value || '').trim();
+  if (!raw) { log('corpus diff needs a baseline manifest', 'warn'); return; }
+  let before;
+  try { before = JSON.parse(raw); } catch { log('corpus diff: baseline is not valid JSON', 'warn'); return; }
+  try {
+    const res = await api('/api/corpus/diff', { method: 'POST', body: { before } });
+    const sign = (n) => (n >= 0 ? `+${n}` : `${n}`);
+    const rows = [
+      ...(res.added || []).map((e) => `+ ${e.sha.slice(0, 12)} ${e.size}B ${e.name || ''}`),
+      ...(res.removed || []).map((e) => `- ${e.sha.slice(0, 12)} ${e.size}B ${e.name || ''}`),
+      ...(res.resized || []).map((e) => `~ ${e.sha.slice(0, 12)} ${e.before_size}B→${e.after_size}B ${e.name || ''}`),
+    ];
+    $('corpus-output').hidden = false;
+    $('corpus-output').textContent = `corpus diff: +${(res.added || []).length} -${(res.removed || []).length} `
+      + `~${(res.resized || []).length} (${sign(res.bytes_delta)} bytes, ${res.after.count} seed(s))\n`
+      + (rows.length ? rows.slice(0, 40).join('\n') : 'no seed changes');
+    $('corpus-status').textContent = `diff ${sign(res.bytes_delta)}B`;
+  } catch (e) { log(`corpus diff failed: ${e.message}`, 'error'); }
+}
+
+async function corpusDigest() {
+  const raw = ($('corpus-baseline').value || '').trim();
+  if (!raw) { log('corpus digest needs a baseline manifest', 'warn'); return; }
+  let before;
+  try { before = JSON.parse(raw); } catch { log('corpus digest: baseline is not valid JSON', 'warn'); return; }
+  try {
+    const res = await api('/api/corpus/diff/digest', { method: 'POST', body: { before } });
+    $('corpus-output').hidden = false;
+    $('corpus-output').textContent = res.markdown || '';
+    log(`corpus digest: ${res.changed ? 'changes' : 'no changes'}`, 'success');
+  } catch (e) { log(`corpus digest failed: ${e.message}`, 'error'); }
+}
+
+async function corpusRetention() {
+  const raw = ($('corpus-baseline').value || '').trim();
+  const body = { order: $('corpus-order').value || 'oldest' };
+  if (raw) {
+    try { body.manifest = JSON.parse(raw); } catch { log('corpus retention: baseline is not valid JSON', 'warn'); return; }
+  }
+  const maxEntries = ($('corpus-max-entries').value || '').trim();
+  const maxBytes = ($('corpus-max-bytes').value || '').trim();
+  if (maxEntries !== '') body.max_entries = Number(maxEntries);
+  if (maxBytes !== '') body.max_bytes = Number(maxBytes);
+  if (body.max_entries === undefined && body.max_bytes === undefined) {
+    log('corpus retention needs max entries or max bytes', 'warn'); return;
+  }
+  try {
+    const res = await api('/api/corpus/retention', { method: 'POST', body });
+    const rows = [
+      ...(res.drop || []).map((e) => `- ${e.sha.slice(0, 12)} ${e.size}B ${e.name || ''} [${e.reason}${e.overflow_bytes !== undefined ? `, over ${e.overflow_bytes}B` : ''}]`),
+      ...(res.keep || []).map((e) => `  ${e.sha.slice(0, 12)} ${e.size}B ${e.name || ''}`),
+    ];
+    $('corpus-output').hidden = false;
+    $('corpus-output').textContent = `corpus retention (${res.caps.order}): keep ${res.kept.count} (${res.kept.bytes}B), `
+      + `drop ${res.dropped.count} (${res.dropped.bytes}B, freed ${res.freed_bytes}B); `
+      + `over cap ${res.over_cap.entries} entry(s) / ${res.over_cap.bytes}B — read-only, nothing deleted\n`
+      + (rows.length ? rows.slice(0, 60).join('\n') : 'nothing planned');
+    $('corpus-status').textContent = `retention drop ${res.dropped.count}`;
+  } catch (e) { log(`corpus retention failed: ${e.message}`, 'error'); }
+}
+
+async function corpusRetentionDigest() {
+  const raw = ($('corpus-baseline').value || '').trim();
+  const body = { order: $('corpus-order').value || 'oldest' };
+  if (raw) {
+    try { body.manifest = JSON.parse(raw); } catch { log('corpus retention digest: baseline is not valid JSON', 'warn'); return; }
+  }
+  const maxEntries = ($('corpus-max-entries').value || '').trim();
+  const maxBytes = ($('corpus-max-bytes').value || '').trim();
+  if (maxEntries !== '') body.max_entries = Number(maxEntries);
+  if (maxBytes !== '') body.max_bytes = Number(maxBytes);
+  if (body.max_entries === undefined && body.max_bytes === undefined) {
+    log('corpus retention digest needs max entries or max bytes', 'warn'); return;
+  }
+  try {
+    const res = await api('/api/corpus/retention/digest', { method: 'POST', body });
+    $('corpus-output').hidden = false;
+    $('corpus-output').textContent = res.markdown || '';
+    log(`corpus retention digest: ${res.changed ? `drop ${res.dropped_count}` : 'nothing to drop'}`, 'success');
+  } catch (e) { log(`corpus retention digest failed: ${e.message}`, 'error'); }
+}
+
+async function aflHandoff() {
+  const target = $('afl-target').value.trim();
+  if (!target) { log('AFL++ handoff needs a target', 'warn'); return; }
+  const body = { target };
+  const stats = ($('afl-stats').value || '').trim();
+  if (stats) body.stats = stats;
+  const raw = ($('afl-crashes').value || '').trim();
+  if (raw) {
+    try { body.crashes = JSON.parse(raw); } catch { log('AFL++ crashes must be a JSON list', 'warn'); return; }
+    if (!Array.isArray(body.crashes)) { log('AFL++ crashes must be a JSON list', 'warn'); return; }
+  }
+  try {
+    const res = await api('/api/fuzz/afl', { method: 'POST', body });
+    const m = (res.stats && res.stats.metrics) || {};
+    const reg = res.registry || {};
+    $('afl-body').hidden = false;
+    $('afl-body').textContent = `AFL++ ${res.target}: ${m.unique_crashes ?? 0} crash file(s) → `
+      + `${reg.confirmed_bugs ?? 0} confirmed bug(s), ${reg.unconfirmed_leads ?? 0} lead(s)\n`
+      + `compile: ${(res.harness.compile_argv || []).join(' ')}\n`
+      + `run: ${(res.harness.run_argv || []).join(' ')}\n`
+      + `stats: ${m.execs_per_sec ?? 0} execs/s · ${m.paths_total ?? 0} paths · `
+      + `${m.cycles_done ?? 0} cycle(s)`;
+    $('afl-status').textContent = res.sandbox ? 'sandbox' : (res.error_count ? `${res.error_count} warning(s)` : 'ready');
+  } catch (e) { log(`AFL++ handoff failed: ${e.message}`, 'error'); }
 }
 
 async function startFuzzing() {
@@ -1089,23 +1655,85 @@ async function runTlsFingerprint() {
   } catch (e) { $('tls-body').textContent = `tls failed: ${e.message}`; }
 }
 
+const MAX_TLS_INV_ROWS = 12;
+const MAX_TLS_INV_LEADS = 4;
+const MAX_TLS_INV_LEAD_CHARS = 160;
+let lastTlsInventory = null;
+let lastTlsInventoryLabel = '';
+
+function renderTlsInventory(res) {
+  const entries = Array.isArray(res.entries) ? res.entries : [];
+  const okCount = entries.filter((e) => e && e.ok).length;
+  const failedCount = entries.length - okCount;
+  const hosts = new Set(entries.map((e) => e && e.host).filter(Boolean)).size || entries.length;
+  const leadCount = entries.reduce((n, e) => n + ((e && Array.isArray(e.leads)) ? e.leads.length : 0), 0);
+  const bits = [`${hosts} host(s)`, `${okCount} ok`, `${failedCount} failed`, `${leadCount} lead(s)`];
+  if (res.sandbox) bits.push('sandbox');
+  if (res.ingested) bits.push(`${res.ingested} in ledger`);
+  if ((res.skipped_out_of_scope || []).length) bits.push('out of scope (not stored)');
+  const shown = entries.slice(0, MAX_TLS_INV_ROWS);
+  const rows = shown.map((e) => {
+    if (!e || typeof e !== 'object') return '';
+    const leads = (Array.isArray(e.leads) ? e.leads : []).slice(0, MAX_TLS_INV_LEADS)
+      .map((l) => `[${l.level || 'info'}] ${String(l.lead || '').slice(0, MAX_TLS_INV_LEAD_CHARS)}`).join('; ');
+    const fp = (e.fingerprint || '').slice(0, 16);
+    const detail = e.ok
+      ? `${esc(e.version || '?')}${fp ? ` <span class="mono">${esc(fp)}…</span>` : ''}`
+      : `<span class="muted">${esc(String(e.error || 'probe failed').slice(0, MAX_TLS_INV_LEAD_CHARS))}</span>`;
+    const state = e.ok ? '' : ' <span class="muted">[failed]</span>';
+    return `<div data-testid="tls-inv-entry"><b>${esc(e.host || '?')}:${esc(e.port ?? '?')}</b>${state} ${detail}${leads ? `<br />⚠ ${esc(leads)}` : ''}</div>`;
+  }).join('');
+  const omitted = entries.length > shown.length
+    ? `<div data-testid="tls-inv-omitted" class="muted">… ${entries.length - shown.length} more entry(ies) omitted (bounded readout)</div>`
+    : '';
+  $('tls-inv-body').innerHTML = `<div data-testid="tls-inv-summary">${esc(bits.join(' · '))}</div>${rows || '<div class="muted">no TLS services answered</div>'}${omitted}`;
+  $('tls-inv-status').textContent = `${hosts} host(s) · ${leadCount} lead(s)`;
+}
+
 async function runTlsInventory() {
   const raw = $('tls-inv-targets').value.trim() || $('tls-target').value.trim();
   if (!raw) { log('tls inventory needs targets', 'warn'); return; }
   $('tls-inv-body').textContent = 'inventorying certs…';
+  $('tls-inv-status').textContent = '';
+  $('tls-inv-digest-done').hidden = true;
+  lastTlsInventory = null;
+  lastTlsInventoryLabel = '';
   try {
     const engId = await currentEngagementId();
-    const res = await api('/api/tls/inventory', {
+    const targets = raw.split(',').map((s) => s.trim()).filter(Boolean);
+    const res = await apiOrThrow('/api/tls/inventory', {
       method: 'POST',
-      body: { targets: raw.split(',').map((s) => s.trim()).filter(Boolean), engagement_id: engId || null },
+      body: { targets, engagement_id: engId || null },
     });
-    const rows = (res.entries || []).filter((e) => e.ok).map((e) => {
-      const leads = (e.leads || []).map((l) => `[${l.level}] ${l.lead}`).join('; ');
-      return `<div data-testid="tls-inv-entry"><b>${esc(e.host)}:${e.port}</b> ${esc(e.version || '?')} <span class="mono">${esc((e.fingerprint || '').slice(0, 16))}…</span>${leads ? `<br />⚠ ${esc(leads)}` : ''}</div>`;
-    }).join('');
-    $('tls-inv-body').innerHTML = rows || 'no TLS services answered';
+    lastTlsInventory = res;
+    lastTlsInventoryLabel = raw.slice(0, 120);
+    renderTlsInventory(res);
     log(`tls inventory: ${res.count || 0} host(s), ${res.lead_count || 0} lead(s)${res.ingested ? `, ${res.ingested} ledgered` : ''}`, 'success');
   } catch (e) { $('tls-inv-body').textContent = `tls inventory failed: ${e.message}`; }
+}
+
+async function downloadTlsInventoryDigest() {
+  $('tls-inv-digest-done').hidden = true;
+  if (!lastTlsInventory) {
+    $('tls-inv-body').textContent = 'run cert inventory first — the digest is offline over the last result and never probes again.';
+    log('tls inventory digest: run cert inventory first', 'warn');
+    return;
+  }
+  try {
+    const res = await apiOrThrow('/api/tls/inventory/digest', {
+      method: 'POST',
+      body: { inventory: lastTlsInventory, label: lastTlsInventoryLabel },
+    });
+    downloadText(res.filename || 'h4k-tls-inventory.md', res.markdown || '', 'text/markdown');
+    const text = `downloaded ${res.filename || 'h4k-tls-inventory.md'} — ${res.hosts ?? 0} host(s) · ${res.count ?? 0} entries · ${res.lead_count ?? 0} lead(s)`;
+    const done = $('tls-inv-digest-done');
+    done.textContent = text;
+    done.hidden = false;
+    log(`tls inventory digest: ${text}`, 'success');
+  } catch (e) {
+    $('tls-inv-body').textContent = `tls inventory digest failed: ${e.message}`;
+    log(`tls inventory digest failed: ${e.message}`, 'error');
+  }
 }
 
 async function runKevCheck() {
@@ -1158,6 +1786,1005 @@ async function listSuppressions() {
   } catch (e) { $('sup-body').textContent = `list failed: ${e.message}`; }
 }
 
+async function downloadFindingsCsv() {
+  const engId = await currentEngagementId();
+  if (!engId) { log('set an active scope first', 'warn'); return; }
+  try {
+    const res = await api(`/api/engagement/${engId}/vulns/export`);
+    downloadText(res.filename || 'h4k-findings.csv', res.content || '', 'text/csv');
+    $('sup-body').innerHTML = `<div data-testid="csv-done">exported ${res.count || 0} effective finding(s) to ${esc(res.filename || 'CSV')}</div>`;
+    log(`findings CSV: ${res.count || 0} row(s)`, 'success');
+  } catch (e) { $('sup-body').textContent = `CSV export failed: ${e.message}`; }
+}
+
+async function downloadFindingsJson() {
+  const engId = await currentEngagementId();
+  if (!engId) { log('set an active scope first', 'warn'); return; }
+  try {
+    const res = await api(`/api/engagement/${engId}/vulns/export?fmt=json`);
+    downloadText(res.filename || 'h4k-findings.json', res.content || '', 'application/json');
+    $('sup-body').innerHTML = `<div data-testid="json-done">exported ${res.count || 0} effective finding(s) to ${esc(res.filename || 'JSON')}</div>`;
+    log(`findings JSON: ${res.count || 0} finding(s)`, 'success');
+  } catch (e) { $('sup-body').textContent = `JSON export failed: ${e.message}`; }
+}
+
+const readFileText = (input, kind = 'a CSV') => new Promise((resolve, reject) => {
+  const file = input && input.files && input.files[0];
+  if (!file) { reject(new Error(`choose ${kind} for both sides`)); return; }
+  const reader = new FileReader();
+  reader.onload = () => resolve(String(reader.result || ''));
+  reader.onerror = () => reject(new Error(`could not read ${file.name}`));
+  reader.readAsText(file);
+});
+
+async function diffFindingsCsv() {
+  try {
+    const [before, after] = await Promise.all([
+      readFileText($('csv-delta-before')), readFileText($('csv-delta-after')),
+    ]);
+    const res = await apiOrThrow('/api/findings/csv-delta', { method: 'POST', body: { before, after } });
+    const counts = `+${res.added_count || 0} new · ${res.fixed_count || 0} fixed · ${res.changed_count || 0} changed`;
+    const rows = [...(res.added || []), ...(res.fixed || [])].slice(0, 6)
+      .map((r) => `${r.finding} @ ${r.host}`).join(', ');
+    $('csv-delta-body').innerHTML = `<div data-testid="delta-done">${esc(counts)}${rows ? ` — ${esc(rows)}` : ''}${res.errors_truncated ? ' · errors truncated' : ''}</div>`;
+    log(`findings CSV delta: ${counts}`, 'success');
+  } catch (e) { $('csv-delta-body').textContent = `CSV diff failed: ${e.message}`; }
+}
+
+async function diffFindingsCsvDigest() {
+  try {
+    const [before, after] = await Promise.all([
+      readFileText($('csv-delta-before')), readFileText($('csv-delta-after')),
+    ]);
+    const res = await apiOrThrow('/api/findings/csv-delta/digest', { method: 'POST', body: { before, after } });
+    downloadText(res.filename || 'h4k-findings-delta.md', res.markdown || '', 'text/markdown');
+    const counts = `+${res.added_count || 0} new · ${res.fixed_count || 0} fixed · ${res.changed_count || 0} changed`;
+    $('csv-delta-body').innerHTML = `<div data-testid="delta-digest-done">downloaded ${esc(res.filename || 'Markdown digest')} — ${esc(counts)}</div>`;
+    log(`findings CSV delta digest: ${counts}`, 'success');
+  } catch (e) { $('csv-delta-body').textContent = `CSV digest failed: ${e.message}`; }
+}
+
+async function diffFindingsJson() {
+  try {
+    const [before, after] = await Promise.all([
+      readFileText($('json-delta-before'), 'a JSON file'), readFileText($('json-delta-after'), 'a JSON file'),
+    ]);
+    const res = await apiOrThrow('/api/findings/json-delta', { method: 'POST', body: { before, after } });
+    const counts = `+${res.added_count || 0} new · ${res.fixed_count || 0} fixed · ${res.changed_count || 0} changed`;
+    const rows = [...(res.added || []), ...(res.fixed || [])].slice(0, 6)
+      .map((r) => `${r.finding} @ ${r.host}`).join(', ');
+    $('json-delta-body').innerHTML = `<div data-testid="json-delta-done">${esc(counts)}${rows ? ` — ${esc(rows)}` : ''}${res.errors_truncated ? ' · errors truncated' : ''}</div>`;
+    log(`findings JSON delta: ${counts}`, 'success');
+  } catch (e) { $('json-delta-body').textContent = `JSON diff failed: ${e.message}`; }
+}
+
+async function diffFindingsJsonDigest() {
+  try {
+    const [before, after] = await Promise.all([
+      readFileText($('json-delta-before'), 'a JSON file'), readFileText($('json-delta-after'), 'a JSON file'),
+    ]);
+    const res = await apiOrThrow('/api/findings/json-delta/digest', { method: 'POST', body: { before, after } });
+    downloadText(res.filename || 'h4k-findings-json-delta.md', res.markdown || '', 'text/markdown');
+    const counts = `+${res.added_count || 0} new · ${res.fixed_count || 0} fixed · ${res.changed_count || 0} changed`;
+    $('json-delta-body').innerHTML = `<div data-testid="json-delta-digest-done">downloaded ${esc(res.filename || 'Markdown digest')} — ${esc(counts)}</div>`;
+    log(`findings JSON delta digest: ${counts}`, 'success');
+  } catch (e) { $('json-delta-body').textContent = `JSON digest failed: ${e.message}`; }
+}
+
+async function downloadAssetInventoryCsv() {
+  const engId = await currentEngagementId();
+  if (!engId) { log('set an active scope first', 'warn'); return; }
+  try {
+    const res = await api(`/api/engagement/${engId}/assets/export`);
+    downloadText(res.filename || 'h4k-assets.csv', res.content || '', 'text/csv');
+    $('assets-body').innerHTML = `<div data-testid="assets-csv-done">exported ${res.count || 0} host(s) to ${esc(res.filename || 'CSV')}</div>`;
+    log(`asset inventory CSV: ${res.count || 0} row(s)`, 'success');
+  } catch (e) { $('assets-body').textContent = `asset CSV failed: ${e.message}`; }
+}
+
+async function diffAssetInventoryCsv() {
+  try {
+    const [before, after] = await Promise.all([
+      readFileText($('asset-delta-before')), readFileText($('asset-delta-after')),
+    ]);
+    const res = await apiOrThrow('/api/assets/csv-delta', { method: 'POST', body: { before, after } });
+    const counts = `+${res.added_count || 0} added · -${res.removed_count || 0} removed · ${res.changed_count || 0} changed`;
+    const hosts = [...(res.added || []), ...(res.removed || [])].slice(0, 6)
+      .map((r) => r.host).join(', ');
+    $('asset-delta-body').innerHTML = `<div data-testid="asset-delta-done">${esc(counts)}${hosts ? ` — ${esc(hosts)}` : ''}${res.errors_truncated ? ' · errors truncated' : ''}</div>`;
+    log(`asset inventory delta: ${counts}`, 'success');
+  } catch (e) { $('asset-delta-body').textContent = `asset diff failed: ${e.message}`; }
+}
+
+async function diffAssetInventoryCsvDigest() {
+  try {
+    const [before, after] = await Promise.all([
+      readFileText($('asset-delta-before')), readFileText($('asset-delta-after')),
+    ]);
+    const res = await apiOrThrow('/api/assets/csv-delta/digest', { method: 'POST', body: { before, after } });
+    downloadText(res.filename || 'h4k-assets-delta.md', res.markdown || '', 'text/markdown');
+    const counts = `+${res.added_count || 0} added · -${res.removed_count || 0} removed · ${res.changed_count || 0} changed`;
+    $('asset-delta-body').innerHTML = `<div data-testid="asset-delta-digest-done">downloaded ${esc(res.filename || 'Markdown digest')} — ${esc(counts)}</div>`;
+    log(`asset inventory delta digest: ${counts}`, 'success');
+  } catch (e) { $('asset-delta-body').textContent = `asset digest failed: ${e.message}`; }
+}
+
+function parseSnapshotBox(id, label) {
+  const raw = ($(id)?.value || '').trim();
+  if (!raw) throw new Error(`paste the ${label} snapshot first`);
+  let value;
+  try { value = JSON.parse(raw); } catch { throw new Error(`${label} snapshot must be valid JSON`); }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error(`${label} snapshot must be a JSON object`);
+  }
+  return value;
+}
+
+function collectSnapshotPair() {
+  return {
+    before: parseSnapshotBox('snapshot-diff-before', 'before'),
+    after: parseSnapshotBox('snapshot-diff-after', 'after'),
+  };
+}
+
+function snapshotSummaryText(res) {
+  const s = res.summary || {};
+  const p = res.paths || {};
+  return [
+    `hosts +${s.hosts_added || 0}/-${s.hosts_removed || 0}/~${s.hosts_changed || 0}`,
+    `services +${s.services_added || 0}/-${s.services_removed || 0}/~${s.services_changed || 0}`,
+    `findings +${s.vulns_added || 0}/cleared ${s.vulns_cleared || 0}/re-rated ${s.vulns_changed || 0}`,
+    `verified creds +${s.credentials_added || 0}/-${s.credentials_removed || 0}`,
+    `objectives +${s.crown_jewels_added || 0}/-${s.crown_jewels_removed || 0}`,
+    `paths delta ${Number(p.paths_delta || 0) >= 0 ? '+' : ''}${Number(p.paths_delta || 0)}`,
+    `score delta ${Number(p.score_delta || 0) >= 0 ? '+' : ''}${Number(p.score_delta || 0)}`,
+  ];
+}
+
+function renderSnapshotDiff(res) {
+  const summary = snapshotSummaryText(res).join(' · ');
+  const hosts = res.hosts || {};
+  const vulns = res.vulns || {};
+  const rows = [];
+  for (const host of (hosts.added || []).slice(0, 6)) rows.push(`host added ${host}`);
+  for (const host of (hosts.removed || []).slice(0, 6)) rows.push(`host removed ${host}`);
+  for (const row of (vulns.added || []).slice(0, 6)) rows.push(`finding added ${row.name} @ ${row.host} (${row.severity || '?'})`);
+  for (const row of (vulns.cleared || []).slice(0, 6)) rows.push(`finding cleared ${row.name} @ ${row.host} (${row.severity || '?'})`);
+  const html = rows.map((line) => `<div data-testid="snapshot-diff-row">${esc(line)}</div>`).join('');
+  $('snapshot-diff-body').innerHTML = `<div data-testid="snapshot-diff-result">${esc(`${res.changed ? 'changes found' : 'no changes'} · ${summary}`)}</div>${html}`;
+  const state = `${res.changed ? 'changed' : 'unchanged'} · hosts +${(res.summary || {}).hosts_added || 0}/-${(res.summary || {}).hosts_removed || 0}/~${(res.summary || {}).hosts_changed || 0}`;
+  $('snapshot-diff-status').textContent = state;
+  return state;
+}
+
+async function diffEngagementSnapshots() {
+  let body;
+  try { body = collectSnapshotPair(); } catch (e) {
+    $('snapshot-diff-body').textContent = e.message;
+    $('snapshot-diff-status').textContent = 'invalid snapshot';
+    log(`snapshot diff: ${e.message}`, 'warn');
+    return;
+  }
+  $('snapshot-diff-body').textContent = 'diffing engagement snapshots (offline)…';
+  $('snapshot-diff-status').textContent = 'diffing…';
+  try {
+    const res = await apiOrThrow('/api/engagement/snapshot-diff', { method: 'POST', body });
+    const state = renderSnapshotDiff(res);
+    log(`snapshot diff: ${state}`, 'success');
+  } catch (e) {
+    $('snapshot-diff-body').textContent = `snapshot diff failed: ${e.message}`;
+    $('snapshot-diff-status').textContent = 'failed';
+    log(`snapshot diff failed: ${e.message}`, 'error');
+  }
+}
+
+async function downloadSnapshotDiffDigest() {
+  let body;
+  try { body = collectSnapshotPair(); } catch (e) {
+    $('snapshot-diff-body').textContent = e.message;
+    $('snapshot-diff-status').textContent = 'invalid snapshot';
+    log(`snapshot diff digest: ${e.message}`, 'warn');
+    return;
+  }
+  $('snapshot-diff-body').textContent = 'rendering snapshot diff digest (offline)…';
+  $('snapshot-diff-status').textContent = 'rendering…';
+  try {
+    const res = await apiOrThrow('/api/engagement/snapshot-diff/digest', { method: 'POST', body });
+    downloadText(res.filename || 'h4k-snapshot-diff.md', res.markdown || '', 'text/markdown');
+    const summary = snapshotSummaryText(res).join(' · ');
+    $('snapshot-diff-body').innerHTML = `<div data-testid="snapshot-diff-digest-done">${esc(`downloaded ${res.filename || 'h4k-snapshot-diff.md'} — ${summary}`)}</div>`;
+    $('snapshot-diff-status').textContent = 'digest downloaded';
+    log(`snapshot diff digest: ${res.filename || 'h4k-snapshot-diff.md'}`, 'success');
+  } catch (e) {
+    $('snapshot-diff-body').textContent = `snapshot diff digest failed: ${e.message}`;
+    $('snapshot-diff-status').textContent = 'failed';
+    log(`snapshot diff digest failed: ${e.message}`, 'error');
+  }
+}
+
+const MAX_NMAP_IMPORT_ROWS = 12;
+
+function renderNmapImport(res) {
+  const added = res.added || {};
+  const skippedScope = res.skipped_out_of_scope || [];
+  const skippedDown = res.skipped_down || [];
+  const counts = `parsed ${res.parsed_hosts || 0} host(s) · +${added.assets || 0} asset(s) · +${added.services || 0} service(s) · ${skippedScope.length} out-of-scope · ${skippedDown.length} down`;
+  const rows = [];
+  for (const host of skippedScope.slice(0, MAX_NMAP_IMPORT_ROWS)) rows.push(`skipped out-of-scope ${host}`);
+  for (const host of skippedDown.slice(0, MAX_NMAP_IMPORT_ROWS)) rows.push(`skipped down ${host}`);
+  const html = rows.map((line) => `<div data-testid="nmap-import-row">${esc(line)}</div>`).join('');
+  $('nmap-import-body').innerHTML = `<div data-testid="nmap-import-result">${esc(counts)}</div>${html}`;
+  $('nmap-import-status').textContent = `parsed ${res.parsed_hosts || 0} · +${added.assets || 0} asset(s) / +${added.services || 0} service(s) · ${skippedScope.length} skipped`;
+  return counts;
+}
+
+async function postNmapXmlUpload(url, file) {
+  const boundary = `----h4k-nmap-${Date.now().toString(16)}`;
+  const fileName = String(file.name || 'scan.xml').replace(/["\r\n]/g, '_');
+  const head = `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${fileName}"\r\nContent-Type: application/xml\r\n\r\n`;
+  const tail = `\r\n--${boundary}--\r\n`;
+  const body = new Blob([head, file, tail], { type: `multipart/form-data; boundary=${boundary}` });
+  const r = await fetch(url, { method: 'POST', body });
+  const text = await r.text();
+  let res;
+  try { res = JSON.parse(text); } catch { res = { detail: `${r.status} ${r.statusText}` }; }
+  if (!r.ok || (res && res.detail)) {
+    const d = res && res.detail;
+    throw new Error(typeof d === 'string' ? d : JSON.stringify(d));
+  }
+  return res;
+}
+
+async function importNmapXml() {
+  const engId = await currentEngagementId();
+  if (!engId) {
+    $('nmap-import-body').textContent = 'set an active scope first';
+    $('nmap-import-status').textContent = 'no scope';
+    log('set an active scope first', 'warn');
+    return;
+  }
+  const file = $('nmap-import-file')?.files?.[0] || null;
+  const xml = ($('nmap-import-xml')?.value || '').trim();
+  if (!file && !xml) {
+    $('nmap-import-body').textContent = 'paste nmap XML or choose a file first';
+    $('nmap-import-status').textContent = 'missing XML';
+    log('nmap import: paste nmap XML or choose a file first', 'warn');
+    return;
+  }
+  $('nmap-import-body').textContent = 'importing nmap XML (offline)…';
+  $('nmap-import-status').textContent = 'importing…';
+  try {
+    const res = file
+      ? await postNmapXmlUpload(`/api/engagement/${engId}/nmap/import/upload`, file)
+      : await apiOrThrow(`/api/engagement/${engId}/nmap/import`, { method: 'POST', body: { xml } });
+    const counts = renderNmapImport(res);
+    log(`nmap import: ${counts}`, 'success');
+  } catch (e) {
+    $('nmap-import-body').textContent = `nmap import failed: ${e.message}`;
+    $('nmap-import-status').textContent = 'failed';
+    log(`nmap import failed: ${e.message}`, 'error');
+  }
+}
+
+async function auditSnmp() {
+  const host = $('snmp-host').value.trim() || '127.0.0.1';
+  const observations = $('snmp-obs').value;
+  $('snmp-body').textContent = 'auditing SNMP hygiene (offline)…';
+  $('snmp-status').textContent = '';
+  try {
+    const engId = await currentEngagementId();
+    const res = await apiOrThrow('/api/snmp/audit', {
+      method: 'POST',
+      body: { host, observations, engagement_id: engId || null },
+    });
+    const names = (res.findings || []).map((f) => `${f.kind || 'finding'} (${f.severity || '?'})`).slice(0, 8).join(', ');
+    const state = res.hardened
+      ? `hardened · score ${res.score}`
+      : `${res.finding_count || 0} finding(s) · score ${res.score}`;
+    const notes = (res.issues || []).length ? ` · ${res.issues.length} note(s)` : '';
+    const ledger = res.ingested ? ` · ${res.ingested} in ledger` : '';
+    const skipped = (res.skipped_out_of_scope || []).length ? ' · out of scope (not stored)' : '';
+    $('snmp-body').innerHTML = `<div data-testid="snmp-findings">${esc(`${state}${ledger}${skipped}${notes}${names ? `: ${names}` : ''}`)}</div>`;
+    $('snmp-status').textContent = state;
+    log(`SNMP audit done: ${state}`, res.hardened ? 'success' : 'warn');
+  } catch (e) {
+    $('snmp-body').textContent = `SNMP audit failed: ${e.message}`;
+    log(`SNMP audit failed: ${e.message}`, 'error');
+  }
+}
+
+function collectSessionRecon() {
+  const sections = {};
+  const fields = [
+    ['session-recon-sysinfo', 'sysinfo'],
+    ['session-recon-getuid', 'getuid'],
+    ['session-recon-env', 'env'],
+    ['session-recon-network', 'ipconfig'],
+    ['session-recon-processes', 'tasklist'],
+    ['session-recon-persistence', 'persistence'],
+  ];
+  fields.forEach(([id, name]) => {
+    const text = ($(id)?.value || '').trim();
+    if (text) sections[name] = text;
+  });
+  const rawLoot = ($('session-recon-loot')?.value || '').trim();
+  let loot = [];
+  if (rawLoot) {
+    try { loot = JSON.parse(rawLoot); } catch { throw new Error('loot labels must be valid JSON'); }
+    if (!Array.isArray(loot)) throw new Error('loot labels must be a JSON array');
+  }
+  if (!Object.keys(sections).length && !loot.length) {
+    throw new Error('paste at least one section output or loot label');
+  }
+  return {
+    sections,
+    loot,
+    host: ($('session-recon-host')?.value || '').trim() || '127.0.0.1',
+    platform: $('session-recon-platform')?.value || '',
+  };
+}
+
+function renderSessionRecon(res) {
+  const identity = res.identity || {};
+  const system = res.system || {};
+  const summary = res.summary || {};
+  const user = identity.domain ? `${identity.domain}\\${identity.user || 'unknown'}` : (identity.user || 'unknown');
+  const bits = [
+    `${user} (${identity.kind || 'unknown'}${identity.privileged ? ', privileged' : ''})`,
+    `${system.hostname || res.host || 'unknown host'}${system.os ? ` / ${system.os}` : ''}`,
+    `${summary.signals ?? (res.signals || []).length} signal(s)`,
+    `${summary.loot ?? (res.loot || {}).count ?? 0} loot label(s)`,
+    `${summary.findings ?? (res.findings || []).length} finding(s)`,
+  ];
+  if (res.sandbox) bits.push('sandbox');
+  if (res.ingested) bits.push(`${res.ingested} in ledger`);
+  if ((res.skipped_out_of_scope || []).length) bits.push('out of scope (not stored)');
+  const signals = (res.signals || []).map((s) => `${s.code || 'signal'}${s.severity ? ` (${s.severity})` : ''}`).slice(0, 8).join(', ');
+  $('session-recon-body').innerHTML = `<div data-testid="session-recon-result">${esc(`${bits.join(' · ')}${signals ? ` — ${signals}` : ''}`)}</div>`;
+  $('session-recon-status').textContent = `${summary.signals ?? 0} signal(s) · ${summary.findings ?? 0} finding(s)`;
+}
+
+async function runSessionRecon() {
+  let payload;
+  try { payload = collectSessionRecon(); } catch (e) {
+    $('session-recon-body').textContent = e.message;
+    log(`session recon: ${e.message}`, 'warn');
+    return;
+  }
+  $('session-recon-body').textContent = 'normalizing session output (offline)…';
+  $('session-recon-status').textContent = '';
+  $('session-recon-digest-done').hidden = true;
+  try {
+    const engId = await currentEngagementId();
+    const res = await apiOrThrow('/api/source/session-recon', {
+      method: 'POST',
+      body: { ...payload, engagement_id: engId || null },
+    });
+    renderSessionRecon(res);
+    log(`session recon: ${(res.summary || {}).findings || 0} finding(s)`, 'success');
+  } catch (e) {
+    $('session-recon-body').textContent = `session recon failed: ${e.message}`;
+    log(`session recon failed: ${e.message}`, 'error');
+  }
+}
+
+async function downloadSessionReconDigest() {
+  let payload;
+  try { payload = collectSessionRecon(); } catch (e) {
+    $('session-recon-body').textContent = e.message;
+    log(`session recon digest: ${e.message}`, 'warn');
+    return;
+  }
+  $('session-recon-body').textContent = 'rendering session recon digest…';
+  try {
+    const analyzed = await apiOrThrow('/api/source/session-recon', {
+      method: 'POST',
+      body: { ...payload, engagement_id: null },
+    });
+    const res = await apiOrThrow('/api/source/session-recon/digest', {
+      method: 'POST',
+      body: { recon: analyzed, label: payload.host === '127.0.0.1' ? '' : payload.host },
+    });
+    downloadText(res.filename || 'h4k-session-recon.md', res.markdown || '', 'text/markdown');
+    const summary = res.summary || {};
+    const text = `downloaded ${res.filename || 'h4k-session-recon.md'} — ${summary.signals ?? 0} signal(s) · ${summary.findings ?? 0} finding(s)`;
+    const done = $('session-recon-digest-done');
+    done.textContent = text;
+    done.hidden = false;
+    $('session-recon-body').textContent = 'digest rendered (offline, read-only).';
+    log(`session recon digest: ${text}`, 'success');
+  } catch (e) {
+    $('session-recon-body').textContent = `session recon digest failed: ${e.message}`;
+    log(`session recon digest failed: ${e.message}`, 'error');
+  }
+}
+
+function collectAdDomainAudit() {
+  const body = {};
+  const parseRows = (id, label) => {
+    const raw = ($(id)?.value || '').trim();
+    if (!raw) return [];
+    let rows;
+    try { rows = JSON.parse(raw); } catch { throw new Error(`${label} must be valid JSON`); }
+    if (!Array.isArray(rows)) throw new Error(`${label} must be a JSON array`);
+    return rows;
+  };
+  const rawAdcs = ($('ad-domain-audit-adcs')?.value || '').trim();
+  if (rawAdcs) {
+    let adcs;
+    try { adcs = JSON.parse(rawAdcs); } catch { throw new Error('ADCS metadata must be valid JSON'); }
+    if (!adcs || typeof adcs !== 'object' || Array.isArray(adcs)) throw new Error('ADCS metadata must be a JSON object');
+    if (Object.keys(adcs).length) body.adcs = adcs;
+  }
+  const tickets = parseRows('ad-domain-audit-tickets', 'tickets');
+  if (tickets.length) body.tickets = tickets;
+  const replication = parseRows('ad-domain-audit-replication', 'replication rights');
+  if (replication.length) body.replication = replication;
+  const laps = parseRows('ad-domain-audit-laps', 'LAPS records');
+  if (laps.length) body.laps = laps;
+  const gpo = parseRows('ad-domain-audit-gpo', 'GPO rows');
+  if (gpo.length) body.gpo = gpo;
+  const rawAge = ($('ad-domain-audit-krbtgt-days')?.value || '').trim();
+  if (rawAge) {
+    const age = Number(rawAge);
+    if (!Number.isInteger(age) || age < 0) throw new Error('krbtgt age must be a non-negative whole number');
+    body.krbtgt_age_days = age;
+  }
+  if (!Object.keys(body).length) {
+    throw new Error('paste at least one AD domain audit section');
+  }
+  body.host = ($('ad-domain-audit-host')?.value || '').trim() || '127.0.0.1';
+  return body;
+}
+
+function renderAdDomainAudit(res) {
+  const summary = res.summary || {};
+  const findings = res.findings || [];
+  const adcs = res.adcs || {};
+  const tickets = res.tickets || {};
+  const replication = res.replication || {};
+  const laps = res.laps || {};
+  const gpo = res.gpo || {};
+  const count = summary.findings ?? findings.length;
+  const bits = [
+    `risk ${res.risk || summary.risk || 'unknown'} (${res.risk_score ?? summary.risk_score ?? 0}/100)`,
+    `${count} finding(s)`,
+    `${summary.issues ?? (res.issues || []).length} issue(s)`,
+    `adcs ${adcs.templates ?? 0} template(s)/${adcs.cas ?? 0} CA(s)`,
+    `tickets ${tickets.tickets ?? 0}`,
+    `replication ${replication.acls ?? 0} ACL(s)`,
+    `laps ${laps.records ?? 0} record(s)`,
+    `gpo ${gpo.gpos ?? 0}`,
+  ];
+  if (res.sandbox) bits.push('sandbox');
+  if (res.ingested) bits.push(`${res.ingested} in ledger`);
+  if ((res.skipped_out_of_scope || []).length) bits.push('out of scope (not stored)');
+  const kinds = [...new Set(findings.map((f) => f && f.kind).filter(Boolean))].slice(0, 8).join(', ');
+  $('ad-domain-audit-body').innerHTML = `<div data-testid="ad-domain-audit-result">${esc(`${bits.join(' · ')}${kinds ? ` — ${kinds}` : ''}`)}</div>`;
+  $('ad-domain-audit-status').textContent = `${count} finding(s) · risk ${res.risk || summary.risk || 'unknown'}`;
+}
+
+async function runAdDomainAudit() {
+  let payload;
+  try { payload = collectAdDomainAudit(); } catch (e) {
+    $('ad-domain-audit-body').textContent = e.message;
+    log(`AD domain audit: ${e.message}`, 'warn');
+    return;
+  }
+  $('ad-domain-audit-body').textContent = 'auditing AD domain metadata (offline)…';
+  $('ad-domain-audit-status').textContent = '';
+  $('ad-domain-audit-digest-done').hidden = true;
+  try {
+    const engId = await currentEngagementId();
+    const res = await apiOrThrow('/api/source/ad-domain-audit', {
+      method: 'POST',
+      body: { ...payload, engagement_id: engId || null },
+    });
+    renderAdDomainAudit(res);
+    log(`AD domain audit: ${(res.summary || {}).findings || 0} finding(s)`, 'success');
+  } catch (e) {
+    $('ad-domain-audit-body').textContent = `AD domain audit failed: ${e.message}`;
+    log(`AD domain audit failed: ${e.message}`, 'error');
+  }
+}
+
+async function downloadAdDomainAuditDigest() {
+  let payload;
+  try { payload = collectAdDomainAudit(); } catch (e) {
+    $('ad-domain-audit-body').textContent = e.message;
+    log(`AD domain audit digest: ${e.message}`, 'warn');
+    return;
+  }
+  $('ad-domain-audit-body').textContent = 'rendering AD domain audit digest…';
+  $('ad-domain-audit-digest-done').hidden = true;
+  try {
+    const analyzed = await apiOrThrow('/api/source/ad-domain-audit', {
+      method: 'POST',
+      body: { ...payload, engagement_id: null },
+    });
+    const res = await apiOrThrow('/api/source/ad-domain-audit/digest', {
+      method: 'POST',
+      body: { audit: analyzed, label: payload.host === '127.0.0.1' ? '' : payload.host },
+    });
+    downloadText(res.filename || 'h4k-ad-domain-audit.md', res.markdown || '', 'text/markdown');
+    const text = `downloaded ${res.filename || 'h4k-ad-domain-audit.md'} — ${res.count ?? 0} finding(s) · risk ${res.risk || 'unknown'}`;
+    const done = $('ad-domain-audit-digest-done');
+    done.textContent = text;
+    done.hidden = false;
+    $('ad-domain-audit-body').textContent = 'digest rendered (offline, read-only).';
+    log(`AD domain audit digest: ${text}`, 'success');
+  } catch (e) {
+    $('ad-domain-audit-body').textContent = `AD domain audit digest failed: ${e.message}`;
+    log(`AD domain audit digest failed: ${e.message}`, 'error');
+  }
+}
+
+function collectEndpointTelemetry() {
+  const body = {};
+  const sysmon = {};
+  const sysmonXml = ($('endpoint-telemetry-sysmon-xml')?.value || '').trim();
+  if (sysmonXml) sysmon.config_xml = sysmonXml;
+  const rawEvents = ($('endpoint-telemetry-sysmon-events')?.value || '').trim();
+  if (rawEvents) {
+    let events;
+    try { events = JSON.parse(rawEvents); } catch { throw new Error('Sysmon events must be valid JSON'); }
+    if (!Array.isArray(events)) throw new Error('Sysmon events must be a JSON array');
+    sysmon.events = events;
+  }
+  if (Object.keys(sysmon).length) body.sysmon = sysmon;
+  const rawArtifacts = ($('endpoint-telemetry-velociraptor')?.value || '').trim();
+  if (rawArtifacts) {
+    const artifacts = rawArtifacts.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
+    if (artifacts.length) body.velociraptor = { artifacts };
+  }
+  const parseRows = (id, label) => {
+    const raw = ($(id)?.value || '').trim();
+    if (!raw) return null;
+    let rows;
+    try { rows = JSON.parse(raw); } catch { throw new Error(`${label} must be valid JSON`); }
+    if (!Array.isArray(rows)) throw new Error(`${label} must be a JSON array`);
+    return rows;
+  };
+  const osquery = parseRows('endpoint-telemetry-osquery', 'osquery rows');
+  if (osquery) body.osquery = osquery;
+  const wazuh = parseRows('endpoint-telemetry-wazuh', 'Wazuh rows');
+  if (wazuh) body.wazuh = wazuh;
+  if (!Object.keys(body).length) {
+    throw new Error('paste at least one endpoint telemetry section');
+  }
+  const stale = parseInt(($('endpoint-telemetry-stale-days')?.value || '7'), 10);
+  body.stale_after_days = Number.isFinite(stale) ? Math.max(0, stale) : 7;
+  body.host = ($('endpoint-telemetry-host')?.value || '').trim() || '127.0.0.1';
+  return body;
+}
+
+function renderEndpointTelemetry(res) {
+  const summary = res.summary || {};
+  const findings = res.findings || [];
+  const sysmon = res.sysmon || {};
+  const raptor = res.velociraptor || {};
+  const osquery = res.osquery || {};
+  const wazuh = res.wazuh || {};
+  const coverage = res.coverage || {};
+  const count = summary.findings ?? findings.length;
+  const bits = [
+    `risk ${res.risk || summary.risk || 'unknown'} (${res.risk_score ?? summary.risk_score ?? 0}/100)`,
+    `${count} finding(s)`,
+    `${summary.issues ?? (res.issues || []).length} issue(s)`,
+    `sysmon ${sysmon.events ?? 0} event(s)`,
+    `velociraptor ${raptor.artifacts ?? 0} artifact(s)`,
+    `osquery ${osquery.agents ?? 0} agent(s)`,
+    `wazuh ${wazuh.agents ?? 0} agent(s)`,
+    `coverage gap ${(coverage.gap || []).length}`,
+  ];
+  if (res.sandbox) bits.push('sandbox');
+  if (res.ingested) bits.push(`${res.ingested} in ledger`);
+  if ((res.skipped_out_of_scope || []).length) bits.push('out of scope (not stored)');
+  const kinds = [...new Set(findings.map((f) => f && f.kind).filter(Boolean))].slice(0, 8).join(', ');
+  $('endpoint-telemetry-body').innerHTML = `<div data-testid="endpoint-telemetry-result">${esc(`${bits.join(' · ')}${kinds ? ` — ${kinds}` : ''}`)}</div>`;
+  $('endpoint-telemetry-status').textContent = `${count} finding(s) · risk ${res.risk || summary.risk || 'unknown'}`;
+}
+
+async function runEndpointTelemetry() {
+  let payload;
+  try { payload = collectEndpointTelemetry(); } catch (e) {
+    $('endpoint-telemetry-body').textContent = e.message;
+    log(`endpoint telemetry: ${e.message}`, 'warn');
+    return;
+  }
+  $('endpoint-telemetry-body').textContent = 'auditing endpoint telemetry (offline)…';
+  $('endpoint-telemetry-status').textContent = '';
+  $('endpoint-telemetry-digest-done').hidden = true;
+  try {
+    const engId = await currentEngagementId();
+    const res = await apiOrThrow('/api/source/endpoint-telemetry', {
+      method: 'POST',
+      body: { ...payload, engagement_id: engId || null },
+    });
+    renderEndpointTelemetry(res);
+    log(`endpoint telemetry: ${(res.summary || {}).findings || 0} finding(s)`, 'success');
+  } catch (e) {
+    $('endpoint-telemetry-body').textContent = `endpoint telemetry failed: ${e.message}`;
+    log(`endpoint telemetry failed: ${e.message}`, 'error');
+  }
+}
+
+async function downloadEndpointTelemetryDigest() {
+  let payload;
+  try { payload = collectEndpointTelemetry(); } catch (e) {
+    $('endpoint-telemetry-body').textContent = e.message;
+    log(`endpoint telemetry digest: ${e.message}`, 'warn');
+    return;
+  }
+  $('endpoint-telemetry-body').textContent = 'rendering endpoint telemetry digest…';
+  try {
+    const analyzed = await apiOrThrow('/api/source/endpoint-telemetry', {
+      method: 'POST',
+      body: { ...payload, engagement_id: null },
+    });
+    const res = await apiOrThrow('/api/source/endpoint-telemetry/digest', {
+      method: 'POST',
+      body: { audit: analyzed, label: payload.host === '127.0.0.1' ? '' : payload.host },
+    });
+    downloadText(res.filename || 'h4k-endpoint-telemetry.md', res.markdown || '', 'text/markdown');
+    const summary = res.summary || {};
+    const count = (res.findings || {}).count ?? summary.findings ?? 0;
+    const text = `downloaded ${res.filename || 'h4k-endpoint-telemetry.md'} — ${count} finding(s) · risk ${summary.risk || 'unknown'}`;
+    const done = $('endpoint-telemetry-digest-done');
+    done.textContent = text;
+    done.hidden = false;
+    $('endpoint-telemetry-body').textContent = 'digest rendered (offline, read-only).';
+    log(`endpoint telemetry digest: ${text}`, 'success');
+  } catch (e) {
+    $('endpoint-telemetry-body').textContent = `endpoint telemetry digest failed: ${e.message}`;
+    log(`endpoint telemetry digest failed: ${e.message}`, 'error');
+  }
+}
+
+function collectFindingWorkflow() {
+  const rawFindings = ($('finding-workflow-findings')?.value || '').trim();
+  if (!rawFindings) throw new Error('findings JSON is required');
+  let findings;
+  try { findings = JSON.parse(rawFindings); } catch { throw new Error('findings must be valid JSON'); }
+  if (!Array.isArray(findings)) throw new Error('findings must be a JSON array');
+  const parseOptionalRows = (id, label) => {
+    const raw = ($(id)?.value || '').trim();
+    if (!raw) return [];
+    let rows;
+    try { rows = JSON.parse(raw); } catch { throw new Error(`${label} must be valid JSON`); }
+    if (!Array.isArray(rows)) throw new Error(`${label} must be a JSON array`);
+    return rows;
+  };
+  const operations = parseOptionalRows('finding-workflow-operations', 'operations');
+  const filters = parseOptionalRows('finding-workflow-filters', 'filters');
+  const payload = {
+    findings,
+    operations,
+    filters,
+    host: ($('finding-workflow-host')?.value || '').trim() || '127.0.0.1',
+  };
+  const asOf = ($('finding-workflow-as-of')?.value || '').trim();
+  if (asOf) payload.as_of = asOf;
+  return payload;
+}
+
+function renderFindingWorkflow(res) {
+  const summary = res.summary || {};
+  const board = res.board || {};
+  const byStatus = summary.by_status || board.by_status || {};
+  const findings = res.findings || [];
+  const filters = res.filters || [];
+  const bulk = res.bulk || {};
+  const overdue = summary.overdue ?? (summary.overdue_ids || []).length;
+  const filterBits = filters.slice(0, 6).map((f) => `${f.name || 'filter'} (${f.count ?? 0})`).join(', ');
+  const bits = [
+    `${summary.findings ?? findings.length} finding(s)`,
+    `overdue ${overdue}`,
+    `todo ${byStatus.todo ?? 0} / doing ${byStatus.doing ?? 0} / done ${byStatus.done ?? 0}`,
+    `saved filter(s) ${filters.length}${filterBits ? `: ${filterBits}` : ''}`,
+    `changed ${summary.changed ?? (bulk.changed_findings || []).length} · bulk errors ${bulk.failed ?? summary.errors ?? 0}`,
+  ];
+  if (res.sandbox) bits.push('sandbox');
+  if (res.ingested) bits.push(`${res.ingested} in ledger`);
+  if ((res.skipped_out_of_scope || []).length) bits.push('out of scope (not stored)');
+  const rows = findings.slice(0, 12).map((f) => {
+    const owner = f.owner || 'unassigned';
+    const due = f.due_at ? ` · due ${f.due_at}` : '';
+    const tags = (f.tags || []).length ? ` · [${(f.tags || []).join(', ')}]` : '';
+    return `<div data-testid="finding-workflow-row">${esc(`${f.id || '?'} · ${f.severity || 'UNKNOWN'} · ${f.status || 'todo'} · ${f.name || ''} · ${owner}${due}${tags}`)}</div>`;
+  }).join('');
+  $('finding-workflow-body').innerHTML = `<div data-testid="finding-workflow-result">${esc(bits.join(' · '))}</div>${rows ? `<div data-testid="finding-workflow-rows">${rows}</div>` : ''}`;
+  $('finding-workflow-status').textContent = `${summary.findings ?? findings.length} finding(s) · overdue ${overdue}`;
+}
+
+async function runFindingWorkflow() {
+  let payload;
+  try { payload = collectFindingWorkflow(); } catch (e) {
+    $('finding-workflow-body').textContent = e.message;
+    log(`finding workflow: ${e.message}`, 'warn');
+    return;
+  }
+  $('finding-workflow-body').textContent = 'computing finding workflow board (offline)…';
+  $('finding-workflow-status').textContent = '';
+  $('finding-workflow-digest-done').hidden = true;
+  try {
+    const engId = await currentEngagementId();
+    const res = await apiOrThrow('/api/source/finding-workflow', {
+      method: 'POST',
+      body: { ...payload, engagement_id: engId || null },
+    });
+    renderFindingWorkflow(res);
+    log(`finding workflow: ${(res.summary || {}).findings || 0} finding(s)`, 'success');
+  } catch (e) {
+    $('finding-workflow-body').textContent = `finding workflow failed: ${e.message}`;
+    log(`finding workflow failed: ${e.message}`, 'error');
+  }
+}
+
+async function downloadFindingWorkflowDigest() {
+  let payload;
+  try { payload = collectFindingWorkflow(); } catch (e) {
+    $('finding-workflow-body').textContent = e.message;
+    log(`finding workflow digest: ${e.message}`, 'warn');
+    return;
+  }
+  $('finding-workflow-body').textContent = 'rendering finding workflow digest…';
+  $('finding-workflow-digest-done').hidden = true;
+  try {
+    const res = await apiOrThrow('/api/source/finding-workflow/digest', {
+      method: 'POST',
+      body: payload,
+    });
+    downloadText(res.filename || 'h4k-finding-workflow.md', res.markdown || '', 'text/markdown');
+    const text = `downloaded ${res.filename || 'h4k-finding-workflow.md'} — ${res.findings ?? 0} finding(s) · overdue ${res.overdue ?? 0}`;
+    const done = $('finding-workflow-digest-done');
+    done.textContent = text;
+    done.hidden = false;
+    $('finding-workflow-body').textContent = 'digest rendered (offline, read-only).';
+    log(`finding workflow digest: ${text}`, 'success');
+  } catch (e) {
+    $('finding-workflow-body').textContent = `finding workflow digest failed: ${e.message}`;
+    log(`finding workflow digest failed: ${e.message}`, 'error');
+  }
+}
+
+function collectNtlmRelayPlan() {
+  const interfaceName = ($('ntlm-relay-interface')?.value || '').trim() || 'eth0';
+  const domain = ($('ntlm-relay-domain')?.value || '').trim();
+  if (!domain) throw new Error('domain is required');
+  const targetsRaw = ($('ntlm-relay-targets')?.value || '').trim();
+  const targets = targetsRaw
+    ? targetsRaw.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean)
+    : [];
+  if (!targets.length) throw new Error('at least one explicit relay target is required');
+  const payload = {
+    interface: interfaceName,
+    domain,
+    dc_ip: ($('ntlm-relay-dc-ip')?.value || '').trim(),
+    targets,
+    host: ($('ntlm-relay-host')?.value || '').trim() || '127.0.0.1',
+  };
+  const timeoutRaw = ($('ntlm-relay-timeout')?.value || '').trim();
+  if (timeoutRaw) {
+    const timeout = Number(timeoutRaw);
+    if (!Number.isInteger(timeout)) throw new Error('timeout must be an integer');
+    payload.timeout_seconds = timeout;
+  }
+  return payload;
+}
+
+function renderNtlmRelayPlan(res) {
+  const summary = res.summary || {};
+  const execution = res.execution || {};
+  const steps = res.steps || [];
+  const issues = res.issues || [];
+  const targets = res.targets || [];
+  const cancel = res.cancel || {};
+  const executed = execution.executed === true;
+  const bits = [
+    `interface ${res.interface || 'unknown'}`,
+    `domain ${res.domain || 'unknown'}`,
+    `DC ${res.dc_ip || 'unknown'}`,
+    `${summary.targets ?? targets.length} target(s)`,
+    `${summary.steps ?? steps.length} step(s)`,
+    `${summary.cancel_commands ?? (cancel.commands || []).length} cancel command(s)`,
+    `issues ${summary.issues ?? issues.length}`,
+  ];
+  if (res.sandbox) bits.push('sandbox');
+  if (res.ingested) bits.push(`${res.ingested} in ledger`);
+  if ((res.skipped_out_of_scope || []).length) bits.push('out of scope (not stored)');
+  const receipt = `receipt-only · ${executed ? 'EXECUTED' : 'not executed'} · sent ${execution.sent ?? 0}`;
+  const cancelText = (cancel.commands || []).slice(0, 6).join(' ; ');
+  const stepRows = steps.slice(0, 12).map((s) =>
+    `<div data-testid="ntlm-relay-step">${esc(`${s.id || '?'} · ${(s.argv || []).join(' ')}`)}</div>`
+  ).join('');
+  const issueRows = issues.slice(0, 12).map((i) =>
+    `<div data-testid="ntlm-relay-issue">${esc(`${i.severity || 'HIGH'} · ${i.code || 'issue'} · ${i.ref || ''} · ${i.detail || ''}`)}</div>`
+  ).join('');
+  $('ntlm-relay-body').innerHTML = `<div data-testid="ntlm-relay-result">${esc(`${bits.join(' · ')} · ${receipt}${cancelText ? ` · cancel: ${cancelText}` : ''}`)}</div>${stepRows ? `<div data-testid="ntlm-relay-steps">${stepRows}</div>` : ''}${issueRows ? `<div data-testid="ntlm-relay-issues">${issueRows}</div>` : ''}`;
+  $('ntlm-relay-status').textContent = `${summary.steps ?? steps.length} step(s) · ${summary.targets ?? targets.length} target(s) · ${executed ? 'EXECUTED' : 'receipt-only'}`;
+}
+
+async function runNtlmRelayPlan() {
+  let payload;
+  try { payload = collectNtlmRelayPlan(); } catch (e) {
+    $('ntlm-relay-body').textContent = e.message;
+    log(`NTLM relay plan: ${e.message}`, 'warn');
+    return;
+  }
+  $('ntlm-relay-body').textContent = 'rendering offline NTLM relay plan…';
+  $('ntlm-relay-status').textContent = '';
+  try {
+    const engId = await currentEngagementId();
+    const res = await apiOrThrow('/api/source/ntlm-relay-plan', {
+      method: 'POST',
+      body: { ...payload, engagement_id: engId || null },
+    });
+    renderNtlmRelayPlan(res);
+    log(`NTLM relay plan: ${(res.summary || {}).steps || 0} step(s) rendered (offline)`, 'success');
+  } catch (e) {
+    $('ntlm-relay-body').textContent = `NTLM relay plan failed: ${e.message}`;
+    log(`NTLM relay plan failed: ${e.message}`, 'error');
+  }
+}
+
+function collectCacheHostAudit() {
+  const body = {};
+  const parseRows = (id, label) => {
+    const raw = ($(id)?.value || '').trim();
+    if (!raw) return [];
+    let rows;
+    try { rows = JSON.parse(raw); } catch { throw new Error(`${label} must be valid JSON`); }
+    if (!Array.isArray(rows)) throw new Error(`${label} must be a JSON array`);
+    return rows;
+  };
+  const deception = parseRows('cache-host-audit-deception', 'deception observations');
+  if (deception.length) body.deception = deception;
+  const hostHeader = parseRows('cache-host-audit-host-header', 'host-header observations');
+  if (hostHeader.length) body.host_header = hostHeader;
+  if (!body.deception && !body.host_header) {
+    throw new Error('paste at least one cache deception or host-header observation');
+  }
+  const url = ($('cache-host-audit-url')?.value || '').trim();
+  if (url) body.url = url;
+  const allowedRaw = ($('cache-host-audit-allowed-hosts')?.value || '').trim();
+  const allowedHosts = allowedRaw
+    ? allowedRaw.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean)
+    : [];
+  if (allowedHosts.length) body.allowed_hosts = allowedHosts;
+  body.host = ($('cache-host-audit-host')?.value || '').trim() || '127.0.0.1';
+  return body;
+}
+
+function renderCacheHostAudit(res) {
+  const summary = res.summary || {};
+  const findings = res.findings || [];
+  const deception = res.deception || {};
+  const hostHeader = res.host_header || {};
+  const count = summary.findings ?? findings.length;
+  const bits = [
+    `risk ${res.risk || summary.risk || 'unknown'} (${res.risk_score ?? summary.risk_score ?? 0}/100)`,
+    `${count} finding(s)`,
+    `deception ${deception.observations ?? 0} obs`,
+    `host header ${hostHeader.observations ?? 0} obs`,
+  ];
+  if (res.sandbox) bits.push('sandbox');
+  if (res.ingested) bits.push(`${res.ingested} in ledger`);
+  if ((res.skipped_out_of_scope || []).length) bits.push('out of scope (not stored)');
+  const rows = findings.slice(0, 12).map((f) =>
+    `<div data-testid="cache-host-audit-finding">${esc(`${f.severity || 'INFO'} · ${f.kind || 'finding'} · ${f.title || ''}`)}</div>`
+  ).join('');
+  $('cache-host-audit-body').innerHTML = `<div data-testid="cache-host-audit-result">${esc(bits.join(' · '))}</div>${rows ? `<div data-testid="cache-host-audit-findings">${rows}</div>` : ''}`;
+  $('cache-host-audit-status').textContent = `${count} finding(s) · risk ${res.risk || summary.risk || 'unknown'}`;
+}
+
+async function runCacheHostAudit() {
+  let payload;
+  try { payload = collectCacheHostAudit(); } catch (e) {
+    $('cache-host-audit-body').textContent = e.message;
+    log(`cache/host audit: ${e.message}`, 'warn');
+    return;
+  }
+  $('cache-host-audit-body').textContent = 'auditing cache/host observations (offline)…';
+  $('cache-host-audit-status').textContent = 'auditing…';
+  try {
+    const engId = await currentEngagementId();
+    const res = await apiOrThrow('/api/source/cache-host-audit', {
+      method: 'POST',
+      body: { ...payload, engagement_id: engId || null },
+    });
+    renderCacheHostAudit(res);
+    log(`cache/host audit: ${(res.summary || {}).findings || 0} finding(s)`, 'success');
+  } catch (e) {
+    $('cache-host-audit-body').textContent = `cache/host audit failed: ${e.message}`;
+    log(`cache/host audit failed: ${e.message}`, 'error');
+  }
+}
+
+function collectEvidenceLocker() {
+  const body = {};
+  const parseArray = (id, label) => {
+    const raw = ($(id)?.value || '').trim();
+    if (!raw) return [];
+    let rows;
+    try { rows = JSON.parse(raw); } catch { throw new Error(`${label} must be valid JSON`); }
+    if (!Array.isArray(rows)) throw new Error(`${label} must be a JSON array`);
+    return rows;
+  };
+  const evidence = parseArray('evidence-locker-evidence', 'evidence');
+  if (evidence.length) body.evidence = evidence;
+  const custody = parseArray('evidence-locker-custody', 'custody');
+  if (custody.length) body.custody = custody;
+  const kitRaw = ($('evidence-locker-kit')?.value || '').trim();
+  const kit = kitRaw ? kitRaw.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean) : [];
+  if (kit.length) body.kit = kit;
+  const bundleRaw = ($('evidence-locker-bundle')?.value || '').trim();
+  if (bundleRaw) {
+    let bundle;
+    try { bundle = JSON.parse(bundleRaw); } catch { throw new Error('air-gap bundle must be valid JSON'); }
+    if (!bundle || typeof bundle !== 'object' || Array.isArray(bundle)) throw new Error('air-gap bundle must be a JSON object');
+    body.import_bundle = bundle;
+  }
+  if (!Object.keys(body).length) {
+    throw new Error('paste evidence, custody, kit or an air-gap bundle');
+  }
+  const asOf = ($('evidence-locker-as-of')?.value || '').trim();
+  if (asOf) body.as_of = asOf;
+  body.host = ($('evidence-locker-host')?.value || '').trim() || '127.0.0.1';
+  return body;
+}
+
+function renderEvidenceLocker(res) {
+  const summary = res.summary || {};
+  const ledger = res.ledger || {};
+  const custody = res.custody || {};
+  const imported = res.imported || {};
+  const kit = res.field_kit || {};
+  const valid = (v) => (v === true ? 'valid' : v === false ? 'INVALID' : 'n/a');
+  const importValid = res.imported ? (imported.valid ? 'valid' : 'INVALID') : 'n/a';
+  const bits = [
+    `as of ${res.as_of || 'unknown'}`,
+    `${summary.evidence_items ?? ledger.count ?? 0} item(s)`,
+    `${summary.evidence_bytes ?? 0} byte(s)`,
+    `ledger ${valid(summary.ledger_valid)}`,
+    `hash mismatch ${summary.hash_mismatches ?? 0}`,
+    `custody ${summary.custody_events ?? custody.count ?? 0} event(s)`,
+    `custody ${valid(summary.custody_valid)}`,
+    `missing refs ${summary.custody_missing_refs ?? 0}`,
+    `attestation ${valid(summary.attestation_valid)}`,
+    `import ${importValid}`,
+    `kit missing ${summary.kit_missing ?? (kit.missing || []).length}${summary.kit_ready ? ' (ready)' : ''}`,
+  ];
+  if (res.sandbox) bits.push('sandbox');
+  if (res.ingested) bits.push(`${res.ingested} in ledger`);
+  if ((res.skipped_out_of_scope || []).length) bits.push('out of scope (not stored)');
+  $('evidence-locker-body').innerHTML = `<div data-testid="evidence-locker-result">${esc(bits.join(' · '))}</div>`;
+  $('evidence-locker-status').textContent = `${summary.evidence_items ?? ledger.count ?? 0} item(s) · ledger ${valid(summary.ledger_valid)}`;
+}
+
+async function runEvidenceLocker() {
+  let payload;
+  try { payload = collectEvidenceLocker(); } catch (e) {
+    $('evidence-locker-body').textContent = e.message;
+    log(`evidence locker: ${e.message}`, 'warn');
+    return;
+  }
+  $('evidence-locker-body').textContent = 'building evidence ledger (offline)…';
+  $('evidence-locker-status').textContent = '';
+  try {
+    const engId = await currentEngagementId();
+    const res = await apiOrThrow('/api/source/evidence-locker', {
+      method: 'POST',
+      body: { ...payload, engagement_id: engId || null },
+    });
+    renderEvidenceLocker(res);
+    log(`evidence locker: ${(res.summary || {}).evidence_items || 0} item(s)`, 'success');
+  } catch (e) {
+    $('evidence-locker-body').textContent = `evidence locker failed: ${e.message}`;
+    log(`evidence locker failed: ${e.message}`, 'error');
+  }
+}
+
 async function runSmbEnum() {
   const target = $('smb-target').value.trim() || $('target').value.trim();
   if (!target) { log('smb needs a target', 'warn'); return; }
@@ -1171,6 +2798,46 @@ async function runSmbEnum() {
     $('smb-status').textContent = `${res.count || 0} share(s)`;
     log(`smb enum done: ${res.count || 0} share(s)`, 'success');
   } catch (e) { $('smb-body').textContent = `smb enum failed: ${e.message}`; }
+}
+
+async function downloadSharesDigest() {
+  const engId = await currentEngagementId();
+  if (!engId) { log('set an active scope first', 'warn'); return; }
+  $('smb-body').textContent = 'rendering share ledger digest…';
+  try {
+    const res = await apiOrThrow(`/api/engagement/${engId}/shares/digest`);
+    downloadText(res.filename || 'h4k-shares.md', res.markdown || '', 'text/markdown');
+    const summary = `${res.count || 0} share(s) across ${res.host_count || 0} host(s)`;
+    $('smb-body').innerHTML = `<div data-testid="smb-digest-done">${esc(`downloaded ${res.filename || 'Markdown digest'} — ${summary}`)}</div>`;
+    log(`smb share ledger digest: ${summary}`, 'success');
+  } catch (e) { $('smb-body').textContent = `share ledger digest failed: ${e.message}`; }
+}
+
+async function diffSmbShares() {
+  try {
+    const [before, after] = await Promise.all([
+      readFileText($('smb-delta-before'), 'a JSON file'), readFileText($('smb-delta-after'), 'a JSON file'),
+    ]);
+    const res = await apiOrThrow('/api/smb/shares/delta', { method: 'POST', body: { before, after } });
+    const counts = `+${res.added_count || 0} added · -${res.removed_count || 0} removed · ${res.access_changed_count || 0} access changed`;
+    const rows = [...(res.added || []), ...(res.removed || [])].slice(0, 6)
+      .map((r) => `${r.share} @ ${r.host}`).join(', ');
+    $('smb-delta-body').innerHTML = `<div data-testid="smb-delta-done">${esc(counts)}${rows ? ` — ${esc(rows)}` : ''}${res.errors_truncated ? ' · errors truncated' : ''}</div>`;
+    log(`SMB share delta: ${counts}`, 'success');
+  } catch (e) { $('smb-delta-body').textContent = `share delta failed: ${e.message}`; }
+}
+
+async function diffSmbSharesDigest() {
+  try {
+    const [before, after] = await Promise.all([
+      readFileText($('smb-delta-before'), 'a JSON file'), readFileText($('smb-delta-after'), 'a JSON file'),
+    ]);
+    const res = await apiOrThrow('/api/smb/shares/delta/digest', { method: 'POST', body: { before, after } });
+    downloadText(res.filename || 'h4k-shares-delta.md', res.markdown || '', 'text/markdown');
+    const counts = `+${res.added_count || 0} added · -${res.removed_count || 0} removed · ${res.access_changed_count || 0} access changed`;
+    $('smb-delta-body').innerHTML = `<div data-testid="smb-delta-digest-done">downloaded ${esc(res.filename || 'Markdown digest')} — ${esc(counts)}</div>`;
+    log(`SMB share delta digest: ${counts}`, 'success');
+  } catch (e) { $('smb-delta-body').textContent = `share delta digest failed: ${e.message}`; }
 }
 
 async function runIntelImport() {
@@ -1240,6 +2907,46 @@ async function runGobuster() {
   } catch (e) {
     $('web-body').textContent = `gobuster failed: ${e.message}`;
     log(`gobuster failed: ${e.message}`, 'error');
+  }
+}
+
+async function runFfuf() {
+  const target = $('web-target').value.trim();
+  if (!target) { log('ffuf needs a target', 'warn'); return; }
+  $('web-body').textContent = 'ffuf enumerating…';
+  try {
+    const engId = await currentEngagementId();
+    const res = await apiOrThrow('/api/ffuf', {
+      method: 'POST',
+      body: { target, engagement_id: engId || null },
+    });
+    const names = (res.discoveries || []).map((d) => `${d.path} [${d.status || '?'}]`).slice(0, 8).join(', ');
+    const ledger = res.ingested ? ` · ${res.ingested} in ledger` : '';
+    $('web-body').innerHTML = `<div data-testid="ffuf-result">${esc(`${res.discovery_count || 0} path(s)${ledger}${names ? `: ${names}` : ''}`)}</div>`;
+    log(`ffuf done: ${res.discovery_count || 0} path(s)`, 'success');
+  } catch (e) {
+    $('web-body').textContent = `ffuf failed: ${e.message}`;
+    log(`ffuf failed: ${e.message}`, 'error');
+  }
+}
+
+async function runWpscan() {
+  const target = $('web-target').value.trim();
+  if (!target) { log('wpscan needs a target', 'warn'); return; }
+  $('web-body').textContent = 'wpscan scanning…';
+  try {
+    const engId = await currentEngagementId();
+    const res = await apiOrThrow('/api/wpscan', {
+      method: 'POST',
+      body: { target, engagement_id: engId || null },
+    });
+    const ledger = res.ingested ? ` · ${res.ingested} in ledger` : '';
+    const summary = `WP ${res.version || '?'} · ${res.plugin_count || 0} plugin(s) · ${res.vulnerability_count || 0} vuln(s) · ${res.interesting_count || 0} finding(s)${ledger}`;
+    $('web-body').innerHTML = `<div data-testid="wpscan-result">${esc(summary)}</div>`;
+    log(`wpscan done: ${res.vulnerability_count || 0} vuln(s)`, 'success');
+  } catch (e) {
+    $('web-body').textContent = `wpscan failed: ${e.message}`;
+    log(`wpscan failed: ${e.message}`, 'error');
   }
 }
 
@@ -1653,6 +3360,64 @@ async function auditRbac() {
   } catch (e) {
     $('rbac-body').textContent = `RBAC audit failed: ${e.message}`;
     log(`RBAC audit failed: ${e.message}`, 'error');
+  }
+}
+
+function renderDockerGuard(res) {
+  const findings = res.findings || [];
+  const sev = res.by_severity || {};
+  const count = res.finding_count ?? findings.length;
+  const bits = [
+    `score ${res.score ?? 0}/100`,
+    res.guarded ? 'guarded' : `${count} finding(s)`,
+    `${res.present_count || 0} socket(s) reachable`,
+    `severity ${sev.CRITICAL || 0}C/${sev.HIGH || 0}H/${sev.MEDIUM || 0}M/${sev.LOW || 0}L`,
+  ];
+  if (res.sandbox) bits.push('sandbox');
+  if (res.ingested) bits.push(`${res.ingested} in ledger`);
+  if ((res.skipped_out_of_scope || []).length) bits.push('out of scope (not stored)');
+  const rows = findings.slice(0, 12).map((f) =>
+    `<div data-testid="dg-finding">${esc(`${f.severity || 'INFO'} · ${f.kind || 'finding'} · ${f.cwe || 'CWE-284'}${f.policy ? ` · ${f.policy}` : ''}`)}</div>`
+  ).join('');
+  $('dg-body').innerHTML = `<div data-testid="dg-result">${esc(bits.join(' · '))}</div>${rows ? `<div data-testid="dg-findings">${rows}</div>` : ''}`;
+  const state = `${res.guarded ? 'guarded' : `${count} finding(s)`} · score ${res.score ?? 0}`;
+  $('dg-status').textContent = state;
+  return state;
+}
+
+async function auditDockerGuard() {
+  const host = $('dg-host').value.trim() || '127.0.0.1';
+  const rawSnapshot = ($('dg-snapshot')?.value || '').trim();
+  let snapshot = null;
+  if (rawSnapshot) {
+    try { snapshot = JSON.parse(rawSnapshot); } catch {
+      $('dg-body').textContent = 'snapshot must be valid JSON';
+      $('dg-status').textContent = 'invalid snapshot';
+      log('docker guard: snapshot must be valid JSON', 'warn');
+      return;
+    }
+    if (snapshot === null || typeof snapshot !== 'object' || Array.isArray(snapshot)) {
+      $('dg-body').textContent = 'snapshot must be a JSON object';
+      $('dg-status').textContent = 'invalid snapshot';
+      log('docker guard: snapshot must be a JSON object', 'warn');
+      return;
+    }
+  }
+  $('dg-body').textContent = snapshot
+    ? 'auditing supplied runtime snapshot (offline)…'
+    : 'auditing runtime exposure (read-only)…';
+  $('dg-status').textContent = 'auditing…';
+  try {
+    const engId = await currentEngagementId();
+    const body = { host, engagement_id: engId || null };
+    if (snapshot) body.snapshot = snapshot;
+    const res = await apiOrThrow('/api/docker/guard', { method: 'POST', body });
+    const state = renderDockerGuard(res);
+    log(`docker guard done: ${state}`, res.guarded ? 'success' : 'warn');
+  } catch (e) {
+    $('dg-body').textContent = `docker guard failed: ${e.message}`;
+    $('dg-status').textContent = 'failed';
+    log(`docker guard failed: ${e.message}`, 'error');
   }
 }
 
@@ -2877,18 +4642,48 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-nikto').addEventListener('click', runNikto);
   $('btn-suppress').addEventListener('click', runSuppress);
   $('btn-sup-list').addEventListener('click', listSuppressions);
+  $('btn-vulns-csv').addEventListener('click', downloadFindingsCsv);
+  $('btn-vulns-json').addEventListener('click', downloadFindingsJson);
+  $('btn-vulns-delta').addEventListener('click', diffFindingsCsv);
+  $('btn-vulns-delta-digest').addEventListener('click', diffFindingsCsvDigest);
+  $('btn-finding-workflow').addEventListener('click', runFindingWorkflow);
+  $('btn-finding-workflow-digest').addEventListener('click', downloadFindingWorkflowDigest);
+  $('btn-evidence-locker').addEventListener('click', runEvidenceLocker);
+  $('btn-ntlm-relay-plan').addEventListener('click', runNtlmRelayPlan);
+  $('btn-cache-host-audit').addEventListener('click', runCacheHostAudit);
+  $('btn-snapshot-diff').addEventListener('click', diffEngagementSnapshots);
+  $('btn-snapshot-diff-digest').addEventListener('click', downloadSnapshotDiffDigest);
+  $('btn-nmap-import').addEventListener('click', importNmapXml);
+  $('btn-vulns-json-delta').addEventListener('click', diffFindingsJson);
+  $('btn-vulns-json-delta-digest').addEventListener('click', diffFindingsJsonDigest);
+  $('btn-assets-csv').addEventListener('click', downloadAssetInventoryCsv);
+  $('btn-assets-delta').addEventListener('click', diffAssetInventoryCsv);
+  $('btn-assets-delta-digest').addEventListener('click', diffAssetInventoryCsvDigest);
   $('btn-kev').addEventListener('click', runKevCheck);
   $('btn-kev-refresh').addEventListener('click', runKevRefresh);
   $('btn-intel-import').addEventListener('click', runIntelImport);
+  $('btn-endpoint-telemetry').addEventListener('click', runEndpointTelemetry);
+  $('btn-endpoint-telemetry-digest').addEventListener('click', downloadEndpointTelemetryDigest);
+  $('btn-ad-domain-audit').addEventListener('click', runAdDomainAudit);
+  $('btn-ad-domain-audit-digest').addEventListener('click', downloadAdDomainAuditDigest);
   $('btn-tls-run').addEventListener('click', runTlsFingerprint);
   $('btn-tls-inv').addEventListener('click', runTlsInventory);
+  $('btn-tls-inv-digest').addEventListener('click', downloadTlsInventoryDigest);
   $('btn-krb-asrep').addEventListener('click', () => krbRoast('asrep'));
   $('btn-krb-roast').addEventListener('click', () => krbRoast('kerberoast'));
   $('btn-nse-suggest').addEventListener('click', runNseSuggest);
   $('btn-nse-run').addEventListener('click', runNse);
   $('btn-cpe').addEventListener('click', runCpeCorrelate);
   $('btn-smb-enum').addEventListener('click', runSmbEnum);
+  $('btn-shares-digest').addEventListener('click', downloadSharesDigest);
+  $('btn-smb-delta').addEventListener('click', diffSmbShares);
+  $('btn-smb-delta-digest').addEventListener('click', diffSmbSharesDigest);
+  $('btn-session-recon').addEventListener('click', runSessionRecon);
+  $('btn-session-recon-digest').addEventListener('click', downloadSessionReconDigest);
+  $('btn-snmp-audit').addEventListener('click', auditSnmp);
   $('btn-gobuster').addEventListener('click', runGobuster);
+  $('btn-ffuf').addEventListener('click', runFfuf);
+  $('btn-wpscan').addEventListener('click', runWpscan);
   $('btn-nuclei').addEventListener('click', runNuclei);
   $('btn-ssrf-probe').addEventListener('click', runSsrfProbe);
   $('btn-jwt-test').addEventListener('click', runJwtTest);
@@ -2905,6 +4700,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-nosast').addEventListener('click', suppressMatch);
   $('btn-verify').addEventListener('click', verifyFix);
   $('btn-rbac-audit').addEventListener('click', auditRbac);
+  $('btn-docker-guard').addEventListener('click', auditDockerGuard);
   $('btn-cve-refresh').addEventListener('click', async () => {
     try { await api('/api/cves/refresh', { method: 'POST' }); log('cve refresh started', 'info'); loadVulns(); }
     catch (e) { log(`cve refresh failed: ${e.message}`, 'error'); }
@@ -2915,14 +4711,31 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-ap-start').addEventListener('click', startAutopilot);
   $('btn-ap-stop').addEventListener('click', stopAutopilot);
   $('btn-fz-start').addEventListener('click', startFuzzing);
+  $('btn-sql-dump').addEventListener('click', runSqlmapDump);
   $('btn-sh-start').addEventListener('click', startShardFuzz);
   $('btn-rate-start').addEventListener('click', startRateProbe);
   $('btn-st-start').addEventListener('click', startStatefulFuzz);
   $('btn-prof-save').addEventListener('click', savePreset);
   $('btn-prof-list').addEventListener('click', listPresets);
   $('btn-sandiff').addEventListener('click', sanitizerDiff);
+  $('btn-cov-import').addEventListener('click', coverageImport);
+  $('btn-oa-import').addEventListener('click', openapiImport);
+  $('btn-gql-import').addEventListener('click', graphqlImport);
+  $('btn-ws-fuzz').addEventListener('click', websocketFuzz);
+  $('btn-grpc-import').addEventListener('click', grpcImport);
+  $('btn-har-import').addEventListener('click', harImport);
+  $('btn-wb-catalog').addEventListener('click', wbCatalog);
+  $('btn-wb-dict').addEventListener('click', wbBuildDictionary);
+  $('btn-wb-encode').addEventListener('click', wbEncode);
+  $('btn-wb-jwt').addEventListener('click', wbBuildJwt);
+  $('btn-wb-regex').addEventListener('click', wbRegex);
   $('btn-corpus-add').addEventListener('click', corpusAdd);
   $('btn-corpus-list').addEventListener('click', corpusList);
+  $('btn-corpus-diff').addEventListener('click', corpusDiff);
+  $('btn-corpus-digest').addEventListener('click', corpusDigest);
+  $('btn-corpus-retention').addEventListener('click', corpusRetention);
+  $('btn-corpus-retention-digest').addEventListener('click', corpusRetentionDigest);
+  $('btn-afl-plan').addEventListener('click', aflHandoff);
   $('btn-fz-stop').addEventListener('click', async () => { $('btn-fz-stop').hidden = true; $('btn-fz-start').disabled = false; });
   $('btn-cred-targets-refresh').addEventListener('click', loadCredTargets);
   $('btn-launch-passattack').addEventListener('click', () => launchPassAttack());

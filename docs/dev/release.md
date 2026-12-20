@@ -32,7 +32,7 @@ release notes.
 ## Checklist
 
 * [ ] `make lint` green
-* [ ] `make test` green (coverage ≥ 90%)
+* [ ] `make coverage` green (runs the suite and enforces the 90% gate)
 * [ ] `make e2e` green (Selenium)
 * [ ] Version bumped in `h4k/api/main.py`
 * [ ] `RELEASE_NOTES.md` updated (features + design decisions)

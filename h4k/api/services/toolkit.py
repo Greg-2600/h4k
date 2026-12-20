@@ -17,6 +17,12 @@ logger = logging.getLogger("h4k.toolkit")
 
 # web content wordlist (dirb ships a 'common' list; gobuster/ffuf use it)
 COMMON_WORDLIST = "/usr/share/dirb/wordlists/common.txt"
+# Curated ffuf match codes: interesting directory/file responses, not just 200.
+FFUF_MATCH_CODES = "200,204,301,302,307,401,403"
+# Curated wpscan enumeration: vulnerable plugins/themes + users. No API token
+# or external wordlist download is required for discovery.
+WPSCAN_ENUMERATE = "vp,vt,u"
+WPSCAN_PLUGINS_DETECTION = "passive"
 # small credential lists for hydra/ncrack (bundled in image)
 USERLIST = "/opt/h4k/data/users.txt"
 PASSLIST = "/opt/h4k/data/passwords.txt"
@@ -279,23 +285,7 @@ class ToolkitPlan:
                     ],
                 }
             )
-            runs.append(
-                {
-                    "tool": "ffuf",
-                    "argv": [
-                        "ffuf",
-                        "-u",
-                        f"{url}/FUZZ",
-                        "-w",
-                        _web_wordlist(),
-                        "-mc",
-                        "200,204,301,302",
-                        "-s",
-                        "-t",
-                        "10",
-                    ],
-                }
-            )
+            runs.append({"tool": "ffuf", "argv": ffuf_argv(url)})
 
             # OWASP ZAP web app scan
             runs.append(
@@ -381,18 +371,7 @@ print(json.dumps(result, default=str))
 
         # WordPress scan (fast on non-WP too; harmless)
         if _has("http", req.services):
-            runs.append(
-                {
-                    "tool": "wpscan",
-                    "argv": [
-                        "wpscan",
-                        "--url",
-                        f"http://{host}/",
-                        "--no-banner",
-                        "--disable-tls-checks",
-                    ],
-                }
-            )
+            runs.append({"tool": "wpscan", "argv": wpscan_argv(url)})
 
         # web app SQL injection check (sqlmap, no banner grab)
         if _has("http", req.services):
@@ -573,6 +552,98 @@ def _web_wordlist() -> str:
         # dirb/common.txt not present; generate a tiny internal list
         return "/opt/h4k/data/web-words.txt"
     return COMMON_WORDLIST
+
+
+def ffuf_wordlist() -> str:
+    """Curated content-discovery wordlist shipped with h4k.
+
+    Uses the bundled `ffuf-words.txt` when present (repo checkout or container
+    data dir) and falls back to the general web wordlist so the argv builder
+    never points at a missing file in stripped-down test environments.
+    """
+    try:
+        from paths import wordlist_path
+
+        bundled = wordlist_path("ffuf-words")
+        if bundled.is_file():
+            return str(bundled)
+    except Exception:
+        pass
+    return _web_wordlist()
+
+
+def ffuf_argv(
+    target: str,
+    wordlist: str | None = None,
+    extensions: str | None = None,
+    match_codes: str | None = None,
+    threads: int = 10,
+) -> list[str]:
+    """Build the argv for one opt-in ffuf content-discovery run.
+
+    `target` is a base URL (or host); the FUZZ keyword is appended to the path
+    when the operator did not supply one. Explicit kwargs keep every argument
+    in a fixed position with no shell interpolation.
+    """
+    base = (target or "").strip().rstrip("/")
+    if base and "FUZZ" not in base:
+        base = f"{base}/FUZZ"
+    argv = [
+        "ffuf",
+        "-u",
+        base,
+        "-w",
+        (wordlist or "").strip() or ffuf_wordlist(),
+        "-mc",
+        (match_codes or "").strip() or FFUF_MATCH_CODES,
+        "-s",
+        "-t",
+        str(max(1, min(int(threads), 200))),
+    ]
+    exts = ",".join(
+        f".{part.strip().lstrip('.')}"
+        for part in (extensions or "").split(",")
+        if part.strip().lstrip(".")
+    )
+    if exts:
+        argv += ["-e", exts]
+    return argv
+
+
+def wpscan_argv(
+    target: str,
+    enumerate_categories: str | None = None,
+    threads: int = 5,
+    plugins_detection: str | None = None,
+) -> list[str]:
+    """Build the argv for one opt-in WPScan run (JSON output, no banner)."""
+    url = (target or "").strip().rstrip("/")
+    if url and not url.endswith("/"):
+        url += "/"
+    enum = (
+        WPSCAN_ENUMERATE
+        if enumerate_categories is None
+        else enumerate_categories.strip()
+    )
+    detection = (plugins_detection or WPSCAN_PLUGINS_DETECTION).strip().lower()
+    if detection not in ("passive", "mixed", "aggressive"):
+        detection = WPSCAN_PLUGINS_DETECTION
+    argv = [
+        "wpscan",
+        "--url",
+        url,
+        "--no-banner",
+        "--disable-tls-checks",
+        "--format",
+        "json",
+        "--plugins-detection",
+        detection,
+        "--max-threads",
+        str(max(1, min(int(threads), 50))),
+    ]
+    if enum:
+        argv += ["--enumerate", enum]
+    return argv
 
 
 def _file_nonexistent(path: str) -> bool:

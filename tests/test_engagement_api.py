@@ -367,6 +367,61 @@ def test_next_move_unknown_engagement_is_404(client):
     assert client.get("/api/engagement/deadbeef/next-move").status_code == 404
 
 
+def test_attack_surface_endpoint_ranks_hosts(client):
+    eng = _engagement(client)
+    _ingest(client, eng["id"])
+    r = client.get(f"/api/engagement/{eng['id']}/attack-surface")
+    assert r.status_code == 200, r.text
+    payload = r.json()
+    hosts = {row["host"]: row for row in payload["hosts"]}
+    assert set(hosts) == {"10.0.0.5", "10.0.0.9"}
+    assert hosts["10.0.0.5"]["score"] > hosts["10.0.0.9"]["score"]
+    assert hosts["10.0.0.5"]["band"] in {"medium", "high", "critical"}
+    assert payload["summary"]["top"] == "10.0.0.5"
+    assert payload["summary"]["hosts"] == 2
+
+
+def test_attack_surface_unknown_engagement_is_404(client):
+    assert client.get("/api/engagement/deadbeef/attack-surface").status_code == 404
+
+
+def test_attack_surface_digest_endpoint(client):
+    eng = _engagement(client)
+    _ingest(client, eng["id"])
+    before = client.get(f"/api/engagement/{eng['id']}/attack-surface").json()
+
+    r = client.get(f"/api/engagement/{eng['id']}/attack-surface/digest")
+    assert r.status_code == 200, r.text
+    payload = r.json()
+    assert payload["fmt"] == "md"
+    assert payload["engagement_id"] == eng["id"]
+    assert payload["filename"] == f"h4k-attack-surface-{eng['id']}.md"
+    assert payload["count"] == 2
+    assert payload["scored"] == 2
+    assert payload["top"] == "10.0.0.5"
+    assert payload["read_only"] is True
+    assert payload["truncated"] is False
+    assert payload["bands"] == before["summary"]["bands"]
+    markdown = payload["markdown"]
+    assert markdown.startswith("# Attack-surface digest — lab\n")
+    assert f"- Engagement: `lab` (`{eng['id']}`)" in markdown
+    assert "- Hosts: 2 (2 scored)" in markdown
+    assert "| Rank | Host | Hostname | OS | Score | Band | Verified |" in markdown
+    assert "| 1 | 10.0.0.5 |" in markdown
+    assert "verified_access +15: a verified login is recorded for this host" in markdown
+    assert "toor" not in markdown
+
+    # Read-only: rendering the digest must not change the ranking.
+    after = client.get(f"/api/engagement/{eng['id']}/attack-surface").json()
+    assert after == before
+
+
+def test_attack_surface_digest_unknown_engagement_is_404(client):
+    assert (
+        client.get("/api/engagement/deadbeef/attack-surface/digest").status_code == 404
+    )
+
+
 # ---- CVSS re-score (override + audit trail) -------------------------------
 
 V31_CRITICAL = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"

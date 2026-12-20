@@ -93,7 +93,7 @@ def run_rule_via_regex(rule: dict[str, Any], root: Path) -> list[dict[str, Any]]
                                 "code": line.strip()[:120],
                             }
                         )
-                        break  # one hit per line
+                        continue  # one hit per line
         except OSError:
             continue
     return found

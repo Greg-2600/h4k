@@ -230,6 +230,33 @@ class FuzzResult(BaseModel):
     sanitizer: dict[str, Any] = {}  # replay recipe + plausible bug classes
 
 
+class BisectRequest(BaseModel):
+    """Halve a crashing input to its minimal trigger (Backlog #59)."""
+
+    input: str | None = None
+    input_b64: str | None = None
+    marker: str = ""
+    url: str = ""
+    method: str = "POST"
+    status_ge: int = 500
+    max_rounds: int = 64
+    timeout: float = 2.0
+
+
+class BisectResult(BaseModel):
+    __test__ = False  # not a pytest test class despite the name
+
+    mode: str = "marker"
+    minimal: str = ""
+    minimal_b64: str = ""
+    original_size: int = 0
+    minimal_size: int = 0
+    reduced: bool = False
+    rounds: int = 0
+    trace: list[dict[str, Any]] = []
+    note: str = ""
+
+
 class Report(BaseModel):
     target: str
     mode: ScanMode
@@ -536,6 +563,12 @@ class PropagateRequest(BaseModel):
     jitter_max: float = 0.0
 
 
+class NmapImportRequest(BaseModel):
+    """Pasted ``nmap -oX`` XML to fold into an engagement asset graph."""
+
+    xml: str
+
+
 # ---- CTF / lab toolkit schemas -------------------------------------------
 # These wrap the opt-in tools (ZAP, John, aircrack, tshark, NSE, container
 # escape, lateral, DB interrogation). They run only when explicitly called.
@@ -660,6 +693,18 @@ class TlsInventoryResult(BaseModel):
     sandbox: bool = False
 
 
+class TlsInventoryDigestRequest(BaseModel):
+    """Offline TLS certificate inventory digest request.
+
+    ``inventory`` accepts a saved ``POST /api/tls/inventory`` result
+    (``{"entries": [...]}``), a bare entry list, raw JSON text, a content
+    envelope or ``None``. Nothing is probed, stored or contacted.
+    """
+
+    inventory: str | list[Any] | dict[str, Any] | None = None
+    label: str = ""
+
+
 class KerberosRoastRequest(BaseModel):
     """AS-REP / Kerberos roast request (explicit, opt-in)."""
 
@@ -705,6 +750,55 @@ class SmbSharesResult(BaseModel):
     skipped_out_of_scope: list[str] = []
 
 
+class SmbSharesDeltaRequest(BaseModel):
+    """Two stored SMB share-ledger snapshots to diff offline.
+
+    Each side is a list of share rows, a saved `GET /api/engagement/{id}/shares`
+    envelope (`{"shares": [...]}`), a share-ledger digest report
+    (`{"rows": [...]}`), raw JSON text, a content envelope or `None` for an
+    empty snapshot. Nothing is stored or contacted.
+    """
+
+    before: str | list[dict[str, Any]] | dict[str, Any] | None = None
+    after: str | list[dict[str, Any]] | dict[str, Any] | None = None
+
+
+class SnmpAuditRequest(BaseModel):
+    """Offline SNMP community and walk hygiene audit (operator-supplied).
+
+    ``observations`` is a JSON list/object or the line form
+    (``version=2c access=read-write community=public`` plus numeric OIDs).
+    Nothing in this request is sent to ``host``.
+    """
+
+    host: str = "127.0.0.1"
+    port: int = Field(default=161, ge=1, le=65535)
+    observations: Any = None
+    engagement_id: str | None = None
+
+
+class SnmpAuditResult(BaseModel):
+    host: str = ""
+    port: int = 161
+    observations: int = 0
+    varbinds: int = 0
+    values_ignored: int = 0
+    unclassified_oids: int = 0
+    summaries: list[dict[str, Any]] = Field(default_factory=list)
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    finding_count: int = 0
+    by_severity: dict[str, int] = Field(default_factory=dict)
+    score: int = 100
+    hardened: bool = True
+    recommendations: list[str] = Field(default_factory=list)
+    issues: list[str] = Field(default_factory=list)
+    read_only: bool = True
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = Field(default_factory=list)
+
+
 class NiktoRequest(BaseModel):
     """Standalone nikto web vulnerability scan."""
 
@@ -731,6 +825,65 @@ class GobusterRequest(BaseModel):
 class GobusterResult(BaseModel):
     target: str
     tool: dict[str, Any] = {}
+
+
+class FfufRequest(BaseModel):
+    """Standalone ffuf content discovery (opt-in, scope-checked)."""
+
+    target: str  # base URL or host
+    wordlist: str | None = None  # defaults to the curated ffuf wordlist
+    extensions: str | None = None  # e.g. "php,html"
+    match_codes: str | None = None  # defaults to curated 200,204,301,302,307,401,403
+    threads: int = 10
+    engagement_id: str | None = None
+
+
+class FfufResult(BaseModel):
+    target: str = ""
+    host: str = ""
+    wordlist: str = ""
+    extensions: str = ""
+    match_codes: str = ""
+    discoveries: list[dict[str, Any]] = Field(default_factory=list)
+    discovery_count: int = 0
+    tool: dict[str, Any] = Field(default_factory=dict)
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = Field(default_factory=list)
+
+
+class WpscanRequest(BaseModel):
+    """Standalone WPScan WordPress assessment (opt-in, scope-checked)."""
+
+    target: str  # base URL or host
+    enumerate: str | None = None  # wpscan --enumerate, defaults to vp,vt,u
+    threads: int = 5
+    plugins_detection: str | None = None  # passive | mixed | aggressive
+    engagement_id: str | None = None
+
+
+class WpscanResult(BaseModel):
+    target: str = ""
+    host: str = ""
+    enumerate: str = ""
+    plugins_detection: str = "passive"
+    version: str | None = None
+    plugins: list[dict[str, Any]] = Field(default_factory=list)
+    themes: list[dict[str, Any]] = Field(default_factory=list)
+    users: list[str] = Field(default_factory=list)
+    interesting_findings: list[dict[str, Any]] = Field(default_factory=list)
+    vulnerabilities: list[dict[str, Any]] = Field(default_factory=list)
+    plugin_count: int = 0
+    theme_count: int = 0
+    user_count: int = 0
+    interesting_count: int = 0
+    vulnerability_count: int = 0
+    tool: dict[str, Any] = Field(default_factory=dict)
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = Field(default_factory=list)
 
 
 class ContainerEscapeResult(BaseModel):
@@ -939,6 +1092,42 @@ class KubeletAuditResult(BaseModel):
     skipped_out_of_scope: list[str] = []
 
 
+# ---- Docker socket guard (#47) ----
+class DockerGuardRequest(BaseModel):
+    """Runtime exposure audit request (read-only, offline snapshot optional).
+
+    With no `snapshot`, the API stats well-known daemon socket paths, checks
+    this process's group ids and reads `DOCKER_HOST`. Supplying `snapshot`
+    audits that structure instead, so another machine can be reviewed
+    deterministically. Nothing here contacts a daemon.
+    """
+
+    host: str = "127.0.0.1"
+    snapshot: Any = None
+    engagement_id: str | None = None
+
+
+class DockerGuardResult(BaseModel):
+    host: str = ""
+    sockets: list[dict[str, Any]] = Field(default_factory=list)
+    socket_count: int = 0
+    present_count: int = 0
+    docker_group_member: bool = False
+    docker_host: str = ""
+    daemon_hosts: list[str] = Field(default_factory=list)
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    finding_count: int = 0
+    by_severity: dict[str, int] = Field(default_factory=dict)
+    score: int = 100
+    guarded: bool = True
+    recommendations: list[str] = Field(default_factory=list)
+    read_only: bool = True
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = Field(default_factory=list)
+
+
 # ---- SQLMap ----
 class SqlmapRequest(BaseModel):
     """SQLMap automated SQL injection scan request."""
@@ -955,6 +1144,40 @@ class SqlmapResult(BaseModel):
     rc: int | None = None
     success: bool = False
     timed_out: bool = False
+
+
+class SqlmapTamperRequest(BaseModel):
+    """Explicit tamper-aware SQLMap scan (opt-in)."""
+
+    url: str
+    tampers: list[str] = Field(default_factory=list)
+    options: dict[str, Any] = Field(default_factory=dict)
+
+
+class SqlmapDumpRequest(BaseModel):
+    """Explicit dump: parse tables → ledger flags + UNVERIFIED creds."""
+
+    url: str
+    tampers: list[str] = Field(default_factory=list)
+    database: str | None = None
+    tables: list[str] | None = None
+    host: str | None = None  # attribute loot to this host
+    engagement_id: str | None = None
+    timeout: int = Field(default=300, ge=1, le=3600)
+
+
+class SqlmapDumpResult(BaseModel):
+    url: str = ""
+    tables: list[dict[str, Any]] = []
+    flags: list[str] = []
+    credentials: list[dict[str, Any]] = []
+    ingested: dict[str, int] = Field(
+        default_factory=lambda: {"flags": 0, "credentials": 0}
+    )
+    skipped_out_of_scope: list[str] = []
+    stdout: str = ""
+    success: bool = False
+    sandbox: bool = False
 
 
 # ---- AD Tools ----
@@ -1328,6 +1551,41 @@ class ShardFuzzResult(BaseModel):
     sandbox: bool = False
 
 
+# ---- AFL++ persistent harness handoff ----
+class AflRunRequest(BaseModel):
+    """Offline AFL++ handoff: harness render, stats parse, crash dedup.
+
+    `stats` is the text of an AFL++ `fuzzer_stats` file and `crashes` is a
+    list of `{repro, trace, signal?}` rows (a sanitizer trace makes a crash a
+    confirmed bug; without one it stays an unconfirmed lead). Nothing is
+    compiled, executed or read from disk.
+    """
+
+    target: str = ""
+    stats: str = ""
+    crashes: list[dict[str, Any]] = []
+    iterations: int = Field(default=10000, ge=1, le=1_000_000)
+    sanitizer: str = "address"
+    host: str = ""
+    service: str = "native"
+    port: int | None = Field(default=None, ge=1, le=65535)
+    vector: str = "afl-fuzz"
+
+
+class AflRunResult(BaseModel):
+    target: str = ""
+    harness: dict[str, Any] = {}
+    stats: dict[str, Any] | None = None
+    crashes: list[dict[str, Any]] = []
+    new_crashes: int = 0
+    duplicate_crashes: int = 0
+    registry: dict[str, Any] = {}
+    errors: list[str] = []
+    error_count: int = 0
+    errors_truncated: bool = False
+    sandbox: bool = False
+
+
 # ---- Rate-limit-aware fuzz ----
 class RateFuzzRequest(BaseModel):
     """LAB-ONLY: characterize one endpoint's throttling, politely.
@@ -1438,6 +1696,171 @@ class CorpusImportRequest(BaseModel):
     source: str = ""
 
 
+class CorpusDiffRequest(BaseModel):
+    """Two corpus manifests to diff offline (seed bytes are never read).
+
+    Each side is a `GET /api/corpus` envelope or a bare entry list. When
+    `after` is omitted the router diffs against the live corpus; when `before`
+    is omitted the baseline is treated as empty.
+    """
+
+    before: list[dict[str, Any]] | dict[str, Any] | None = None
+    after: list[dict[str, Any]] | dict[str, Any] | None = None
+
+
+class CorpusRetentionRequest(BaseModel):
+    """A corpus manifest plus caps for a read-only keep/drop plan.
+
+    `manifest` is a `GET /api/corpus` envelope or a bare entry list; when
+    omitted the plan uses the live corpus. `order` is the eviction order
+    (`oldest` drops oldest first, `newest` drops newest first). Nothing is
+    deleted and no seed bytes are read.
+    """
+
+    manifest: list[dict[str, Any]] | dict[str, Any] | None = None
+    max_entries: int | None = None
+    max_bytes: int | None = None
+    order: str = "oldest"
+
+
+class FindingsCsvDeltaRequest(BaseModel):
+    """Two findings CSV exports to diff offline (nothing is stored).
+
+    Each side is the `GET /api/engagement/{id}/vulns/export` envelope
+    (`{"content": "..."}`) or raw CSV text; `None` is an empty export. A row is
+    keyed by `(host, finding)`, so the exports must carry those columns.
+    """
+
+    before: str | dict[str, Any] | None = None
+    after: str | dict[str, Any] | None = None
+
+
+class FindingsJsonDeltaRequest(BaseModel):
+    """Two schema-versioned findings JSON exports to diff offline.
+
+    Each side is the `GET /api/engagement/{id}/vulns/export?fmt=json`
+    document/envelope, the saved JSON text (`{"content": "..."}` also works)
+    or `None` for an empty export.
+    """
+
+    before: str | dict[str, Any] | None = None
+    after: str | dict[str, Any] | None = None
+
+
+class AssetInventoryDeltaRequest(BaseModel):
+    """Two asset-inventory CSV exports to diff offline (nothing is stored).
+
+    Each side is the `GET /api/engagement/{id}/assets/export` envelope
+    (`{"content": "..."}`) or raw CSV text; `None` is an empty export. A row
+    is keyed by `host`, so the exports must carry that column.
+    """
+
+    before: str | dict[str, Any] | None = None
+    after: str | dict[str, Any] | None = None
+
+
+class AssetInventoryDigestRequest(BaseModel):
+    """Offline asset-inventory Markdown digest request.
+
+    ``inventory`` accepts the saved `GET /api/engagement/{id}/assets/export`
+    envelope (`{"content": "..."}`), raw CSV text, a list of per-host row
+    objects or ``None`` for an empty inventory. Nothing is stored or fetched.
+    """
+
+    inventory: str | list[Any] | dict[str, Any] | None = None
+    label: str = ""
+
+
+class EngagementSnapshotDiffRequest(BaseModel):
+    """Two exported engagement snapshots to diff offline (nothing is stored).
+
+    Each side is a `GET /api/engagement/{id}/export` snapshot object, raw JSON
+    text, a content envelope (`{"content": ...}`) or `None` for an empty
+    snapshot. Optional path summaries (`{"summary": {"paths", "best_score",
+    "footholds", "crown_jewels"}}` or the flat summary) supply attack-path
+    count/score deltas; an embedded snapshot `paths` object is also honored.
+    """
+
+    before: str | dict[str, Any] | None = None
+    after: str | dict[str, Any] | None = None
+    before_paths: dict[str, Any] | None = None
+    after_paths: dict[str, Any] | None = None
+
+
+# ---- PCAP → deterministic seeds + opt-in replay (#60) ----
+class PcapSeedRequest(BaseModel):
+    """Paste a classic pcap as base64; replay is explicit and lab-only."""
+
+    pcap_b64: str = ""
+    replay: bool = False
+    replay_host: str = ""
+    replay_port: int | None = Field(default=None, ge=1, le=65535)
+    seed_sha: str = ""
+    timeout: float = Field(default=8.0, ge=0.5, le=30.0)
+
+
+class PcapSeedFlow(BaseModel):
+    key: str = ""
+    proto: str = "tcp"
+    src: str = ""
+    sport: int = 0
+    dst: str = ""
+    dport: int = 0
+    packets: int = 0
+    segments: int = 0
+    bytes: int = 0
+    sha256: str = ""
+    truncated: bool = False
+
+
+class PcapSeed(BaseModel):
+    flow: str = ""
+    sha256: str = ""
+    size: int = 0
+    seed_b64: str = ""
+
+
+class PcapSeedResult(BaseModel):
+    packets: int = 0
+    skipped: int = 0
+    truncated_packets: int = 0
+    truncated: bool = False
+    flows: list[PcapSeedFlow] = []
+    flow_count: int = 0
+    seeds: list[PcapSeed] = []
+    seed_count: int = 0
+    duplicates: int = 0
+    replay: dict[str, Any] | None = None
+    sandbox: bool = False
+    limitations: str = ""
+
+
+# ---- WebSocket frame mutation + replay (Backlog #52) ----
+class WebSocketFuzzRequest(BaseModel):
+    """Offline frame mutations; `replay` is explicit and lab-only."""
+
+    payload: str = "hello"
+    mutations: list[str] = Field(default_factory=list)
+    max_cases: int = Field(default=32, ge=1, le=64)
+    replay: bool = False
+    url: str | None = None
+    headers: dict[str, str] = Field(default_factory=dict)
+    timeout: float = Field(default=2.0, gt=0, le=10.0)
+    max_replay: int = Field(default=8, ge=1, le=64)
+
+
+class WebSocketFuzzResult(BaseModel):
+    payload_bytes: int = 0
+    kinds: list[str] = []
+    cases: list[dict[str, Any]] = []
+    case_count: int = 0
+    omitted: int = 0
+    mutations: list[str] = []
+    replay: dict[str, Any] | None = None
+    sandbox: bool = False
+    limitations: str = ""
+
+
 # ---- OS package audit + base-image freshness ----
 class OsPackageAuditRequest(BaseModel):
     """OS package + base-image audit from pasted, offline inventory.
@@ -1469,6 +1892,38 @@ class OsPackageAuditResult(BaseModel):
     findings: list[dict[str, Any]] = []
     image: dict[str, Any] = {}
     image_findings: int = 0
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = []
+
+
+# ---- Container image vulnerability ingest ----
+class ContainerImageScanRequest(BaseModel):
+    """Normalize a supplied ``trivy image --format json`` report (offline).
+
+    `report` accepts the decoded JSON object/list; `report_json` accepts the
+    raw report text. Findings are ledgered on the labeled host when
+    `engagement_id` is set (scope-enforced).
+    """
+
+    report: Any = None
+    report_json: str = ""
+    max_findings: int = Field(default=500, ge=1, le=2000)
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class ContainerImageScanResult(BaseModel):
+    image: dict[str, Any] = {}
+    target_count: int = 0
+    targets: list[str] = []
+    package_count: int = 0
+    vulnerability_count: int = 0
+    fixable_count: int = 0
+    omitted: int = 0
+    severity_counts: dict[str, int] = {}
+    findings: list[dict[str, Any]] = []
     limitations: str = ""
     sandbox: bool = False
     ingested: int = 0
@@ -1903,6 +2358,20 @@ class EvidenceLockerResult(BaseModel):
     skipped_out_of_scope: list[str] = []
 
 
+class EvidenceLockerDigestRequest(BaseModel):
+    """Offline evidence-locker Markdown digest request.
+
+    `locker` accepts a saved `POST /api/source/evidence-locker` result, raw
+    JSON text, a content envelope or `None`. Only whitelisted fields are
+    rendered (raw payloads, paths, descriptions, custody event values and
+    stray credential fields are dropped); nothing is written, verified live
+    against a file, fetched or stored.
+    """
+
+    locker: str | dict[str, Any] | None = None
+    label: str = ""
+
+
 # ---- Finding workflow: bulk ops + tags + threads + kanban (Backlog #84) ----
 class FindingWorkflowRequest(BaseModel):
     """Offline finding-workflow inputs; all state is supplied by the operator.
@@ -1937,6 +2406,20 @@ class FindingWorkflowResult(BaseModel):
     sandbox: bool = False
     ingested: int = 0
     skipped_out_of_scope: list[str] = []
+
+
+class FindingWorkflowDigestResult(BaseModel):
+    markdown: str = ""
+    filename: str = ""
+    as_of: str = ""
+    findings: int = 0
+    by_status: dict[str, int] = Field(default_factory=dict)
+    overdue: int = 0
+    suppressed: int = 0
+    unassigned: int = 0
+    filters: int = 0
+    changed_findings: int = 0
+    sandbox: bool = False
 
 
 # ---- Sandbox job planner: profiles + caps + fair-share + preempt queue (#86) ----
@@ -2231,6 +2714,38 @@ class BloodHoundOverlayResult(BaseModel):
     skipped_out_of_scope: list[str] = []
 
 
+# ---- SharpHound JSON ingest (#38) ----
+class BloodHoundIngestRequest(BaseModel):
+    """Ingest already-decoded SharpHound/BloodHound collector JSON offline.
+
+    Each item is either an envelope (`{"meta": {"type": "users"},
+    "data": [...]}`) or a category-keyed mapping (`{"users": [...],
+    "computers": [...]}`). Common objects and relationships are normalized
+    into the same graph the overlay uses. When `engagement_id` is set,
+    high-value path findings are ledgered on `host` only if it is in scope.
+    """
+
+    documents: list[Any] = Field(default_factory=list)
+    sources: list[str] = Field(default_factory=list)
+    targets: list[str] = Field(default_factory=list)
+    max_hops: int = 6
+    max_paths: int = 50
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class BloodHoundIngestResult(BaseModel):
+    graph: dict[str, Any] = Field(default_factory=dict)
+    paths: list[dict[str, Any]] = Field(default_factory=list)
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    issues: list[dict[str, Any]] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = []
+
+
 # ---- AD domain audit pack: ADCS + tickets + DCSync + LAPS + GPO (#93) ----
 class AdDomainAuditPackRequest(BaseModel):
     """Offline AD domain-audit metadata; every record is operator-supplied.
@@ -2279,6 +2794,18 @@ class AdDomainAuditPackResult(BaseModel):
     skipped_out_of_scope: list[str] = Field(default_factory=list)
 
 
+class AdDomainAuditDigestRequest(BaseModel):
+    """Offline AD domain audit digest request.
+
+    ``audit`` accepts a saved ``POST /api/source/ad-domain-audit`` result
+    (``{"findings": [...]}``), a bare finding list, raw JSON text, a content
+    envelope or ``None``. Nothing is contacted, probed or stored.
+    """
+
+    audit: str | list[Any] | dict[str, Any] | None = None
+    label: str = ""
+
+
 # ---- endpoint telemetry pack: Sysmon + Velociraptor + osquery + Wazuh (#94) ----
 class EndpointTelemetryPackRequest(BaseModel):
     """Offline endpoint-telemetry deployment metadata; all operator-supplied.
@@ -2318,6 +2845,19 @@ class EndpointTelemetryPackResult(BaseModel):
     sandbox: bool = False
     ingested: int = 0
     skipped_out_of_scope: list[str] = Field(default_factory=list)
+
+
+class EndpointTelemetryDigestRequest(BaseModel):
+    """Offline endpoint-telemetry Markdown digest request.
+
+    `audit` accepts a saved `POST /api/source/endpoint-telemetry` result, raw
+    JSON text, a content envelope or `None`. Only whitelisted fields are
+    rendered (raw Sysmon XML, free-form evidence and stray credential fields
+    are dropped); nothing is deployed, executed, queried or stored.
+    """
+
+    audit: str | dict[str, Any] | None = None
+    label: str = ""
 
 
 # ---- web headers + cookies + CORS audit (#95) ----
@@ -2386,6 +2926,43 @@ class CacheHostAuditResult(BaseModel):
     url: str = ""
     deception: dict[str, Any] = Field(default_factory=dict)
     host_header: dict[str, Any] = Field(default_factory=dict)
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    risk_score: int = 0
+    risk: str = ""
+    read_only: bool = True
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = Field(default_factory=list)
+
+
+# ---- header/cookie session fuzz: auth-bypass leads (#56) ----
+class SessionFuzzRequest(BaseModel):
+    """Offline header/cookie mutation observations; all operator-supplied.
+
+    `baseline` accepts `{status, authed, privileged, body_markers}`. `probes`
+    accepts `{name, kind, carrier, mutation, status, authed, privileged,
+    body_markers}` rows where `kind` is `header`/`cookie`/`all` and `mutation`
+    is `strip`/`empty`/`swap`/`role`/`case`/`duplicate`. `authed_marker` and
+    `privileged_marker` provide marker-based verdicts when the boolean flags
+    are omitted. With `engagement_id`, findings are ledgered on `host` only if
+    it is in scope.
+    """
+
+    baseline: dict[str, Any] = Field(default_factory=dict)
+    probes: list[Any] = Field(default_factory=list)
+    url: str = ""
+    authed_marker: str = ""
+    privileged_marker: str = ""
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class SessionFuzzResult(BaseModel):
+    url: str = ""
+    baseline: dict[str, Any] = Field(default_factory=dict)
+    probes: list[dict[str, Any]] = Field(default_factory=list)
     findings: list[dict[str, Any]] = Field(default_factory=list)
     summary: dict[str, Any] = Field(default_factory=dict)
     risk_score: int = 0
@@ -2621,6 +3198,147 @@ class FuzzWorkbenchCatalogResult(BaseModel):
     limitations: str = ""
 
 
+class FuzzWorkbenchDigestRequest(BaseModel):
+    """Offline fuzz workbench Markdown digest request.
+
+    Each field accepts a saved workbench response (dictionary/encode/jwt/regex),
+    raw JSON text, a content envelope or ``None``. Only whitelisted fields are
+    rendered: dictionary stats, encoded values, JWT metadata without token or
+    key material, and regex match/entry summaries. Nothing is requested,
+    stored, read from disk or the clock, or executed.
+    """
+
+    dictionary: str | dict[str, Any] | None = None
+    encode: str | dict[str, Any] | None = None
+    jwt: str | dict[str, Any] | None = None
+    regex: str | dict[str, Any] | None = None
+    label: str = ""
+
+
+# ---- coverage import (backlog #62) ----
+class CoverageImportRequest(BaseModel):
+    """One operator-supplied coverage report: lcov text or llvm-cov HTML.
+
+    Supply exactly one of `lcov` and `html`. `threshold` (0-100) turns line
+    coverage into a pass/fail gate; `label` becomes the badge label. Nothing
+    is executed, fetched or written.
+    """
+
+    lcov: str = ""
+    html: str = ""
+    threshold: int | None = Field(default=None, ge=0, le=100)
+    label: str = "coverage"
+
+
+class CoverageImportResult(BaseModel):
+    sources: list[str] = Field(default_factory=list)
+    files: list[dict[str, Any]] = Field(default_factory=list)
+    totals: dict[str, Any] = Field(default_factory=dict)
+    overall_percent: float | None = None
+    badge: dict[str, Any] = Field(default_factory=dict)
+    gate: dict[str, Any] = Field(default_factory=dict)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    issues: list[str] = Field(default_factory=list)
+    read_only: bool = True
+    limitations: str = ""
+
+
+# ---- OpenAPI import -> fuzz targets (backlog #55) ----
+class OpenApiImportRequest(BaseModel):
+    """One operator-supplied OpenAPI 3.x / Swagger 2.0 document (JSON or YAML).
+
+    The result is a planning list only: nothing is fetched or called. An
+    optional `base_url` overrides the spec's server; `include_methods` limits
+    the operation set; `max_targets` caps the returned target list.
+    """
+
+    spec: str = ""
+    base_url: str = ""
+    include_methods: list[str] = Field(default_factory=list)
+    max_targets: int = Field(default=100, ge=1, le=500)
+
+
+class OpenApiImportResult(BaseModel):
+    targets: list[dict[str, Any]] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    issues: list[str] = Field(default_factory=list)
+    read_only: bool = True
+    limitations: str = ""
+
+
+# ---- HAR import -> deterministic redacted HTTP fuzz seeds ----
+class HarImportRequest(BaseModel):
+    """One operator-supplied HAR export (JSON text) and a seed cap.
+
+    The result is a reviewable planning list only: nothing is fetched or
+    replayed, and credential/cookie values are redacted before return.
+    """
+
+    har: str = ""
+    max_seeds: int = Field(default=100, ge=1, le=500)
+
+
+class HarImportResult(BaseModel):
+    seeds: list[dict[str, Any]] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    issues: list[str] = Field(default_factory=list)
+    issue_count: int = 0
+    issues_truncated: bool = False
+    read_only: bool = True
+    limitations: str = ""
+
+
+class GraphQLImportRequest(BaseModel):
+    """One operator-supplied GraphQL introspection result (JSON).
+
+    Accepts the usual `{"data": {"__schema": ...}}` envelope, a bare
+    `{"__schema": ...}` or the raw `__schema` object. The result is a planning
+    list only: nothing is fetched or called. `base_url` is the GraphQL
+    endpoint; `depth` caps the nested selection set; `include_types` narrows
+    the operation set and `max_targets` caps the returned target list.
+    """
+
+    schema_text: str = ""
+    base_url: str = ""
+    depth: int = Field(default=2, ge=1, le=5)
+    include_types: list[str] = Field(default_factory=list)
+    max_targets: int = Field(default=100, ge=1, le=500)
+
+
+class GraphQLImportResult(BaseModel):
+    targets: list[dict[str, Any]] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    issues: list[str] = Field(default_factory=list)
+    read_only: bool = True
+    limitations: str = ""
+
+
+class GrpcImportRequest(BaseModel):
+    """One operator-supplied gRPC reflection descriptor set (protobuf JSON).
+
+    Accepts a `FileDescriptorSet` envelope (`{"file": [...]}`), a bare file
+    list or a single `FileDescriptorProto`. The result is a planning list only:
+    nothing is fetched, reflected or called. `target` is the `host:port`
+    authority for the plan; `depth` caps nested payload expansion;
+    `include_services` narrows the service set and `max_targets` caps the
+    returned method list.
+    """
+
+    descriptor_text: str = ""
+    target: str = ""
+    depth: int = Field(default=2, ge=1, le=5)
+    include_services: list[str] = Field(default_factory=list)
+    max_targets: int = Field(default=100, ge=1, le=500)
+
+
+class GrpcImportResult(BaseModel):
+    targets: list[dict[str, Any]] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    issues: list[str] = Field(default_factory=list)
+    read_only: bool = True
+    limitations: str = ""
+
+
 # ---- session post-exploit recon pack (#30) ----
 class SessionReconRequest(BaseModel):
     """Offline post-exploit session output; all operator-supplied.
@@ -2655,6 +3373,231 @@ class SessionReconResult(BaseModel):
     findings: list[dict[str, Any]] = Field(default_factory=list)
     issues: list[dict[str, Any]] = Field(default_factory=list)
     summary: dict[str, Any] = Field(default_factory=dict)
+    read_only: bool = True
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = Field(default_factory=list)
+
+
+class SessionReconDigestRequest(BaseModel):
+    """Offline session-recon Markdown digest request.
+
+    `recon` accepts a saved `POST /api/source/session-recon` result, raw JSON
+    text, a content envelope or `None`. Only whitelisted fields are rendered
+    (loot values/passwords/secrets/tokens/hashes and stray credential fields
+    are dropped); nothing is contacted, executed or stored.
+    """
+
+    recon: str | dict[str, Any] | None = None
+    label: str = ""
+
+
+# ---- IAM access-key hygiene (#50) ----
+class IamKeyHygieneRequest(BaseModel):
+    """Offline IAM access-key hygiene audit over operator-supplied metadata.
+
+    `keys` accepts records from `aws iam list-access-keys` merged with
+    `get-access-key-last-used`: user_name, access_key_id, status, create_date,
+    last_used_date and optional last_used_service/root. `as_of` pins the clock
+    used for age/idle calculations. Secret values are never read.
+    """
+
+    keys: Any = Field(default_factory=list)
+    as_of: str = ""
+    max_age_days: int = Field(default=90, ge=1, le=3650)
+    unused_days: int = Field(default=90, ge=1, le=3650)
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class IamKeyHygieneResult(BaseModel):
+    keys: list[dict[str, Any]] = Field(default_factory=list)
+    key_count: int = 0
+    user_count: int = 0
+    users: list[str] = Field(default_factory=list)
+    active_count: int = 0
+    inactive_count: int = 0
+    root_count: int = 0
+    stale_count: int = 0
+    unused_count: int = 0
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    findings_count: int = 0
+    by_severity: dict[str, int] = Field(default_factory=dict)
+    score: int = 100
+    oldest_key_age_days: int = 0
+    policy: dict[str, Any] = Field(default_factory=dict)
+    recommendations: list[str] = Field(default_factory=list)
+    read_only: bool = True
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = Field(default_factory=list)
+
+
+# ---- S3 bucket policy linter: public/ACL offline eval (#51) ----
+class S3PolicyLintRequest(BaseModel):
+    """Offline S3 bucket policy/ACL audit over operator-supplied metadata.
+
+    `buckets` accepts records shaped like the output of
+    `aws s3api get-bucket-policy` / `get-bucket-acl`: name, optional `policy`
+    (object or JSON string), optional `acl` (grant list), optional
+    `public_access_block` (four switches). Policy bodies are never echoed.
+    """
+
+    buckets: Any = Field(default_factory=list)
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class S3PolicyLintResult(BaseModel):
+    buckets: list[dict[str, Any]] = Field(default_factory=list)
+    bucket_count: int = 0
+    public_count: int = 0
+    public_policy_count: int = 0
+    public_acl_count: int = 0
+    cross_account_count: int = 0
+    blocked_count: int = 0
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    findings_count: int = 0
+    by_severity: dict[str, int] = Field(default_factory=dict)
+    score: int = 100
+    recommendations: list[str] = Field(default_factory=list)
+    read_only: bool = True
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = Field(default_factory=list)
+
+
+# ---- Helm chart SAST: templating + secret checks (#48) ----
+class HelmAuditRequest(BaseModel):
+    """Offline Helm chart files; all operator-supplied.
+
+    `bundle` accepts a pasted text blob split on `=== path ===` markers.
+    `files` accepts `{path, content}` rows (or `{name, text}`). At least one
+    of the two is required. No template is rendered and no cluster is
+    contacted. When `engagement_id` is set, findings are ledgered on `host`
+    only if it is in scope.
+    """
+
+    bundle: str = ""
+    files: list[Any] = Field(default_factory=list)
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class HelmAuditResult(BaseModel):
+    files: list[dict[str, Any]] = Field(default_factory=list)
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    issues: list[str] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    risk_score: int = 0
+    risk: str = ""
+    read_only: bool = True
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = Field(default_factory=list)
+
+
+# ---- IaC/Terraform misconfiguration scan (#49) ----
+class IacScanRequest(BaseModel):
+    """Offline Terraform/HCL text; all operator-supplied.
+
+    `bundle` accepts a pasted text blob split on `=== path ===` markers.
+    `files` accepts `{path, content}` rows (or `{name, text}`). At least one
+    of the two is required. Nothing is planned or applied and no provider is
+    contacted. When `engagement_id` is set, findings are ledgered on `host`
+    only if it is in scope.
+    """
+
+    bundle: str = ""
+    files: list[Any] = Field(default_factory=list)
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class IacScanResult(BaseModel):
+    files: list[dict[str, Any]] = Field(default_factory=list)
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    issues: list[str] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    risk_score: int = 0
+    risk: str = ""
+    read_only: bool = True
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = Field(default_factory=list)
+
+
+# ---- DNS mail-record hygiene (Next up) ----
+class DnsMailHygieneRequest(BaseModel):
+    """Offline SPF/DKIM/DMARC/CAA audit over operator-supplied records.
+
+    `domains` accepts `{domain, txt, dmarc, dkim, caa}` rows: `txt` holds the
+    domain's TXT values (SPF lives here), `dmarc` the `_dmarc` TXT rows, `dkim`
+    `{selector, record}` rows and `caa` the CAA values. Record values are never
+    echoed back. When `engagement_id` is set, findings are ledgered on `host`
+    only if it is in scope. No resolver is queried.
+    """
+
+    domains: Any = Field(default_factory=list)
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class DnsMailHygieneResult(BaseModel):
+    domains: list[dict[str, Any]] = Field(default_factory=list)
+    domain_count: int = 0
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    finding_count: int = 0
+    by_severity: dict[str, int] = Field(default_factory=dict)
+    score: int = 100
+    recommendations: list[str] = Field(default_factory=list)
+    read_only: bool = True
+    limitations: str = ""
+    sandbox: bool = False
+    ingested: int = 0
+    skipped_out_of_scope: list[str] = Field(default_factory=list)
+
+
+# ---- NTLM relay lab plan (Next up) ----
+class NtlmRelayPlanRequest(BaseModel):
+    """Offline NTLM relay lab plan inputs; all operator-supplied.
+
+    `targets` is an explicit list of relay targets, each a string such as
+    `smb://10.10.10.20` (or `10.10.10.20:445`) or an object
+    `{scheme, host, port}`. `dc_ip` is the lab domain controller's IP literal.
+    Credential material is never accepted or echoed; secretsdump argv carries
+    placeholders. Nothing is executed or written: the result is an argv plan
+    with cancellation commands and a receipt-only runner seam. When
+    `engagement_id` is set, lab-escape issues are ledgered on `host` only if it
+    is in scope.
+    """
+
+    interface: str = "eth0"
+    domain: str = ""
+    dc_ip: str = ""
+    targets: list[Any] = Field(default_factory=list)
+    timeout_seconds: int = 600
+    host: str = "127.0.0.1"
+    engagement_id: str | None = None
+
+
+class NtlmRelayPlanResult(BaseModel):
+    interface: str = ""
+    domain: str = ""
+    dc_ip: str = ""
+    targets: list[dict[str, Any]] = Field(default_factory=list)
+    steps: list[dict[str, Any]] = Field(default_factory=list)
+    artifacts: list[dict[str, Any]] = Field(default_factory=list)
+    cancel: dict[str, Any] = Field(default_factory=dict)
+    execution: dict[str, Any] = Field(default_factory=dict)
+    issues: list[dict[str, Any]] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+    target_notes: list[str] = Field(default_factory=list)
     read_only: bool = True
     limitations: str = ""
     sandbox: bool = False

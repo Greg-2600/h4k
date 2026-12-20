@@ -27,7 +27,9 @@ canned result.
 
 from __future__ import annotations
 
+import json
 import re
+from collections.abc import Mapping
 from typing import Any
 
 LIMITATIONS = (
@@ -44,6 +46,12 @@ LIMITATIONS = (
 
 MAX_ITEMS = 500
 MAX_TEXT = 200
+MAX_DIGEST_ROWS = 40
+MAX_FIELD_CHARS = 120
+MAX_REPORTED_ERRORS = 20
+MAX_AUDIT_BYTES = 2 * 1024 * 1024
+MAX_AUDIT_ROWS = 5000
+AUDIT_DIGEST_FILENAME = "h4k-ad-domain-audit.md"
 VALID_SEVERITIES = ("CRITICAL", "HIGH", "MEDIUM", "LOW", "INFO")
 SEVERITY_ORDER = {name: index for index, name in enumerate(VALID_SEVERITIES)}
 SEVERITY_WEIGHT = {"CRITICAL": 25, "HIGH": 15, "MEDIUM": 7, "LOW": 2, "INFO": 0}
@@ -853,3 +861,317 @@ def sandbox_result() -> dict[str, Any]:
     )
     result["sandbox"] = True
     return result
+
+
+# ---- offline Markdown digest ------------------------------------------------
+def _as_non_negative_int(value: Any) -> int:
+    if isinstance(value, bool):
+        return 0
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return 0
+    return max(number, 0)
+
+
+def _cell(value: Any, limit: int = MAX_FIELD_CHARS) -> str:
+    """One Markdown table cell: whitespace collapsed, pipes/backticks tamed."""
+    text = " ".join(str(value or "").split())
+    return text.replace("|", "\\|").replace("`", "'")[:limit]
+
+
+def _parse_audit_snapshot(
+    value: Any, label: str = "audit"
+) -> tuple[list[Any], Mapping[str, Any] | None]:
+    """Accept an audit result, finding list, raw JSON, content envelope or None."""
+    if value is None:
+        return [], None
+    if isinstance(value, str):
+        try:
+            size = len(value.encode("utf-8"))
+        except (AttributeError, UnicodeError):
+            raise ValueError(f"{label} is not valid text") from None
+        if size > MAX_AUDIT_BYTES:
+            raise ValueError(f"{label} exceeds {MAX_AUDIT_BYTES} bytes")
+        if not value.strip():
+            return [], None
+        try:
+            value = json.loads(value)
+        except (json.JSONDecodeError, ValueError) as exc:
+            raise ValueError(f"{label} is not valid JSON") from exc
+
+    meta: Mapping[str, Any] | None = None
+    if isinstance(value, Mapping):
+        if "content" in value and "findings" not in value:
+            inner = value["content"]
+            if isinstance(inner, (str, Mapping, list)):
+                return _parse_audit_snapshot(inner, label)
+            raise ValueError(
+                f"{label} must be an audit result, finding rows, JSON text "
+                "or a content envelope"
+            )
+        if "findings" in value:
+            rows = value["findings"]
+        else:
+            raise ValueError(
+                f"{label} must be an audit result with findings or a list "
+                "of findings"
+            )
+        meta = value
+    elif isinstance(value, list):
+        rows = value
+    else:
+        raise ValueError(
+            f"{label} must be an audit result, a list of findings, JSON "
+            "text or a content envelope"
+        )
+
+    if not isinstance(rows, list):
+        raise ValueError(f"{label} findings must be a list")
+    if len(rows) > MAX_AUDIT_ROWS:
+        raise ValueError(f"{label} exceeds {MAX_AUDIT_ROWS} findings")
+    try:
+        encoded = json.dumps(value)
+    except (TypeError, ValueError):
+        pass
+    else:
+        if len(encoded.encode("utf-8")) > MAX_AUDIT_BYTES:
+            raise ValueError(f"{label} exceeds {MAX_AUDIT_BYTES} bytes")
+    return rows, meta
+
+
+def _meta_sections(meta: Mapping[str, Any] | None) -> dict[str, int]:
+    if not isinstance(meta, Mapping):
+        meta = {}
+    adcs = meta.get("adcs")
+    if not isinstance(adcs, Mapping):
+        adcs = {}
+    tickets = meta.get("tickets")
+    if not isinstance(tickets, Mapping):
+        tickets = {}
+    replication = meta.get("replication")
+    if not isinstance(replication, Mapping):
+        replication = {}
+    laps = meta.get("laps")
+    if not isinstance(laps, Mapping):
+        laps = {}
+    gpo = meta.get("gpo")
+    if not isinstance(gpo, Mapping):
+        gpo = {}
+    return {
+        "adcs_templates": _as_non_negative_int(adcs.get("templates")),
+        "adcs_cas": _as_non_negative_int(adcs.get("cas")),
+        "tickets": _as_non_negative_int(tickets.get("tickets")),
+        "replication_acls": _as_non_negative_int(replication.get("acls")),
+        "laps_records": _as_non_negative_int(laps.get("records")),
+        "gpos": _as_non_negative_int(gpo.get("gpos")),
+    }
+
+
+def build_digest(audit_result: Any, *, label: str = "") -> dict[str, Any]:
+    """Summarize an offline AD domain audit for a bounded Markdown handoff.
+
+    Accepts the saved ``POST /api/source/ad-domain-audit`` result
+    (``{"findings": [...]}``), a bare finding list, raw JSON text, a content
+    envelope or ``None``. Only whitelisted finding fields leave this function —
+    stray credential fields, raw GPO settings, passwords and cpassword values
+    are dropped. Rows are sorted deterministically, the rendered table is capped
+    at ``MAX_DIGEST_ROWS`` and malformed rows are counted/reported rather than
+    fatal. Pure: no LDAP/SMB/nmap, file, socket, clock or network.
+    """
+    raw_rows, meta = _parse_audit_snapshot(audit_result)
+    findings: list[dict[str, Any]] = []
+    errors: list[str] = []
+    for index, raw in enumerate(raw_rows):
+        if not isinstance(raw, Mapping):
+            errors.append(f"findings[{index}]: not an object")
+            continue
+        kind = _text(raw.get("kind"), 80)
+        title = _text(raw.get("title"), MAX_FIELD_CHARS)
+        if not kind and not title:
+            errors.append(f"findings[{index}]: kind or title is required")
+            continue
+        kind = kind or "ad-domain"
+        title = title or kind
+        severity = _text(raw.get("severity"), 20).upper()
+        if severity not in VALID_SEVERITIES:
+            severity = "INFO"
+        category = _text(raw.get("category"), 40)
+        if not category:
+            category = FINDING_META.get(kind, ("", "", "other"))[2]
+        targets: list[str] = []
+        raw_targets = raw.get("targets")
+        if isinstance(raw_targets, (list, tuple)):
+            for target in raw_targets:
+                text = _text(target, MAX_FIELD_CHARS)
+                if text and text not in targets:
+                    targets.append(text)
+                if len(targets) >= 20:
+                    break
+        findings.append(
+            {
+                "kind": kind,
+                "title": title,
+                "severity": severity,
+                "category": category or "other",
+                "cwe": _text(raw.get("cwe"), 20),
+                "technique": _text(raw.get("technique"), 40),
+                "targets": targets,
+                "count": len(targets),
+                "detail": _text(raw.get("detail"), 320),
+                "remediation": _text(raw.get("remediation"), 320),
+            }
+        )
+    findings.sort(
+        key=lambda item: (
+            SEVERITY_ORDER.get(item["severity"], 99),
+            item["category"].lower(),
+            item["kind"].lower(),
+            item["title"].lower(),
+            tuple(target.lower() for target in item["targets"]),
+        )
+    )
+    by_severity = dict.fromkeys(VALID_SEVERITIES, 0)
+    by_category: dict[str, int] = {}
+    for finding in findings:
+        by_severity[finding["severity"]] += 1
+        category = finding["category"]
+        by_category[category] = by_category.get(category, 0) + 1
+    score, risk = _risk(findings)
+
+    issues: list[str] = []
+    raw_issues = meta.get("issues") if isinstance(meta, Mapping) else None
+    if isinstance(raw_issues, (list, tuple)):
+        for item in raw_issues[:MAX_AUDIT_ROWS]:
+            text = _text(item, MAX_FIELD_CHARS)
+            if text:
+                issues.append(text)
+    returned = min(len(findings), MAX_DIGEST_ROWS)
+    return {
+        "label": str(label or ""),
+        "count": len(findings),
+        "by_severity": by_severity,
+        "by_category": dict(sorted(by_category.items())),
+        "risk_score": score,
+        "risk": risk,
+        "sections": _meta_sections(meta),
+        "issue_count": len(issues),
+        "issues": issues[:MAX_REPORTED_ERRORS],
+        "issues_truncated": len(issues) > MAX_REPORTED_ERRORS,
+        "rows": findings[:returned],
+        "returned": returned,
+        "truncated": len(findings) > returned,
+        "skipped_rows": len(errors),
+        "errors": errors[:MAX_REPORTED_ERRORS],
+        "errors_truncated": len(errors) > MAX_REPORTED_ERRORS,
+        "read_only": True,
+    }
+
+
+def render_digest(report: Mapping[str, Any]) -> str:
+    """Render a ``build_digest`` report as a bounded Markdown handoff."""
+    label = str(report.get("label") or "")
+    count = _as_non_negative_int(report.get("count"))
+    by_severity = report.get("by_severity")
+    if not isinstance(by_severity, Mapping):
+        by_severity = {}
+    risk_score = _as_non_negative_int(report.get("risk_score"))
+    risk = str(report.get("risk") or "low")
+    sections = report.get("sections")
+    if not isinstance(sections, Mapping):
+        sections = {}
+    rows = report.get("rows")
+    if not isinstance(rows, list):
+        rows = []
+    returned = _as_non_negative_int(report.get("returned", len(rows)))
+    skipped = _as_non_negative_int(report.get("skipped_rows"))
+    issue_count = _as_non_negative_int(report.get("issue_count"))
+
+    title = "# AD domain audit digest"
+    if label:
+        title += f" — {_cell(label)}"
+    lines = [title, ""]
+    if label:
+        lines.append(f"- Label: `{_cell(label)}`")
+    lines += [
+        f"- Findings: {count}",
+        "- Severity: "
+        + ", ".join(
+            f"{name} {_as_non_negative_int(by_severity.get(name, 0))}"
+            for name in VALID_SEVERITIES
+        ),
+        f"- Risk: {risk_score} ({_cell(risk)})",
+        "- Sections: "
+        + f"ADCS templates {_as_non_negative_int(sections.get('adcs_templates'))}, "
+        + f"ADCS CAs {_as_non_negative_int(sections.get('adcs_cas'))}, "
+        + f"tickets {_as_non_negative_int(sections.get('tickets'))}, "
+        + f"replication ACLs {_as_non_negative_int(sections.get('replication_acls'))}, "
+        + f"LAPS records {_as_non_negative_int(sections.get('laps_records'))}, "
+        + f"GPOs {_as_non_negative_int(sections.get('gpos'))}",
+        f"- Shown: {returned} of {count}",
+        "- Read-only: operator-supplied AD metadata only — no LDAP/SMB/nmap, "
+        "file, socket, clock, model or credential material",
+        "",
+        f"## Findings ({count})",
+        "",
+    ]
+    if rows:
+        lines += [
+            "| Severity | Category | Kind | Title | Targets | CWE | ATT&CK | "
+            "Detail | Remediation |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        ]
+        for row in rows[:MAX_DIGEST_ROWS]:
+            targets = row.get("targets")
+            target_text = (
+                ", ".join(str(target)[:80] for target in targets[:10])
+                if isinstance(targets, (list, tuple))
+                else ""
+            )
+            lines.append(
+                "| "
+                + " | ".join(
+                    [
+                        _cell(row.get("severity")),
+                        _cell(row.get("category")),
+                        _cell(row.get("kind")),
+                        _cell(row.get("title")),
+                        _cell(target_text) or "—",
+                        _cell(row.get("cwe")),
+                        _cell(row.get("technique")),
+                        _cell(row.get("detail")),
+                        _cell(row.get("remediation")),
+                    ]
+                )
+                + " |"
+            )
+        if count > returned:
+            lines.append(
+                "| … | "
+                + f"{count - returned} more finding(s) omitted"
+                + " |"
+                + " |" * 7
+            )
+    else:
+        lines.append("No AD domain findings recorded.")
+
+    if issue_count:
+        lines += ["", f"## Issues ({issue_count})", ""]
+        issues = report.get("issues") or []
+        for issue in issues[:MAX_REPORTED_ERRORS]:
+            lines.append(f"- {_cell(issue)}")
+        if report.get("issues_truncated"):
+            lines.append(f"- … {issue_count - MAX_REPORTED_ERRORS} more omitted")
+    if skipped:
+        lines += ["", f"## Skipped rows ({skipped})", ""]
+        errors = report.get("errors") or []
+        for error in errors[:MAX_REPORTED_ERRORS]:
+            lines.append(f"- {_cell(error)}")
+        if report.get("errors_truncated"):
+            lines.append(f"- … {skipped - MAX_REPORTED_ERRORS} more omitted")
+    lines += [
+        "",
+        "_Read-only digest of an AD domain audit — no LDAP/SMB/nmap, file, "
+        "socket, clock, credential material or model._",
+    ]
+    return "\n".join(lines) + "\n"

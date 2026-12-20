@@ -355,6 +355,11 @@ def test_tls_and_http_generators_report_errors_without_raising():
 
 
 def test_wire_error_and_helper_branches(monkeypatch):
+    def unresolvable(*args, **kwargs):
+        raise socket.gaierror("name or service not known")
+
+    # Patch the resolver so the test is hermetic even behind a wildcard DNS.
+    monkeypatch.setattr(wire.socket, "getaddrinfo", unresolvable)
     with pytest.raises(ValueError, match="cannot resolve"):
         wire.resolve_host("no-such-host.invalid")
     with pytest.raises(ValueError, match="malformed IPv6"):

@@ -10,6 +10,7 @@ import sys
 import types
 from pathlib import Path
 
+import pytest
 from services import (
     aircrack,
     container_escape,
@@ -735,6 +736,212 @@ def test_full_wpa_assessment_flow(monkeypatch):
     # only the WPA network is targeted
     assert out["handshakes"][0]["bssid"] == "AA"
     assert "crack_result" in out["handshakes"][0]
+
+
+class _AircrackProc:
+    """Minimal Popen stand-in: no process is ever spawned."""
+
+    def __init__(self, stdout="", stderr="", rc=0, wait_timeouts=0):
+        self.stdout = stdout
+        self.stderr = stderr
+        self.returncode = rc
+        self.wait_timeouts = wait_timeouts
+        self.terminated = False
+        self.killed = False
+
+    def wait(self, timeout=None):
+        if self.wait_timeouts:
+            self.wait_timeouts -= 1
+            raise subprocess.TimeoutExpired(cmd="airodump-ng", timeout=timeout or 1)
+        return self.returncode
+
+    def terminate(self):
+        self.terminated = True
+
+    def kill(self):
+        self.killed = True
+
+    def communicate(self):
+        return self.stdout, self.stderr
+
+
+def test_aircrack_stop_monitor_invokes_airmon(monkeypatch):
+    seen = []
+
+    def fake_run(self, argv, timeout=300):
+        seen.append((argv, timeout))
+        return {"stdout": "", "stderr": "", "rc": 0}
+
+    monkeypatch.setattr(aircrack.AircrackService, "_run", fake_run)
+    out = aircrack.AircrackService().stop_monitor("wlan0mon")
+    assert seen == [(["airmon-ng", "stop", "wlan0mon"], 300)]
+    assert out["rc"] == 0
+
+
+def test_aircrack_scan_networks_forwards_options_and_parses_csv(tmp_path, monkeypatch):
+    prefix = str(tmp_path / "scan")
+    Path(f"{prefix}-01.csv").write_text(
+        "BSSID, channel, Privacy, ESSID\nAA:BB, 6, WPA2, Home\n", encoding="utf-8"
+    )
+    proc = _AircrackProc(stdout="scan-out", stderr="scan-err")
+    seen = {}
+
+    def fake_popen(argv, **kwargs):
+        seen["argv"] = argv
+        seen["kwargs"] = kwargs
+        return proc
+
+    monkeypatch.setattr(aircrack.subprocess, "Popen", fake_popen)
+    out = aircrack.AircrackService().scan_networks(
+        "wlan0mon", duration=5, channel=6, output=prefix
+    )
+    assert seen["argv"][:2] == ["airodump-ng", "wlan0mon"]
+    assert "--channel" in seen["argv"] and "6" in seen["argv"]
+    assert "--write" in seen["argv"] and prefix in seen["argv"]
+    assert seen["kwargs"]["text"] is True
+    assert out["networks"][0]["essid"] == "Home"
+    assert out["raw"] == {"stdout": "scan-out", "stderr": "scan-err", "rc": 0}
+
+
+def test_aircrack_scan_networks_terminates_on_timeout(monkeypatch):
+    proc = _AircrackProc(wait_timeouts=1)
+    monkeypatch.setattr(aircrack.subprocess, "Popen", lambda *a, **k: proc)
+    out = aircrack.AircrackService().scan_networks("wlan0mon", duration=1)
+    assert proc.terminated is True
+    assert out["networks"] == []
+
+
+def test_aircrack_scan_networks_without_airodump(monkeypatch):
+    def missing(*args, **kwargs):
+        raise FileNotFoundError()
+
+    monkeypatch.setattr(aircrack.subprocess, "Popen", missing)
+    out = aircrack.AircrackService().scan_networks("wlan0mon", duration=1)
+    assert out == {
+        "networks": [],
+        "raw": {"stdout": "", "stderr": "airodump-ng not installed", "rc": -1},
+    }
+
+
+def test_aircrack_crack_pmkid_argv(monkeypatch):
+    seen = []
+
+    def fake_run(self, argv, timeout=300):
+        seen.append((argv, timeout))
+        return {"stdout": "KEY FOUND", "stderr": "", "rc": 0}
+
+    monkeypatch.setattr(aircrack.AircrackService, "_run", fake_run)
+    out = aircrack.AircrackService().crack_pmkid("c.cap", wordlist="wl.txt")
+    assert seen == [(["aircrack-ng", "-M", "c.cap", "-w", "wl.txt"], 3600)]
+    assert out["stdout"] == "KEY FOUND"
+
+
+def test_aircrack_parse_csv_skips_preamble_and_short_rows(tmp_path):
+    csv = tmp_path / "out-01.csv"
+    csv.write_text(
+        "preamble before header\n"
+        "BSSID, channel, Privacy, ESSID\n"
+        "AA:BB, 6\n"
+        "AA:BB:CC, 11, WPA2, Cafe\n",
+        encoding="utf-8",
+    )
+    nets = aircrack.AircrackService._parse_csv(str(csv))
+    assert [n["essid"] for n in nets] == ["Cafe"]
+    assert nets[0]["channel"] == "11"
+
+
+def test_aircrack_capture_handshake_without_airodump(monkeypatch):
+    def missing(*args, **kwargs):
+        raise FileNotFoundError()
+
+    monkeypatch.setattr(aircrack.subprocess, "Popen", missing)
+    out = aircrack.AircrackService().capture_handshake(
+        "wlan0mon", "AA:BB", 6, "/tmp/hs", duration=0
+    )
+    assert out == {"handshake_captured": False, "error": "airodump-ng not installed"}
+
+
+def test_aircrack_capture_handshake_deauth_no_capture(tmp_path, monkeypatch):
+    proc = _AircrackProc(wait_timeouts=1)
+    monkeypatch.setattr(aircrack.subprocess, "Popen", lambda *a, **k: proc)
+    messages = []
+    svc = aircrack.AircrackService(
+        progress=lambda msg, pct: messages.append((msg, pct))
+    )
+    calls = []
+
+    def fake_run(argv, timeout=300):
+        calls.append(argv)
+        return {"stdout": "", "stderr": "", "rc": 0}
+
+    monkeypatch.setattr(svc, "_run", fake_run)
+    monkeypatch.setattr(aircrack.time, "sleep", lambda seconds: None)
+    clock = iter([0.0, 0.5, 10.0])
+    monkeypatch.setattr(aircrack.time, "time", lambda: next(clock))
+    out = svc.capture_handshake(
+        "wlan0mon", "AA:BB", 6, str(tmp_path / "hs"), duration=1, deauth=True
+    )
+    assert out == {"handshake_captured": False, "cap_file": None}
+    assert any("deauth" in msg for msg, _ in messages)
+    assert calls and calls[0][:2] == ["aireplay-ng", "--deauth"]
+    assert proc.terminated is True and proc.killed is True
+
+
+def test_aircrack_wps_attack_with_reaver_present(monkeypatch):
+    monkeypatch.setattr(aircrack.Path, "exists", lambda self: True)
+    seen = []
+
+    def fake_run(self, argv, timeout=300):
+        seen.append((argv, timeout))
+        return {"stdout": "", "stderr": "", "rc": 0}
+
+    monkeypatch.setattr(aircrack.AircrackService, "_run", fake_run)
+    out = aircrack.AircrackService().wps_attack("wlan0mon", "AA:BB")
+    assert seen == [(["reaver", "-i", "wlan0mon", "-b", "AA:BB", "-vv"], 7200)]
+    assert out["rc"] == 0
+
+
+def test_aircrack_runner_filters_target_essid(monkeypatch):
+    monkeypatch.setattr(
+        aircrack.AircrackService,
+        "start_monitor",
+        lambda self, interface: {"success": True, "monitor_interface": "wlan0mon"},
+    )
+    monkeypatch.setattr(
+        aircrack.AircrackService,
+        "scan_networks",
+        lambda self, interface, duration=30: {
+            "networks": [
+                {"bssid": "AA", "essid": "Home", "channel": 6, "encryption": "WPA2"},
+                {"bssid": "BB", "essid": "Cafe", "channel": 11, "encryption": "WPA2"},
+            ]
+        },
+    )
+    captured = []
+
+    def fake_capture(self, *args, **kwargs):
+        captured.append((args, kwargs))
+        return {"handshake_captured": False}
+
+    monkeypatch.setattr(aircrack.AircrackService, "capture_handshake", fake_capture)
+    monkeypatch.setattr(aircrack.AircrackService, "stop_monitor", lambda self, i: {})
+    out = aircrack.AircrackRunner().full_wpa_assessment("wlan0", target_essid="Cafe")
+    assert [h["bssid"] for h in out["handshakes"]] == ["BB"]
+    assert captured[0][0][0] == "wlan0mon"
+    assert captured[0][0][1] == "BB"
+
+
+@pytest.mark.parametrize(
+    "value,expected",
+    [
+        (None, ""),
+        ("plain text", "plain text"),
+        (b"bytes text", "bytes text"),
+        (b"\xff", "\ufffd"),
+    ],
+)
+def test_aircrack_as_text(value, expected):
+    assert aircrack._as_text(value) == expected
 
 
 # --------------------------------------------------------------------------

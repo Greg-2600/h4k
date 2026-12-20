@@ -55,6 +55,54 @@ target input + mode/depth, Scan, Neighbors (ARP), passive auto-scan state
 + **Likely vulnerable** — banner-aware CVE hits with severity and a fire button.
 + **Web assessment** — nikto scan + gobuster content discovery for one web
   surface you own.
++ **TLS fingerprint** — explicit opt-in handshake fingerprint plus a
+  multi-host certificate inventory (`host[:port]` target list, expiry,
+  weak-cipher and self-signed leads) shown as a bounded readout with a
+  Markdown digest download (`h4k-tls-inventory.md`). The digest is generated
+  offline from the last inventory result and never probes again; no
+  certificate material is persisted.
++ **Endpoint telemetry** — paste offline endpoint-telemetry deployment metadata
+  (Sysmon config XML/events, Velociraptor artifacts, osquery and Wazuh agent
+  rows) for a risk/finding/coverage readout and a Markdown digest download.
+  Nothing is deployed, executed or queried, and raw config or credential
+  values are never rendered.
++ **AD domain audit** — paste offline AD domain metadata (ADCS template/CA
+  flags, ticket-forge signals, DCSync replication rights, LAPS records and GPO
+  settings) plus a supplied krbtgt age for a risk/finding/section readout and
+  a Markdown digest download. Nothing is contacted, and passwords/cpasswords,
+  raw GPO settings and credential values are never rendered.
++ **Finding workflow** — paste findings plus optional bulk operations
+  (tag/suppress/assign/status/due/comment) and saved filters for an offline
+  kanban board readout with overdue counts and a Markdown digest download.
+  Nothing is persisted, no wall clock or network is read, and comment/secret
+  values are never rendered.
++ **Evidence locker** — paste offline evidence and/or custody JSON (plus an
+  optional field-kit item list and an air-gap bundle to verify on import) for
+  an integrity readout (ledger/custody validity, hash mismatches, missing
+  references, attestation, import and kit gaps). Nothing is written, uploaded
+  or sent, and raw payload or custody values are never rendered.
++ **NTLM relay lab plan** — supply a lab interface, domain, DC IP and explicit
+  relay targets to render the offline, receipt-only `mitm6` + `ntlmrelayx` +
+  `secretsdump` argv, cancellation commands and lab-escape issues for public
+  targets/DC. Nothing is started or written, and credential material is never
+  accepted or echoed.
++ **Cache deception + host-header audit** — paste offline cache-deception
+  and/or host-header observations (plus an expected origin URL and extra
+  allowed hosts) for a risk/finding readout with static finding rows. Nothing
+  is requested, and response body content, headers and operator-supplied
+  targets are never rendered.
++ **Engagement snapshot diff** — paste two exported engagement snapshots
+  (JSON objects) for an offline added/cleared/changed readout covering hosts,
+  services, findings, verified credentials, objectives and attack-path
+  count/score deltas, plus a Markdown digest download (`h4k-snapshot-diff.md`).
+  Nothing is stored, and raw snapshot fields, attempts and credential material
+  are never rendered.
++ **Nmap XML import** — paste an `nmap -oX` XML export or choose an XML file
+  to import into the active engagement offline; the readout shows parsed host,
+  added asset/service and skipped out-of-scope/down counts with bounded
+  skipped-host rows. Down and out-of-scope hosts are skipped and reported, and
+  raw XML or service details are never rendered. No nmap process, network or
+  clock runs.
 
 ### 3. Exploit — win the first shell
 
@@ -62,8 +110,26 @@ target input + mode/depth, Scan, Neighbors (ARP), passive auto-scan state
 + **Autopilot** — discovery → fingerprint → CVE → password attacks → exploits. Requires an active scope. Live log + host table.
 + **Password attacks** — services worth trying, driven by verified cred families.
 + **Fuzz lab** — lab-only black-box fuzzing of a service you own, with crash reproduce output.
++ **Fuzz workbench** — offline string helpers in the Fuzz lab: a catalog of
+  dictionary presets/encoders/JWT algorithms/regex flags, a bounded sorted
+  dictionary builder, independent or chained payload encoders, an
+  unsigned/HMAC JWT builder and a regex tester with match offsets and
+  per-entry counts. Everything is processed in memory over the offline
+  endpoints; nothing is requested or stored, and the JWT signing key is never
+  rendered or logged.
++ **OpenAPI import** — paste an OpenAPI 3.x / Swagger 2.0 spec (JSON or YAML)
+  and an optional base-URL override for a bounded readout of method/URL target
+  rows with auth/deprecated/unresolved flags and per-row plus aggregated
+  mutation points. The spec is parsed offline; raw spec text, body templates,
+  operation summaries, tags and examples are never rendered, and nothing is
+  fetched, called or stored.
 + **Container surfaces** — inventory Docker/containerd/kubelet runtimes,
-  then fuzz one surface you own (job-based, candidates stream in).
+  then fuzz one surface you own (job-based, candidates stream in). The
+  Docker socket guard row audits the local runtime read-only or an optional
+  pasted exposure snapshot (sockets, group membership, `DOCKER_HOST`, daemon
+  listeners) and shows the 0-100 score, severity counts, findings and their
+  hardening policy. No daemon socket is opened, and supplied snapshot values
+  or `DOCKER_HOST` userinfo are never rendered.
 
 ### 4. Pivot — turn one shell into many
 
@@ -71,6 +137,7 @@ target input + mode/depth, Scan, Neighbors (ARP), passive auto-scan state
 + **Credential ledger** — verified credentials only. Propagation plan + Execute replays them across in-scope services.
 + **Route map** — local interfaces and routes for pivot planning (read-only).
 + **Interrogate** — enumerate DBs/configs/APIs on a compromised host for flag-shaped strings; container-escape check (read-only detect).
++ **Session recon** — paste authorized post-exploit output (`sysinfo`/`getuid`/`env`/network/processes/persistence) and loot labels for an offline identity, facts, signal and finding readout, plus a Markdown digest download. Nothing is executed or stored, and secret values are never accepted or echoed.
 + **Try local root** — one-shot passwordless assessment (userns uid 0,
   docker-group read, SUID/caps/gates/CVE posture). Read-only, no password.
 + **Fire TV** — recon / pair / state / apps / screenshot for an Android TV

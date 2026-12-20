@@ -14,6 +14,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 from schemas import (
     AdCredOpsRequest,
     AdCredOpsResult,
+    AdDomainAuditDigestRequest,
     AdDomainAuditPackRequest,
     AdDomainAuditPackResult,
     AiLoopResult,
@@ -27,23 +28,38 @@ from schemas import (
     CacheHostAuditResult,
     CiGateRequest,
     CiGateResult,
+    ContainerImageScanRequest,
+    ContainerImageScanResult,
     CustomRuleRequest,
     DisclosurePackRequest,
     DisclosurePackResult,
+    DnsMailHygieneRequest,
+    DnsMailHygieneResult,
+    EndpointTelemetryDigestRequest,
     EndpointTelemetryPackRequest,
     EndpointTelemetryPackResult,
+    EvidenceLockerDigestRequest,
     EvidenceLockerRequest,
     EvidenceLockerResult,
     ExecDashboardRequest,
     ExecDashboardResult,
+    FindingWorkflowDigestResult,
     FindingWorkflowRequest,
     FindingWorkflowResult,
     GrcRequest,
     GrcResult,
+    HelmAuditRequest,
+    HelmAuditResult,
+    IacScanRequest,
+    IacScanResult,
+    IamKeyHygieneRequest,
+    IamKeyHygieneResult,
     IotOtPackRequest,
     IotOtPackResult,
     MultilangScanRequest,
     MultilangScanResult,
+    NtlmRelayPlanRequest,
+    NtlmRelayPlanResult,
     OsPackageAuditRequest,
     OsPackageAuditResult,
     PatchReviewRequest,
@@ -56,6 +72,8 @@ from schemas import (
     ReachabilityResult,
     RemediationPackRequest,
     RemediationPackResult,
+    S3PolicyLintRequest,
+    S3PolicyLintResult,
     SanitizerDiffRequest,
     SanitizerDiffResult,
     SarifExportRequest,
@@ -66,6 +84,7 @@ from schemas import (
     ScaResult,
     SecretsScanRequest,
     SecretsScanResult,
+    SessionReconDigestRequest,
     SessionReconRequest,
     SessionReconResult,
     SiemHandoffRequest,
@@ -1216,6 +1235,156 @@ def os_package_audit(req: OsPackageAuditRequest) -> OsPackageAuditResult:
     )
 
 
+@router.post("/container-image-scan", response_model=ContainerImageScanResult)
+def container_image_scan(req: ContainerImageScanRequest) -> ContainerImageScanResult:
+    """Normalize a supplied trivy image report and ledger its findings (offline).
+
+    `report` is the decoded `trivy image --format json` document; `report_json`
+    accepts the raw text instead. Nothing is pulled, scanned or fetched.
+    Findings are ledgered on the labeled host when `engagement_id` is set
+    (scope-enforced). Sandbox returns canned data.
+    """
+    from services import sandbox as sandbox_mode
+    from services.image_scan import analyze, sandbox_result, to_ledger
+
+    if not req.report and not req.report_json.strip():
+        raise HTTPException(status_code=400, detail="report or report_json required")
+    payload = req.report if req.report else req.report_json
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        try:
+            result = analyze(payload, max_findings=req.max_findings)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return ContainerImageScanResult(
+        **{
+            **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
+@router.post("/iam-key-hygiene", response_model=IamKeyHygieneResult)
+def iam_key_hygiene(req: IamKeyHygieneRequest) -> IamKeyHygieneResult:
+    """Audit IAM access-key age, idle time and root usage (offline).
+
+    `keys` is operator-supplied access-key metadata (`list-access-keys` +
+    `get-access-key-last-used` merged): user_name, access_key_id, status,
+    create_date, last_used_date. `as_of` pins the age/idle clock. Key ids are
+    masked and secret values are never read. Findings are ledgered on the
+    labeled host when `engagement_id` is set (scope-enforced). Sandbox returns
+    canned data.
+    """
+    from services import sandbox as sandbox_mode
+    from services.iam_key_hygiene import analyze, sandbox_result, to_ledger
+
+    if not req.keys:
+        raise HTTPException(status_code=400, detail="keys required")
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        try:
+            result = analyze(
+                req.keys,
+                as_of=req.as_of,
+                max_age_days=req.max_age_days,
+                unused_days=req.unused_days,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return IamKeyHygieneResult(
+        **{
+            **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
+@router.post("/s3-policy-lint", response_model=S3PolicyLintResult)
+def s3_policy_lint(req: S3PolicyLintRequest) -> S3PolicyLintResult:
+    """Lint S3 bucket policies and ACLs for public exposure (offline).
+
+    `buckets` is operator-supplied `get-bucket-policy` / `get-bucket-acl`
+    metadata: name, optional `policy` (object or JSON string), optional `acl`
+    grants and optional `public_access_block` switches. Anonymous and
+    any-AWS-account Allow statements, public ACL groups, and exposure that is
+    only neutralized by public access block are reported; conditions are
+    honoured. Policy bodies are never echoed. Findings are ledgered on the
+    labeled host when `engagement_id` is set (scope-enforced). Sandbox returns
+    canned data.
+    """
+    from services import sandbox as sandbox_mode
+    from services.s3_policy_lint import analyze, sandbox_result, to_ledger
+
+    if not req.buckets:
+        raise HTTPException(status_code=400, detail="buckets required")
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        try:
+            result = analyze(req.buckets)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return S3PolicyLintResult(
+        **{
+            **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
 @router.post("/remediation-pack", response_model=RemediationPackResult)
 def remediation_pack(req: RemediationPackRequest) -> RemediationPackResult:
     """Plan secret rotation, verify a patch and record a headless PoC (offline).
@@ -1858,6 +2027,74 @@ def evidence_locker(req: EvidenceLockerRequest) -> EvidenceLockerResult:
     )
 
 
+@router.post("/evidence-locker/digest")
+def evidence_locker_digest(req: EvidenceLockerDigestRequest) -> dict[str, Any]:
+    """Offline Markdown digest of a saved evidence-locker result (Backlog #82).
+
+    Accepts the saved ``POST /api/source/evidence-locker`` result, raw JSON
+    text, a content envelope or ``None`` and returns a bounded, pastable
+    Markdown handoff of the integrity summary, ledger/custody verification,
+    attestation, air-gap import result and field-kit gaps. Raw payloads,
+    paths, descriptions, custody event values and stray credential fields
+    never leave the helper; no filesystem write, file read, socket, clock,
+    store write, network or model is involved.
+    """
+    from services.evidence_locker import (
+        EVIDENCE_DIGEST_FILENAME,
+        build_digest,
+        render_digest,
+    )
+
+    try:
+        report = build_digest(req.locker, label=req.label)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ledger = report["ledger"]
+    custody = report["custody"]
+    attestation = report["attestation"]
+    imported = report["import"]
+    field_kit = report["field_kit"]
+    return {
+        "fmt": "md",
+        "markdown": render_digest(report),
+        "filename": EVIDENCE_DIGEST_FILENAME,
+        "label": report["label"],
+        "as_of": report["as_of"],
+        "engagement_id": report["engagement_id"],
+        "summary": report["summary"],
+        "ledger": {
+            "present": ledger["present"],
+            "count": ledger["count"],
+            "total_bytes": ledger["total_bytes"],
+            "valid": ledger["valid"],
+            "checked": ledger["checked"],
+            "first_bad": ledger["first_bad"],
+            "head": ledger["head"],
+            "mismatched_count": ledger["mismatched_count"],
+            "mismatched_items": ledger["mismatched_items"],
+            "returned": ledger["returned"],
+            "truncated": ledger["truncated"],
+        },
+        "custody": {
+            "present": custody["present"],
+            "count": custody["count"],
+            "valid": custody["valid"],
+            "checked": custody["checked"],
+            "first_bad": custody["first_bad"],
+            "head": custody["head"],
+            "by_action": custody["by_action"],
+            "referenced_missing": custody["referenced_missing"],
+        },
+        "attestation": attestation,
+        "import": imported,
+        "field_kit": field_kit,
+        "skipped_rows": report["skipped_rows"],
+        "errors": report["errors"],
+        "errors_truncated": report["errors_truncated"],
+        "read_only": True,
+    }
+
+
 @router.post("/finding-workflow", response_model=FindingWorkflowResult)
 def finding_workflow(req: FindingWorkflowRequest) -> FindingWorkflowResult:
     """Compute an offline finding workflow board from supplied state.
@@ -1912,6 +2149,59 @@ def finding_workflow(req: FindingWorkflowRequest) -> FindingWorkflowResult:
             "ingested": ingested,
             "skipped_out_of_scope": skipped,
         }
+    )
+
+
+@router.post("/finding-workflow/digest", response_model=FindingWorkflowDigestResult)
+def finding_workflow_digest(req: FindingWorkflowRequest) -> FindingWorkflowDigestResult:
+    """Render the offline finding-workflow board as a Markdown handoff.
+
+    Same operator-supplied findings/operations/filters as
+    ``POST /api/source/finding-workflow``, but returns a bounded Markdown
+    digest (summary counts, todo/doing/done columns in severity/due-date
+    order, overdue active list and saved-filter summary) plus the count
+    summary fields. Nothing is persisted, ledgered or read from an engagement
+    store, and no wall clock, network or model is used. Sandbox returns the
+    canned board's digest.
+    """
+    from services import sandbox as sandbox_mode
+    from services.finding_workflow import (
+        DIGEST_FILENAME,
+        analyze,
+        render_digest,
+        sandbox_result,
+    )
+
+    if not (req.findings or req.operations or req.filters):
+        raise HTTPException(
+            status_code=400,
+            detail="finding, operation or filter required",
+        )
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        try:
+            result = analyze(
+                findings=req.findings,
+                operations=req.operations,
+                filters=req.filters,
+                as_of=req.as_of,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    summary = result.get("summary") or {}
+    return FindingWorkflowDigestResult(
+        markdown=render_digest(result),
+        filename=DIGEST_FILENAME,
+        as_of=result.get("as_of", ""),
+        findings=summary.get("findings", 0),
+        by_status=summary.get("by_status") or {},
+        overdue=summary.get("overdue", 0),
+        suppressed=summary.get("suppressed", 0),
+        unassigned=summary.get("unassigned", 0),
+        filters=len(result.get("filters") or []),
+        changed_findings=summary.get("changed", 0),
+        sandbox=bool(result.get("sandbox")),
     )
 
 
@@ -2235,6 +2525,46 @@ def ad_domain_audit(req: AdDomainAuditPackRequest) -> AdDomainAuditPackResult:
     )
 
 
+@router.post("/ad-domain-audit/digest")
+def ad_domain_audit_digest(req: AdDomainAuditDigestRequest) -> dict[str, Any]:
+    """Offline Markdown digest of a saved AD domain audit (#93).
+
+    Accepts the saved ``POST /api/source/ad-domain-audit`` result, a bare
+    finding list, raw JSON text, a content envelope or ``None`` and returns a
+    bounded, pastable Markdown handoff with whitelisted finding rows. Raw GPO
+    settings, passwords/cpasswords and stray credential fields never leave the
+    helper; no LDAP/SMB/nmap, file, socket, clock, store write or model is
+    involved.
+    """
+    from services.ad_domain_pack import (
+        AUDIT_DIGEST_FILENAME,
+        build_digest,
+        render_digest,
+    )
+
+    try:
+        report = build_digest(req.audit, label=req.label)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "fmt": "md",
+        "markdown": render_digest(report),
+        "filename": AUDIT_DIGEST_FILENAME,
+        "label": report["label"],
+        "count": report["count"],
+        "by_severity": report["by_severity"],
+        "by_category": report["by_category"],
+        "risk_score": report["risk_score"],
+        "risk": report["risk"],
+        "sections": report["sections"],
+        "issue_count": report["issue_count"],
+        "returned": report["returned"],
+        "truncated": report["truncated"],
+        "skipped_rows": report["skipped_rows"],
+        "read_only": True,
+    }
+
+
 @router.post("/endpoint-telemetry", response_model=EndpointTelemetryPackResult)
 def endpoint_telemetry(
     req: EndpointTelemetryPackRequest,
@@ -2296,6 +2626,55 @@ def endpoint_telemetry(
     )
 
 
+@router.post("/endpoint-telemetry/digest")
+def endpoint_telemetry_digest(req: EndpointTelemetryDigestRequest) -> dict[str, Any]:
+    """Offline Markdown digest of a saved endpoint-telemetry audit (#94).
+
+    Accepts the saved ``POST /api/source/endpoint-telemetry`` result, raw JSON
+    text, a content envelope or ``None`` and returns a bounded, pastable
+    Markdown handoff with whitelisted Sysmon lint, Velociraptor artifact plan,
+    osquery/Wazuh agent status, coverage gaps and sorted finding rows. Raw
+    Sysmon XML, free-form evidence and stray credential fields never leave the
+    helper; no deploy, collector, query, file, socket, clock, store write,
+    network or model is involved.
+    """
+    from services.endpoint_telemetry import (
+        TELEMETRY_DIGEST_FILENAME,
+        build_digest,
+        render_digest,
+    )
+
+    try:
+        report = build_digest(req.audit, label=req.label)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    findings = report["findings"]
+    return {
+        "fmt": "md",
+        "markdown": render_digest(report),
+        "filename": TELEMETRY_DIGEST_FILENAME,
+        "label": report["label"],
+        "sysmon": report["sysmon"],
+        "velociraptor": report["velociraptor"],
+        "osquery": report["osquery"],
+        "wazuh": report["wazuh"],
+        "coverage": report["coverage"],
+        "findings": {
+            "count": findings["count"],
+            "returned": findings["returned"],
+            "truncated": findings["truncated"],
+        },
+        "summary": report["summary"],
+        "issue_count": report["issue_count"],
+        "issues": report["issues"],
+        "issues_truncated": report["issues_truncated"],
+        "skipped_rows": report["skipped_rows"],
+        "errors": report["errors"],
+        "errors_truncated": report["errors_truncated"],
+        "read_only": True,
+    }
+
+
 @router.post("/web-headers-audit", response_model=WebHeadersAuditResult)
 def web_headers_audit(req: WebHeadersAuditRequest) -> WebHeadersAuditResult:
     """Audit supplied web headers, cookies and CORS offline (#95).
@@ -2347,6 +2726,55 @@ def web_headers_audit(req: WebHeadersAuditRequest) -> WebHeadersAuditResult:
                 if entry["host"] not in skipped:
                     skipped.append(entry["host"])
     return WebHeadersAuditResult(
+        **{
+            **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
+@router.post("/helm-audit", response_model=HelmAuditResult)
+def helm_audit(req: HelmAuditRequest) -> HelmAuditResult:
+    """Audit operator-supplied Helm chart files offline (#48).
+
+    Templates, values and Chart.yaml are supplied as text; nothing is
+    rendered and no cluster is contacted. With `engagement_id`, findings are
+    ledgered on `host` scope-enforced; out-of-scope hosts are skipped and
+    reported. Sandbox returns canned data.
+    """
+    from services import sandbox as sandbox_mode
+    from services.helm_audit import analyze, sandbox_result, to_ledger as to_vuln_ledger
+
+    if not req.files and not req.bundle:
+        raise HTTPException(
+            status_code=400,
+            detail="at least one of bundle or files is required",
+        )
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        try:
+            result = analyze(files=req.files, bundle=req.bundle)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_vuln_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return HelmAuditResult(
         **{
             **result,
             "ingested": ingested,
@@ -2646,6 +3074,234 @@ def session_recon(req: SessionReconRequest) -> SessionReconResult:
                 if entry["host"] not in skipped:
                     skipped.append(entry["host"])
     return SessionReconResult(
+        **{
+            **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
+@router.post("/session-recon/digest")
+def session_recon_digest(req: SessionReconDigestRequest) -> dict[str, Any]:
+    """Offline Markdown digest of a saved session recon result (#30).
+
+    Accepts the saved ``POST /api/source/session-recon`` result, raw JSON
+    text, a content envelope or ``None`` and returns a bounded, pastable
+    Markdown handoff with whitelisted identity, system, network, process,
+    environment-name and masked loot fields. Secret values, stray credential
+    fields and raw command output never leave the helper; no session, process,
+    file, socket, clock, store write or model is involved.
+    """
+    from services.session_recon import (
+        RECON_DIGEST_FILENAME,
+        build_digest,
+        render_digest,
+    )
+
+    try:
+        report = build_digest(req.recon, label=req.label)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    loot = report["loot"]
+    signals = report["signals"]
+    findings = report["findings"]
+    timeline = report["timeline"]
+    return {
+        "fmt": "md",
+        "markdown": render_digest(report),
+        "filename": RECON_DIGEST_FILENAME,
+        "label": report["label"],
+        "host": report["host"],
+        "platform": report["platform"],
+        "summary": report["summary"],
+        "identity": report["identity"],
+        "system": report["system"],
+        "network": report["network"],
+        "processes": report["processes"],
+        "env": report["env"],
+        "loot": {
+            "count": loot["count"],
+            "by_kind": loot["by_kind"],
+            "returned": loot["returned"],
+            "truncated": loot["truncated"],
+        },
+        "signals": {
+            "count": signals["count"],
+            "returned": signals["returned"],
+            "truncated": signals["truncated"],
+        },
+        "findings": {
+            "count": findings["count"],
+            "returned": findings["returned"],
+            "truncated": findings["truncated"],
+        },
+        "timeline": {
+            "count": timeline["count"],
+            "returned": timeline["returned"],
+            "truncated": timeline["truncated"],
+        },
+        "issue_count": report["issue_count"],
+        "issues": report["issues"],
+        "issues_truncated": report["issues_truncated"],
+        "skipped_rows": report["skipped_rows"],
+        "errors": report["errors"],
+        "errors_truncated": report["errors_truncated"],
+        "read_only": True,
+    }
+
+
+@router.post("/iac-scan", response_model=IacScanResult)
+def iac_scan(req: IacScanRequest) -> IacScanResult:
+    """Audit operator-supplied Terraform/HCL text offline (#49).
+
+    Files are supplied as text; nothing is planned or applied and no provider
+    is contacted. With `engagement_id`, findings are ledgered on `host`
+    scope-enforced; out-of-scope hosts are skipped and reported. Sandbox
+    returns canned data.
+    """
+    from services import sandbox as sandbox_mode
+    from services.iac_scan import analyze, sandbox_result, to_ledger as to_vuln_ledger
+
+    if not req.files and not req.bundle:
+        raise HTTPException(
+            status_code=400,
+            detail="at least one of bundle or files is required",
+        )
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        try:
+            result = analyze(files=req.files, bundle=req.bundle)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_vuln_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return IacScanResult(
+        **{
+            **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
+@router.post("/dns-mail-hygiene", response_model=DnsMailHygieneResult)
+def dns_mail_hygiene(req: DnsMailHygieneRequest) -> DnsMailHygieneResult:
+    """Audit supplied SPF/DKIM/DMARC/CAA records (offline).
+
+    `domains` is operator-supplied record metadata: `{domain, txt, dmarc, dkim,
+    caa}` where `txt` holds the domain's TXT rows, `dmarc` the `_dmarc` TXT
+    rows, `dkim` `{selector, record}` rows and `caa` the CAA values. Missing,
+    duplicated, permissive and weak records are reported; record values are
+    never echoed. Findings are ledgered on the labeled host when
+    `engagement_id` is set (scope-enforced). No resolver is queried; sandbox
+    returns canned data.
+    """
+    from services import sandbox as sandbox_mode
+    from services.dns_mail_hygiene import analyze, sandbox_result, to_ledger
+
+    if not req.domains:
+        raise HTTPException(status_code=400, detail="domains required")
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        try:
+            result = analyze(req.domains)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return DnsMailHygieneResult(
+        **{
+            **result,
+            "ingested": ingested,
+            "skipped_out_of_scope": skipped,
+        }
+    )
+
+
+@router.post("/ntlm-relay-plan", response_model=NtlmRelayPlanResult)
+def ntlm_relay_plan(req: NtlmRelayPlanRequest) -> NtlmRelayPlanResult:
+    """Build the offline, receipt-only NTLM relay lab plan (Next up).
+
+    Renders mitm6 + ntlmrelayx + secretsdump argv, the ntlmrelayx target file,
+    per-step cancellation commands and a receipt-only execution seam. Nothing
+    runs or is written and credential material is never accepted or echoed.
+    With `engagement_id`, lab-escape issues (public targets/DC) are ledgered on
+    `host` scope-enforced; out-of-scope hosts are skipped and reported. Sandbox
+    returns canned data.
+    """
+    from services import sandbox as sandbox_mode
+    from services.ntlm_relay_plan import (
+        analyze,
+        sandbox_result,
+        to_ledger as to_vuln_ledger,
+    )
+
+    if not (req.domain or "").strip() or not req.targets:
+        raise HTTPException(
+            status_code=400,
+            detail="domain and at least one explicit target are required",
+        )
+    host = (req.host or "127.0.0.1").strip() or "127.0.0.1"
+    if sandbox_mode.enabled():
+        result = sandbox_result()
+    else:
+        try:
+            result = analyze(
+                interface=req.interface,
+                domain=req.domain,
+                dc_ip=req.dc_ip,
+                targets=req.targets,
+                timeout_seconds=req.timeout_seconds,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    ingested = 0
+    skipped: list[str] = []
+    if req.engagement_id:
+        from routers.engagement import get_store
+        from services.engagement import ScopeError
+
+        store = get_store()
+        if not store.get_engagement(req.engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
+        for entry in to_vuln_ledger(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except ScopeError:
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return NtlmRelayPlanResult(
         **{
             **result,
             "ingested": ingested,
