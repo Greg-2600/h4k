@@ -204,6 +204,7 @@ Source analysis (source router):
 - `POST /source/sast/delta` (diff-only SAST findings per PR: new/fixed/moved)
 - `POST /source/suppress/match` (NOSAST with expiry + owner: suppressed/active/expired)
 - `POST /source/verify/fix` (verify-fix retest: persists/fixed/new/flaky + dedup)
+- `POST /source/ad-cred-ops` (offline AD enum plan + spray charter + hash timeline + lab-only PtH; receipt-only stubs)
 - `POST /source/xss-lab` (offline XSS catch/replay triage: lab-only catcher plan + capture classification + replay outcome, scope-enforced ledger)
 - `POST /source/iam-key-hygiene` (offline IAM access-key age/idle/root audit over supplied metadata; ids masked, scope-enforced ledger)
 - `POST /source/s3-policy-lint` (offline S3 bucket-policy/ACL public-exposure lint over supplied metadata; policy bodies never echoed, scope-enforced ledger)
@@ -296,6 +297,7 @@ Health/diagnostic:
 | `nse_suggest.py` | curated service → NSE script map (suggest offline, run explicit) |
 | `binary_triage.py` | offline YARA/AV/Ghidra/capa/firmware metadata normalization into per-sample verdicts + capability tags + SBOM/secret rollup (values ignored); receipt-only `TriageRunner` stub; scope-enforced ledger, sandbox canned |
 | `iot_ot_pack.py` | offline IoT/OT metadata: curated default-cred match, read-only Modbus/S7 plans (writes refused), passive BACnet/MQTT, CoAP/SIP plans behind a receipt-only `ProbeRunner` stub; scope-enforced ledger, sandbox canned |
+| `ad_cred_ops.py` | offline AD credential ops: deterministic username enum plan, lockout-aware spray charter, hash capture/crack timeline + propagation suggest, lab-only opt-in PtH behind receipt-only runner stubs; scope-enforced ledger, sandbox canned |
 | `ad_domain_pack.py` | offline AD domain audit: ADCS ESC1-ESC8 + ticket-forge signals + DCSync replication rights + LAPS rotation/exposure + GPO lint over operator-supplied metadata (no LDAP/SMB/nmap), scope-enforced ledger, sandbox canned + pure offline bounded Markdown audit digest |
 | `ntlm_relay_plan.py` | offline receipt-only NTLM relay lab plan: validated mitm6 + ntlmrelayx + secretsdump argv, explicit targets + cancellation, receipt-only runner seam, public-target lab-escape ledger; never executes or accepts credentials |
 | `bloodhound_ingest.py` | offline SharpHound/BloodHound JSON → typed nodes/edges + high-value BFS overlay (membership/sessions/admin/containment/delegation/ACL), scope-enforced ledger, sandbox canned |
