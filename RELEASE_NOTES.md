@@ -19,6 +19,18 @@ and digest non-disclosure boundary, and
 `tests/e2e/test_fuzz_workbench_ui.py` drives the digest guard, all four saved
 sections, download readout and secret/token non-disclosure in headless
 Chromium.
+## Next up — Validated engagement scope parser
+
+`POST /api/engagement/parse-scope` now validates each comma- or
+whitespace-separated token with `ipaddress.ip_network(..., strict=False)`.
+Bare IPv4 addresses normalise to `/32` and bare IPv6 addresses to `/128`,
+host bits inside a prefix are masked, and duplicate networks are dropped in
+first-seen order. An invalid token (`nope`, a malformed CIDR) raises
+`ValueError`, which the route returns as HTTP 400 naming that token. Empty
+or whitespace-only text returns `{"scope": []}`. Nothing is stored, and no
+network or clock is used.
+
+Tests: `tests/test_engagement.py` (unit + API, offline).
 
 ## Next up — Fuzz workbench Markdown digest
 

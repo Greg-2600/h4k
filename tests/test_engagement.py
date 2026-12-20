@@ -134,13 +134,47 @@ def test_scope_normalization():
     assert [str(n) for n in nets] == ["10.0.0.0/24", "10.0.0.5/32"]
 
 
-def test_parse_scope_splits_on_commas_and_space():
+def test_parse_scope_normalises_cidrs_and_bare_ips():
+    """Valid CIDRs stay canonical; bare IPv4/IPv6 gain /32 and /128."""
     assert parse_scope("10.0.0.0/24, 10.1.1.5 10.2.2.2") == [
         "10.0.0.0/24",
-        "10.1.1.5",
-        "10.2.2.2",
+        "10.1.1.5/32",
+        "10.2.2.2/32",
     ]
+    assert parse_scope("192.168.5.7") == ["192.168.5.7/32"]
+    assert parse_scope("2001:db8::/32\nfe80::1") == [
+        "2001:db8::/32",
+        "fe80::1/128",
+    ]
+    # strict=False masks host bits and returns the canonical prefix
+    assert parse_scope("10.1.2.3/16") == ["10.1.0.0/16"]
+    assert parse_scope("2001:0db8:0000::1") == ["2001:db8::1/128"]
+
+
+def test_parse_scope_dedupes_preserving_first_seen_order():
+    assert parse_scope("10.2.2.2, 10.0.0.0/24, 10.2.2.2/32, 10.0.0.5/24") == [
+        "10.2.2.2/32",
+        "10.0.0.0/24",
+    ]
+    assert parse_scope("fe80::1 FE80::1/128 10.0.0.1, 10.0.0.1") == [
+        "fe80::1/128",
+        "10.0.0.1/32",
+    ]
+
+
+def test_parse_scope_empty_and_whitespace():
+    assert parse_scope("") == []
     assert parse_scope("   ") == []
+    assert parse_scope("\n\t,  ,") == []
+
+
+def test_parse_scope_rejects_invalid_and_mixed():
+    with pytest.raises(ValueError, match="nope"):
+        parse_scope("nope")
+    with pytest.raises(ValueError, match=r"10\.0\.0\.0/99"):
+        parse_scope("10.0.0.0/24, 10.0.0.0/99, 10.1.1.5")
+    with pytest.raises(ValueError, match=r"999\.1\.1\.1"):
+        parse_scope("999.1.1.1")
 
 
 def test_in_scope(store, eng):
@@ -660,11 +694,52 @@ def test_router_create_rejects_bad_scope(client):
 
 
 def test_router_parse_scope(client):
+    before = client.get("/api/engagement").json()
     r = client.post(
-        "/api/engagement/parse-scope", json={"text": "10.0.0.0/24, 10.1.1.5"}
+        "/api/engagement/parse-scope",
+        json={"text": "10.0.0.0/24, 192.168.5.7 fe80::1"},
     )
     assert r.status_code == 200
-    assert r.json()["scope"] == ["10.0.0.0/24", "10.1.1.5"]
+    assert r.json()["scope"] == [
+        "10.0.0.0/24",
+        "192.168.5.7/32",
+        "fe80::1/128",
+    ]
+    # a successful parse writes nothing
+    assert client.get("/api/engagement").json() == before
+    dup = client.post(
+        "/api/engagement/parse-scope",
+        json={"text": "10.1.1.5, 10.1.1.5/32"},
+    )
+    assert dup.status_code == 200
+    assert dup.json()["scope"] == ["10.1.1.5/32"]
+
+
+def test_router_parse_scope_rejects_invalid(client):
+    before = client.get("/api/engagement").json()
+    mixed = client.post(
+        "/api/engagement/parse-scope",
+        json={"text": "10.0.0.0/24, nope, 10.1.1.5"},
+    )
+    assert mixed.status_code == 400
+    assert "nope" in mixed.json()["detail"]
+    malformed = client.post("/api/engagement/parse-scope", json={"text": "10.0.0.0/99"})
+    assert malformed.status_code == 400
+    assert "10.0.0.0/99" in malformed.json()["detail"]
+    # a rejected parse writes nothing
+    assert client.get("/api/engagement").json() == before
+
+
+def test_router_parse_scope_empty_and_whitespace(client):
+    before = client.get("/api/engagement").json()
+    for text in ("", "   ", "\n\t,  ,"):
+        r = client.post("/api/engagement/parse-scope", json={"text": text})
+        assert r.status_code == 200
+        assert r.json() == {"scope": []}
+    missing = client.post("/api/engagement/parse-scope", json={})
+    assert missing.status_code == 200
+    assert missing.json() == {"scope": []}
+    assert client.get("/api/engagement").json() == before
 
 
 def test_router_get_and_404(client):

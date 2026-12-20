@@ -23,7 +23,7 @@ disclosure scaffolding.
 HACKING/                 git root
   .venv/                 local dev venv (host tooling only; NOT in the container)
   pyproject.toml         linter/test config (black/ruff/isort/flake8/mypy/pylint/bandit)
-  Makefile               fmt / fix / lint / test / e2e / coverage / docker
+  Makefile               fmt / fix / lint / test / e2e / coverage / build / up / down
   requirements.txt       runtime deps
   requirements-dev.txt   lint+test toolchain
   RELEASE_NOTES.md       feature + design-decision inventory
@@ -154,7 +154,7 @@ CTF / lab toolkit (opt-in, each explicit):
 Engagement (persistent memory + cred propagation, engagement router):
 
 - `POST /api/engagement` (declare authorized scope), `GET /api/engagement`, `GET|DELETE /api/engagement/{id}`
-- `POST /api/engagement/parse-scope`
+- `POST /api/engagement/parse-scope` (validated CIDR list: bare IPv4 `/32`, bare IPv6 `/128`, first-seen dedupe; invalid token 400; nothing stored)
 - `POST /api/engagement/{id}/ingest` (raw report or `{job_id}`) → asset graph
 - `POST /api/engagement/{id}/nmap/import` (pasted `nmap -oX` XML) + `.../nmap/import/upload` (multipart file) → scope-enforced asset graph, idempotent upserts, skipped down/out-of-scope hosts
 - `GET /api/engagement/{id}/assets|credentials|graph`, `GET .../graph/canvas` (deterministic x/y layout for the interactive SVG canvas + PNG export)

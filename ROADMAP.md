@@ -618,9 +618,73 @@ where network/tooling is involved.
 
 ## Next up — post-backlog increments
 
-Ordered by demo value × risk. Each is self-contained, offline where possible,
-and small enough for one focused PR. Aggressive actions stay opt-in and
-sandboxed (D5/D24). None is claimed by an open PR.
+Basics first: core correctness and input validation come before reliability,
+test coverage, packaging/docs hygiene, memory/security basics, and only then
+nice-to-have features, new endpoints, UI cards, exports and polish. Each item
+below is self-contained, offline-testable and small enough for one focused PR.
+Aggressive actions stay opt-in and sandboxed (D5/D24). None is claimed by an
+open PR.
+
+### Basics first (added 2026-12-17)
+
+- [x] **Validate and normalise `/api/engagement/parse-scope`** [debt] —
+      `services/engagement.py::parse_scope` only splits on commas/whitespace and
+      returns raw tokens, so `routers/engagement.py::parse_scope_endpoint`
+      accepts garbage like `nope` and returns `192.168.5.7` unnormalised even
+      though `docs/security/scope.md` and `docs/dev/api.md` promise a validated
+      CIDR list (and the UI `h4k/web/app.js` scope creator relies on that
+      pre-check). Parse with `ipaddress.ip_network(..., strict=False)`, reject
+      invalid entries with a 400, normalise bare IPs to `/32`/`/128`, dedupe,
+      and extend `tests/test_engagement.py` with invalid/mixed-input cases.
+      Offline — no store write, network or clock.
+      (done: `parse_scope` parses each token with
+      `ipaddress.ip_network(..., strict=False)` and the route returns HTTP 400
+      naming the bad token. Bare IPv4/IPv6 become `/32`/`/128`, host bits are
+      masked, and duplicates collapse in first-seen order. Empty or
+      whitespace-only text returns `[]`. Covered by `tests/test_engagement.py`.
+      Offline — no store write, network or clock.)
+- [ ] **Reject malformed numeric and target fields on existing routes** [debt] —
+      bare `int()`/`float()` casts in `routers/net.py` (`net_sniff`,
+      `net_mitm`, `net_wifi_capture`, `tls_proxy`, `net_sniff_deep`),
+      `routers/ad.py` (`ad_users` limit, `ad_spray` delay, `ad_audit`
+      max_samples), `routers/lab.py` (`traffic_run` count/duration_s/rate_per_s/
+      ports) and `routers/automation.py` (`validate_cron` count) escape their
+      `ValueError` handlers and hit the global 500 handler, with no bounds on
+      negative/oversized timeouts or ports; `net_mitm` also passes its `target`
+      string unvalidated into `services/sniffer.py::mitm_arp_poison`, which
+      concatenates it into the bettercap `-eval` script. Add bounded field
+      parsing that returns 400 before calling any tool and validate the MITM
+      target as an IP/CIDR; cover each branch with offline TestClient tests and
+      stubbed tools.
+- [ ] **Fail closed in nightly scheduler engagement checks** [debt] —
+      `routers/automation.py::_engagement_exists` catches any store exception
+      and returns `True`, so `POST /api/automation/schedules` can create an
+      unattended scope-bound schedule when the engagement store is unavailable;
+      `services/nightly.py::ScheduleStore.update` also accepts a new
+      `engagement_id` without the existence check the create route performs, so
+      PATCH can rebind a schedule to a missing engagement. Return a 503 on lookup
+      failure and validate an updated `engagement_id` before writing; test both
+      paths offline with a stubbed/raising store.
+- [ ] **Tighten permissive net-router tests and cover existing error branches** [debt] — `tests/test_net.py::test_sniff_pcap_missing_file_returns_error`
+      accepts any of 200/400/404/500 and
+      `test_sniff_deep_requires_interface_gracefully` accepts any JSON or
+      4xx/5xx, while `tests/test_coverage_wave.py::test_net_tls_endpoints` only
+      exercises an empty-body success. Replace those with exact status/body
+      assertions (structured 4xx for missing file/interface, never 500) and add
+      offline stubbed cases for existing `/api/net/sniff/pcap`, `/api/net/mitm`
+      and `/api/net/tls/proxy` failure paths.
+- [ ] **Single-source dev requirements and fix stale API paths in docs** [debt] —
+      `requirements-dev.txt` duplicates only four of the seven runtime deps in
+      `requirements.txt` (omitting `python-multipart`, `pyyaml`, `reportlab`),
+      yet `README.md` Development tells developers to run
+      `pip install -r requirements-dev.txt`; `docs/dev/api.md` and
+      `docs/user/workflows.md` advertise `/api/rules/save` · `/api/rules` ·
+      `/api/rules/run` and `/api/fuzz/minimize` even though `routers/source.py`
+      mounts them under `/api/source/...` (`/api/source/rules/*`,
+      `/api/source/fuzz/minimize`). Make `requirements-dev.txt` include
+      `-r requirements.txt` (drop the stale duplicate block), correct the doc
+      paths, and add an offline check/test that documented API paths resolve.
+      Packaging/docs only — no dependency bumps or workflow changes.
 
 - [x] **Dedicated ffuf/wpscan endpoints** [risk] — promote the opt-in
       deepattack steps to explicit `POST /api/ffuf` + `POST /api/wpscan`
