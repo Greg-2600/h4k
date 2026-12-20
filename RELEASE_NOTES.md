@@ -26,6 +26,7 @@ column meant editing the constructor; a future change that is *not* an idempoten
 Tests: `tests/test_engagement_migrations.py` covers fresh stamping, a legacy
 database upgrading in place (rows preserved), skipping already-applied
 migrations, reopen idempotence and the newer-schema guard.
+
 ## Next up — Validated engagement scope parser
 
 `POST /api/engagement/parse-scope` now validates each comma- or
