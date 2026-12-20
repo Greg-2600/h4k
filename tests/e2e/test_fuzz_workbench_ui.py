@@ -17,6 +17,7 @@ def _go_exploit(page: Any) -> None:
         "btn-wb-encode",
         "btn-wb-jwt",
         "btn-wb-regex",
+        "btn-wb-digest",
     ):
         assert wait_visible(page, testid, timeout=60).is_displayed(), testid
 
@@ -155,3 +156,53 @@ def test_fuzz_workbench_jwt_builder_and_non_disclosure(
     click(page, "btn-wb-jwt")
     wait_text(page, "wb-jwt-body", "JWT builder needs JSON objects", timeout=60)
     wait_text(page, "wb-jwt-status", "invalid JSON", timeout=60)
+
+
+def test_fuzz_workbench_digest_action_and_non_disclosure(
+    page: Any, seeded: dict[str, Any]
+) -> None:
+    _go_exploit(page)
+    click(page, "btn-wb-digest")
+    wait_text(page, "wb-digest-body", "run a workbench action first", timeout=60)
+    wait_text(page, "wb-digest-status", "nothing to digest", timeout=60)
+
+    fill(page, "wb-dict-presets", "sql")
+    fill(page, "wb-dict-text", "alpha\nbeta")
+    click(page, "btn-wb-dict")
+    wait_text(page, "wb-dict-status", "9 entries", timeout=60)
+    wait_text(page, "wb-dict-summary", "sorted", timeout=60)
+
+    fill(page, "wb-enc-payload", "a/b")
+    fill(page, "wb-enc-names", "url")
+    fill(page, "wb-enc-chain", "")
+    click(page, "btn-wb-encode")
+    wait_text(page, "wb-enc-status", "1 encoding(s)", timeout=60)
+
+    secret = "TOPSECRETDIGESTKEY"
+    fill(page, "wb-jwt-payload", '{"sub":"lab"}')
+    fill(page, "wb-jwt-key", secret)
+    click(page, "btn-wb-jwt")
+    wait_text(page, "wb-jwt-status", "HS256 signed", timeout=60)
+    token = find(page, "wb-jwt-token").text
+
+    fill(page, "wb-regex-pattern", "a+")
+    fill(page, "wb-regex-flags", "")
+    fill(page, "wb-regex-text", "baa")
+    fill(page, "wb-regex-entries", "")
+    click(page, "btn-wb-regex")
+    wait_text(page, "wb-regex-status", "1 match(es)", timeout=60)
+
+    click(page, "btn-wb-digest")
+    wait_visible(page, "wb-digest-done", timeout=60)
+    wait_text(page, "wb-digest-done", "h4k-fuzz-workbench.md", timeout=60)
+    wait_text(page, "wb-digest-done", "4 section(s)", timeout=60)
+    wait_text(page, "wb-digest-done", "dictionary 9", timeout=60)
+    wait_text(page, "wb-digest-done", "JWT signed", timeout=60)
+    wait_text(page, "wb-digest-done", "regex 1 match(es)", timeout=60)
+    wait_text(page, "wb-digest-status", "digest downloaded", timeout=60)
+    digest_text = find(page, "wb-digest-body").text
+    assert secret not in digest_text
+    assert token not in digest_text
+    activity = page.find_element("id", "activity-log").get_attribute("textContent")
+    assert secret not in activity
+    assert token not in activity
