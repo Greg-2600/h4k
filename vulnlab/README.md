@@ -36,6 +36,17 @@ docker run --rm --name vulnlab -p 127.0.0.1:8080:8080 vulnlab
 curl http://127.0.0.1:8080/          # -> vulnlab v1.0
 ```
 
+For local (host-side) harness builds there is `vulnlab/Makefile` — same
+compilers and sanitizers as the image:
+
+```sh
+make -C vulnlab all         # server + libFuzzer and AFL++ harnesses
+make -C vulnlab libfuzzer   # parse_fuzzer (libFuzzer + ASan/UBSan)
+make -C vulnlab afl         # parse_afl (needs afl-clang-fast)
+make -C vulnlab parse-asan  # parse_asan — minimal ASan build to repro one input
+make -C vulnlab clean       # remove built binaries
+```
+
 **Coverage-guided, the RIGHT way** (inside the container you built):
 
 ```sh

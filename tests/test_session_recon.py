@@ -8,9 +8,12 @@ from typing import Any
 
 import pytest
 from services.session_recon import (
+    RECON_DIGEST_FILENAME,
     analyze,
+    build_digest,
     normalize_loot,
     normalize_sections,
+    render_digest,
     sandbox_result,
     to_ledger,
 )
@@ -319,3 +322,310 @@ def test_router_real_analysis_and_scope(tmp_path: Any, monkeypatch: Any) -> None
     assert response.status_code == 200
     assert response.json()["ingested"] == 0
     assert response.json()["skipped_out_of_scope"] == ["192.0.2.5"]
+
+
+def test_digest_from_saved_result_whitelists_and_is_deterministic() -> None:
+    result = analyze(
+        WINDOWS_SECTIONS, WINDOWS_LOOT, host="10.10.10.25", platform="windows"
+    )
+    tampered = json.loads(json.dumps(result))
+    tampered["password"] = "hunter2"
+    tampered["identity"]["token"] = "s3cret-token"
+    tampered["loot"]["items"][0]["value"] = "s3cret"
+    tampered["loot"]["items"][0]["password"] = "hunter2"
+    tampered["summary"]["executed"] = True
+    tampered["summary"]["sent"] = True
+
+    report = build_digest(tampered, label="lab")
+    assert report == build_digest(json.dumps(tampered), label="lab")
+    assert report["label"] == "lab"
+    assert report["host"] == "10.10.10.25"
+    assert report["platform"] == "windows"
+    assert report["identity"] == {
+        "user": "SYSTEM",
+        "domain": "NT AUTHORITY",
+        "uid": None,
+        "kind": "system",
+        "privileged": True,
+    }
+    assert report["system"]["hostname"] == "WIN-WEB01"
+    assert report["system"]["domain"] == "LAB.LOCAL"
+    assert report["network"]["addresses"] == ["10.10.10.25"]
+    assert report["network"]["peers"] == ["10.10.10.1"]
+    assert report["network"]["peers_count"] == 1
+    assert report["processes"]["endpoint_agent_observed"] is True
+    assert report["processes"]["notable"] == [
+        {"name": "msmpeng", "class": "endpoint_agent"}
+    ]
+    assert report["env"]["secret_keys"] == ["API_TOKEN", "DB_PASSWORD"]
+    assert report["env"]["secret_key_count"] == 2
+    assert report["loot"]["count"] == 2
+    assert report["loot"]["by_kind"]["credential"] == 1
+    assert report["loot"]["by_kind"]["hash"] == 1
+    assert all(row["masked"] is True for row in report["loot"]["rows"])
+    assert [row["at"] for row in report["loot"]["rows"]] == [
+        "2024-01-01T10:00:00Z",
+        "2024-01-01T10:01:00Z",
+    ]
+    assert report["signals"]["count"] == 3
+    assert report["findings"]["count"] == 4
+    assert report["timeline"]["count"] == result["summary"]["timeline"]
+    assert report["summary"]["executed"] is False
+    assert report["summary"]["sent"] is False
+    assert report["summary"]["loot"] == 2
+    assert report["summary"]["findings"] == 4
+    assert report["read_only"] is True
+    assert report["skipped_rows"] == 0
+
+    markdown = render_digest(report)
+    assert markdown == render_digest(report)
+    assert markdown.startswith("# Session recon digest — lab\n")
+    assert "| credential | svc-backup | 10.10.10.25 | password |" in markdown
+    assert "## Masked loot labels (2)" in markdown
+    assert "## Signals (3)" in markdown
+    assert "## Findings (4)" in markdown
+    assert "Loot kinds: credential 1, hash 1" in markdown
+    serialized = json.dumps(report) + markdown
+    assert "hunter2" not in serialized
+    assert "s3cret" not in serialized
+
+
+def test_digest_shapes_escaping_errors_and_row_bounds() -> None:
+    raw = {
+        "host": "10.0.0.5",
+        "platform": "Linux",
+        "identity": {
+            "user": "root",
+            "domain": "bad|domain",
+            "uid": 0,
+            "kind": "root",
+            "privileged": True,
+        },
+        "system": {"hostname": "box", "os": "Linux"},
+        "network": {
+            "addresses": [f"10.0.0.{index}" for index in range(45)],
+            "peers": ["10.0.0.1"],
+            "route_lines": 2,
+        },
+        "processes": {"lines": 3, "endpoint_agent_observed": False},
+        "env": {
+            "count": 45,
+            "secret_keys": [f"SECRET_{index}" for index in range(45)],
+        },
+        "loot": {
+            "items": [
+                {
+                    "kind": "credential",
+                    "user": "bad|user`x",
+                    "host": "h",
+                    "secret_kind": "password",
+                    "source": "s",
+                    "at": "t2",
+                    "masked": False,
+                    "value": "s3cret",
+                },
+                {"kind": "extraordinary", "user": "bob", "at": "t1"},
+                "not-an-object",
+            ]
+        },
+        "signals": [
+            {"code": "zeta", "severity": "odd", "detail": "d|1"},
+            {"code": "alpha", "severity": "HIGH", "detail": "d`2"},
+            {"detail": "missing code"},
+            "bad-row",
+        ],
+        "findings": [
+            {"kind": "secret_env", "severity": "HIGH", "name": "Exposed | secret"},
+            {"name": "Fallback kind", "severity": "LOW"},
+            {},
+            7,
+        ],
+        "timeline": [
+            {"seq": 2, "at": "t2", "kind": "loot", "summary": "later"},
+            {"seq": 0, "at": "", "kind": "system", "summary": "first"},
+            {"seq": 1, "kind": "x"},
+            None,
+        ],
+        "issues": [
+            {"code": "secret_value_ignored", "detail": "ignored"},
+            "plain-issue",
+            {"code": "", "detail": ""},
+        ],
+        "summary": {"sections": 4, "persistence_hits": 1},
+    }
+    report = build_digest(raw, label="lab|`x")
+    assert report["label"] == "lab|`x"
+    assert report["platform"] == "linux"
+    assert report["identity"]["uid"] == 0
+    assert report["network"]["addresses_count"] == 45
+    assert len(report["network"]["addresses"]) == 40
+    assert report["network"]["addresses_truncated"] is True
+    assert report["env"]["secret_keys_count"] == 45
+    assert len(report["env"]["secret_keys"]) == 40
+    assert report["env"]["secret_keys_truncated"] is True
+    assert report["loot"]["count"] == 2
+    assert report["loot"]["by_kind"]["note"] == 1
+    assert len(report["loot"]["rows"]) == 2
+    assert all(row["masked"] is True for row in report["loot"]["rows"])
+    assert [row["code"] for row in report["signals"]["rows"]] == [
+        "alpha",
+        "zeta",
+    ]
+    assert [row["severity"] for row in report["signals"]["rows"]] == [
+        "HIGH",
+        "INFO",
+    ]
+    assert report["findings"]["rows"][0]["kind"] == "secret_env"
+    assert report["findings"]["rows"][1]["kind"] == "session-recon"
+    assert [row["seq"] for row in report["timeline"]["rows"]] == [0, 2]
+    assert report["issue_count"] == 2
+    assert report["skipped_rows"] == 7
+    assert any("loot[2]" in error for error in report["errors"])
+    assert any("signals[2]: code is required" in error for error in report["errors"])
+    assert any("findings[2]" in error for error in report["errors"])
+    assert any("timeline[3]" in error for error in report["errors"])
+
+    markdown = render_digest(report)
+    assert markdown.startswith("# Session recon digest — lab\\|`x\n".replace("`", "'"))
+    assert "bad\\|domain\\root" in markdown
+    assert "bad\\|user'x" in markdown
+    assert "Exposed \\| secret" in markdown
+    assert "d\\|1" in markdown
+    assert "d'2" in markdown
+    assert "more addresses omitted (showing 40)" in markdown
+    assert "more secret-marker names omitted (showing 40)" in markdown
+    assert "## Issues (2)" in markdown
+    assert "## Skipped rows (7)" in markdown
+    assert "s3cret" not in markdown
+
+    many = [{"kind": "note", "user": f"u{index}"} for index in range(45)]
+    bounded = build_digest({"loot": {"items": many}})
+    assert bounded["loot"]["count"] == 45
+    assert bounded["loot"]["returned"] == 40
+    assert bounded["loot"]["truncated"] is True
+    assert "5 more row(s) omitted" in render_digest(bounded)
+
+
+def test_digest_input_shapes_and_validation() -> None:
+    result = sandbox_result()
+    from_json = build_digest(json.dumps(result))
+    assert from_json["loot"]["count"] == result["loot"]["count"]
+    assert from_json["identity"]["user"] == "SYSTEM"
+    assert build_digest({"content": result}) == from_json
+    assert build_digest({"content": json.dumps(result)}) == from_json
+    empty = build_digest(None)
+    assert empty["loot"]["count"] == 0
+    assert "No loot labels recorded." in render_digest(empty)
+    assert build_digest("").get("summary") == empty["summary"]
+
+    with pytest.raises(ValueError, match="not valid JSON"):
+        build_digest("{not json")
+    with pytest.raises(ValueError, match="session recon result"):
+        build_digest(123)
+    with pytest.raises(ValueError, match="session recon result"):
+        build_digest([])
+    with pytest.raises(ValueError, match="session recon result"):
+        build_digest({"content": 123})
+    with pytest.raises(ValueError, match="exceeds"):
+        build_digest(" " * (2 * 1024 * 1024 + 1))
+    with pytest.raises(ValueError, match="exceeds 5000 rows"):
+        build_digest({"loot": {"items": [{"kind": "note"}] * 5001}})
+    with pytest.raises(ValueError, match="exceeds 5000 rows"):
+        build_digest({"signals": [{"code": "x"}] * 5001})
+    with pytest.raises(ValueError, match="not valid JSON data"):
+        build_digest({"identity": {"user": object()}})
+
+
+def test_digest_router(tmp_path: Any, monkeypatch: Any) -> None:
+    client = _client(tmp_path, monkeypatch, sandbox=True)
+    recon = client.post(
+        "/api/source/session-recon",
+        json={"sections": {"getuid": "Server username: NT AUTHORITY\\SYSTEM"}},
+    )
+    assert recon.status_code == 200, recon.text
+    saved = recon.json()
+    saved["loot"]["items"][0]["value"] = "s3cret-value"
+    digest = client.post(
+        "/api/source/session-recon/digest",
+        json={"recon": saved, "label": "lab"},
+    )
+    assert digest.status_code == 200, digest.text
+    body = digest.json()
+    assert body["fmt"] == "md"
+    assert body["filename"] == RECON_DIGEST_FILENAME
+    assert body["label"] == "lab"
+    assert body["host"] == saved["host"]
+    assert body["platform"] == saved["platform"]
+    assert body["summary"]["loot"] == saved["summary"]["loot"]
+    assert body["summary"]["findings"] == saved["summary"]["findings"]
+    assert body["summary"]["executed"] is False
+    assert body["loot"]["count"] == saved["summary"]["loot"]
+    assert body["signals"]["count"] == saved["summary"]["signals"]
+    assert body["findings"]["count"] == saved["summary"]["findings"]
+    assert body["timeline"]["count"] == saved["summary"]["timeline"]
+    assert body["read_only"] is True
+    assert "# Session recon digest — lab" in body["markdown"]
+    assert "not-supplied" not in digest.text
+    assert "s3cret-value" not in digest.text
+
+    content = client.post(
+        "/api/source/session-recon/digest",
+        json={"recon": {"content": json.dumps(saved)}},
+    )
+    assert content.status_code == 200
+    assert content.json()["loot"]["count"] == saved["summary"]["loot"]
+    assert (
+        client.post(
+            "/api/source/session-recon/digest", json={"recon": "{not json"}
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post("/api/source/session-recon/digest", json={"recon": 123}).status_code
+        == 422
+    )
+
+
+def test_ui_exposes_the_session_recon_card() -> None:
+    from pathlib import Path
+
+    web = Path(__file__).resolve().parents[1] / "h4k" / "web"
+    html = (web / "index.html").read_text(encoding="utf-8")
+    js = (web / "app.js").read_text(encoding="utf-8")
+
+    assert 'id="btn-session-recon"' in html
+    assert 'data-testid="btn-session-recon"' in html
+    assert 'id="btn-session-recon-digest"' in html
+    assert 'data-testid="btn-session-recon-digest"' in html
+    for ident in (
+        "session-recon-host",
+        "session-recon-platform",
+        "session-recon-sysinfo",
+        "session-recon-getuid",
+        "session-recon-env",
+        "session-recon-network",
+        "session-recon-processes",
+        "session-recon-persistence",
+        "session-recon-loot",
+        "session-recon-body",
+        "session-recon-digest-done",
+    ):
+        assert f'id="{ident}"' in html
+        assert f'data-testid="{ident}"' in html
+    assert "labels only, never secret values" in html
+    assert "$('btn-session-recon').addEventListener('click', runSessionRecon)" in js
+    assert (
+        "$('btn-session-recon-digest').addEventListener("
+        "'click', downloadSessionReconDigest)" in js
+    )
+    assert "/api/source/session-recon/digest" in js
+    assert "'/api/source/session-recon'" in js
+    assert 'data-testid="session-recon-result"' in js
+    assert 'data-cmd="sessionrecon"' in html
+    assert 'data-cmd="sessionrecondigest"' in html
+    # The card renders identity/facts/counts/signal codes only, never raw
+    # section output, environment values or loot values.
+    assert "res.identity" in js and "res.sandbox" in js
+    assert "summary.loot" in js
+    assert "res.loot.items" not in js
+    assert "res.env.keys" not in js

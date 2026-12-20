@@ -26,6 +26,1114 @@ column meant editing the constructor; a future change that is *not* an idempoten
 Tests: `tests/test_engagement_migrations.py` covers fresh stamping, a legacy
 database upgrading in place (rows preserved), skipping already-applied
 migrations, reopen idempotence and the newer-schema guard.
+## Next up — Validated engagement scope parser
+
+`POST /api/engagement/parse-scope` now validates each comma- or
+whitespace-separated token with `ipaddress.ip_network(..., strict=False)`.
+Bare IPv4 addresses normalise to `/32` and bare IPv6 addresses to `/128`,
+host bits inside a prefix are masked, and duplicate networks are dropped in
+first-seen order. An invalid token (`nope`, a malformed CIDR) raises
+`ValueError`, which the route returns as HTTP 400 naming that token. Empty
+or whitespace-only text returns `{"scope": []}`. Nothing is stored, and no
+network or clock is used.
+
+Tests: `tests/test_engagement.py` (unit + API, offline).
+
+## Next up — Fuzz workbench Markdown digest
+
+`services/fuzz_workbench.py` now renders saved offline workbench results as a
+bounded, deterministic Markdown handoff through `build_digest` / `render_digest`
+and `POST /api/fuzz-workbench/digest`. The request accepts saved
+dictionary/encode/jwt/regex responses, raw JSON text, content envelopes or
+`None` per section and returns the Markdown plus `h4k-fuzz-workbench.md`, the
+four whitelisted sections, summary counts and skipped-row errors.
+
+- **Dictionary** carries stats only (entries count, provided/unique/duplicates/
+  blank/rejected/truncated, bytes, cap, order) — raw wordlist entries are not
+  echoed.
+- **Encode** shows the input, chain names and bounded encoding/value rows.
+- **JWT** shows metadata only (algorithm, signed flag, token length and segment
+  lengths, header/payload key names) — never the token, header/payload values or
+  any key material, so a tampered saved result with a `key` field cannot leak it.
+- **Regex** shows the pattern, sorted flags, match/entry-match counts and
+  bounded match/entry tables (result truncation preserved).
+- Tables are pipe/backtick escaped and capped at 40 rows with omitted notes;
+  malformed rows are counted in `errors`/`skipped_rows`. Invalid JSON/shape is a
+  400, schema violations are 422. Pure offline: no request, socket, file, store,
+  clock, network, model or secret echo; sandbox mode is identical.
+
+Tests: `tests/test_fuzz_workbench.py` (unit + API, offline).
+
+## Next up — Fuzz workbench UI card
+
+Exploit → **Fuzz lab** now exposes the existing offline fuzz workbench
+endpoints as a native card: a catalog readout (preset names/counts, encodings,
+JWT algorithms, regex flags and caps), a bounded sorted dictionary builder
+(custom entries/lines, presets, entry cap and stats), independent or chained
+payload encoders, an unsigned/HMAC JWT builder (algorithm select, header and
+payload JSON, password-style key field) and a regex tester with match
+offsets/groups and per-entry counts. Every result readout is capped at 12 rows
+with an omitted note, missing-input and invalid-JSON guards surface inline
+status/text, and the JWT signing key is never echoed, logged or left in the
+DOM after a successful build. Nothing is requested, stored or executed outside
+the in-memory API helpers, no secret/key material is rendered, and no
+filesystem, clock, network or model call runs. Command palette entries
+`wbcatalog`/`wbdict`/`wbencode`/`wbjwt`/`wbregex` dispatch the same buttons.
+
+Tests: `tests/test_fuzz_workbench.py` asserts the static UI/palette contract,
+bounded readout wiring and non-disclosure boundary, and
+`tests/e2e/test_fuzz_workbench_ui.py` drives catalog, dictionary, encoder, JWT
+(key non-disclosure) and regex flows plus missing/invalid guards in headless
+Chromium.
+
+## Next up — OpenAPI import UI card
+
+Exploit → **Fuzz lab**'s OpenAPI targets card now renders the existing offline
+`POST /api/openapi/import` result as a native card: the spec paste box and
+optional base-URL override feed bounded `oa-target-row` method/URL rows (at
+most 12) with auth, deprecated and unresolved flags, a per-row plus aggregated
+`oa-mutations` mutation-point readout, and an omitted-target note. Missing
+specs and invalid specs surface inline status/text, and raw spec text, body
+templates, operation summaries, tags and example values are never rendered.
+No fetch, socket, process, file read, clock, model or ledger runs in the
+browser or API path. Command palette entry `oaspec` dispatches the same
+button.
+
+Tests: `tests/test_openapi_import.py` asserts the static UI/palette contract,
+bounded-row and mutation readout wiring and non-disclosure boundary, and
+`tests/e2e/test_openapi_ui.py` drives the paste import, base override,
+omitted-row cap, secret non-disclosure and missing/bad-spec guards in headless
+Chromium.
+
+## Next up — Nmap XML import UI card
+
+Recon → **Nmap XML import** now wires the existing offline nmap `-oX` import
+endpoints into a native card: an `nmap-import-xml` paste box, an
+`nmap-import-file` picker, an **Import XML** button and compact status/readout.
+Pasted XML posts to `POST /api/engagement/{id}/nmap/import`; a chosen file
+posts multipart to `.../nmap/import/upload`. The readout shows parsed host,
+added asset/service and skipped out-of-scope/down counts plus bounded
+skipped-host rows (at most 12), with missing-XML and invalid-XML errors
+surfaced inline. Raw XML, service product/version strings and other supplied
+fields are never rendered, and no nmap process, network, file read or clock
+runs in the browser or API path. Command palette entry `nmapimport` dispatches
+the same button.
+
+Tests: `tests/test_nmap_import.py` asserts the static UI/palette contract and
+non-disclosure boundary, and `tests/e2e/test_nmap_import_ui.py` drives the
+paste import, file upload, skipped-host readout, secret non-disclosure and
+missing/bad-XML guards in headless Chromium.
+
+## Next up — Engagement snapshot diff UI card
+
+Recon → **Engagement snapshot diff** now wires the existing offline
+`POST /api/engagement/snapshot-diff` and
+`POST /api/engagement/snapshot-diff/digest` endpoints into a native card: two
+snapshot JSON paste boxes (`snapshot-diff-before`/`snapshot-diff-after`),
+**Diff snapshots** and **Digest (.md)** buttons plus a compact status/readout.
+Inputs are validated client-side (JSON objects required) before the request.
+The diff readout shows the changed flag, summary counts for hosts, services,
+findings, verified credentials and objectives, attack-path count/score deltas,
+and bounded added/removed host and finding rows. The digest action downloads
+`h4k-snapshot-diff.md` and shows the same counts. Raw snapshot fields,
+attempts, access rows and credential material are never rendered, and nothing
+is stored, read from the clock, fetched over the network or ran through a
+model. Command palette entries `snapshotdiff` and `snapshotdiffdigest`
+dispatch the same buttons.
+
+Tests: `tests/test_engagement_snapshot_diff.py` asserts the static
+UI/palette contract and non-disclosure boundary, and
+`tests/e2e/test_engagement_snapshot_diff_ui.py` drives the diff/digest card,
+summary rows, secret non-disclosure and bad-JSON/missing-side guards in
+headless Chromium.
+
+## Next up — Docker socket guard UI card
+
+Exploit → **Container surfaces** now completes the offline Docker socket guard
+card: alongside the host label and **Audit socket** button, an optional
+`dg-snapshot` paste box accepts an exposure snapshot (sockets, docker-group
+membership, `DOCKER_HOST`/TLS, daemon listeners) and is validated client-side
+(JSON object required) before `POST /api/docker/guard`. The compact readout
+shows the 0-100 score, guarded/finding/severity counts, reachable-socket count,
+ledger/sandbox state and static finding rows (severity, kind, CWE and hardening
+policy). Supplied snapshot values, `DOCKER_HOST` userinfo and evidence are
+never rendered, and nothing opens a daemon socket, calls the daemon API or
+writes files. Command palette entry `dockerguard` dispatches the same button.
+
+Tests: `tests/test_docker_guard.py` asserts the static UI/palette contract
+without leaking raw snapshot fields, and `tests/e2e/test_docker_guard_ui.py`
+drives the snapshot card, score/policy readout, credential non-disclosure and
+bad-JSON/array guards in headless Chromium.
+
+## Next up — Cache deception + host-header audit UI card
+
+Recon → **Cache deception + host-header audit** now wires the existing offline
+`POST /api/source/cache-host-audit` endpoint into a native card: ledger host
+label, expected origin URL, extra allowed hosts (comma or newline separated),
+and JSON paste boxes for cache-deception and host-header observations plus
+**Audit cache + host headers**. The compact readout shows risk score/band,
+finding and per-section observation counts, ledger/sandbox state, and static
+finding rows (severity, kind, title). Operator-supplied targets, headers, body
+flags and evidence are never rendered, and nothing is requested, written or
+sent. Operator-supplied rows are validated client-side (JSON array required, at
+least one section) before any request. Command palette entry `cachehostaudit`
+dispatches the same button.
+
+Tests: `tests/test_cache_host_pack.py` asserts the static UI/palette contract
+and `tests/e2e/test_cache_host_ui.py` drives the card, readout and bad-JSON/
+empty-payload guards in headless Chromium.
+
+## Next up — NTLM relay lab plan UI card
+
+Recon → **NTLM relay lab plan** now wires the existing offline, receipt-only
+NTLM relay lab plan directly: lab interface, domain, DC IP, ledger host label,
+explicit relay targets (comma or newline separated), and per-step timeout
+inputs plus **Build relay plan**. The compact readout shows interface/domain/DC,
+target/step/cancel-command/issue counts, receipt-only execution state
+(`not executed · sent 0`), cancellation commands, per-step argv rows
+(`mitm6`, `impacket-ntlmrelayx`, `impacket-secretsdump`) and lab-escape issue
+rows. The action calls the existing offline `POST /api/source/ntlm-relay-plan`
+endpoint; nothing is started, written or sent, and credential material is never
+accepted or rendered (secretsdump argv keeps its `<RELAYED_ACCOUNT>` placeholder).
+Missing domain or targets are rejected client-side before any request.
+Command palette entry `ntlmrelay` dispatches the same button.
+
+Tests: `tests/test_ntlm_relay_plan.py` asserts the static UI/palette contract
+and `tests/e2e/test_ntlm_relay_ui.py` drives the card, argv/receipt readout and
+missing-domain/targets guards in headless Chromium.
+
+## Next up — Evidence locker Markdown digest
+
+`POST /api/source/evidence-locker/digest` renders a saved offline
+evidence-locker result (the `POST /api/source/evidence-locker` envelope, raw
+JSON text, a content envelope or `None`) as a bounded, pastable Markdown
+handoff. It accepts an optional `label` and returns `markdown`, `filename`
+(`h4k-evidence-locker.md`), `label`, `as_of`, `engagement_id`, `summary`
+(evidence items/bytes, ledger and custody validity, hash mismatches, missing
+references, signer, attestation/import/kit states), normalized `ledger`,
+`custody`, `attestation`, `import` and `field_kit` sections, `skipped_rows`,
+`errors` and `read_only`. The digest whitelists only safe fields: evidence
+identifiers plus kind/SHA-256/bytes/collected date/sealed flag, ledger and
+custody verification results, attestation metadata, imported-bundle status and
+field-kit gaps — raw payloads, paths, descriptions, custodians, tags, custody
+event values, notes and stray credential fields are dropped, and cryptographic
+signing is always reported as false. Tables are deterministically sorted and
+capped at 40 rows, reported errors at 20, with omitted notes and malformed-row
+reporting. Invalid JSON/shape is 400 and schema violations 422. No filesystem
+write or read, payload, custody value, engagement store write, clock read,
+network call, model or credential material is involved.
+
+Tests: `tests/test_evidence_locker.py` covers the digest report/render helpers
+(whitelisting/no secret leak, integrity summary, imported bundle, field-kit
+gaps, determinism, escaping/row bounds, malformed rows, input shapes and
+validation) plus the HTTP route (200, read-only, 400/422).
+
+## Next up — Evidence locker UI card
+
+Recon → **Evidence locker** now wires the offline evidence locker directly:
+host, optional as-of date, field-kit item ids, evidence JSON and custody JSON
+paste boxes plus an optional air-gap bundle JSON box, and **Run evidence
+locker** (compact integrity readout: ledger/custody validity, hash mismatches,
+missing references, attestation, import verification and kit gaps). The action
+calls the existing offline `POST /api/source/evidence-locker` endpoint;
+nothing is written, uploaded, executed or sent, and raw payload, custody event
+or credential values are never rendered. Command palette entry `evidencelocker`
+dispatches the same button.
+
+Tests: `tests/test_evidence_locker.py` asserts the static UI/palette contract
+and `tests/e2e/test_evidence_locker_ui.py` drives the card, integrity readout
+and bad-JSON/empty guards in headless Chromium.
+
+## Next up — TLS certificate inventory UI card
+
+Recon → **TLS fingerprint** now wires the multi-host certificate inventory
+into a bounded card readout: a comma-separated `host[:port]` target list,
+**Cert inventory** (explicit opt-in handshake over those targets only) and
+**Digest (.md)** (downloads `h4k-tls-inventory.md`). The readout shows summary
+counts (hosts, ok/failed, leads, sandbox/ledger state) plus at most 12 entry
+rows with omitted count; it never renders certificate internals. The digest
+is generated purely offline from the last inventory result via
+`POST /api/tls/inventory/digest` — it never probes again, persists nothing,
+and refuses cleanly before an inventory run ("run cert inventory first").
+Command palette entry `tlsinvdigest` dispatches the same digest button
+(alongside existing `tls-inv`).
+
+Tests: `tests/test_cert_inventory.py` asserts the static UI/palette contract
+and `tests/e2e/test_tls_ui.py` drives the target list, inventory readout,
+offline digest download and no-inventory guard in headless Chromium.
+
+## Next up — AD domain audit UI card
+
+Recon → **AD domain audit** now exposes the offline AD domain audit directly:
+host and supplied krbtgt-age inputs, ADCS/tickets/replication-rights/LAPS/GPO
+JSON boxes, plus **Audit AD domain** (compact risk/finding/section readout with
+finding kinds only) and **Digest (.md)** (downloads `h4k-ad-domain-audit.md`).
+Both actions call the existing offline `POST /api/source/ad-domain-audit` and
+`POST /api/source/ad-domain-audit/digest` endpoints; nothing is contacted,
+executed, persisted or fetched, and passwords/cpasswords, raw GPO settings and
+credential values are never rendered. Command palette entries `addomainaudit`
+and `addomainauditdigest` dispatch the same buttons.
+
+Tests: `tests/test_ad_domain_pack.py` asserts the static UI/palette contract
+and `tests/e2e/test_ad_domain_ui.py` drives the card, readout, digest download
+and bad-JSON/empty guards in headless Chromium.
+
+## Next up — Asset inventory Markdown digest
+
+`POST /api/assets/digest` renders a saved asset-inventory export (the
+`GET /api/engagement/{id}/assets/export` envelope, raw CSV text, a per-host row
+list or `None`) as a bounded, pastable Markdown handoff. It accepts an optional
+`label` and returns `markdown`, `filename` (`h4k-asset-inventory.md`), host,
+verified-access, open-service, share and duplicate counts, `returned`,
+`truncated`, `skipped_rows`, `duplicates` and `read_only`. The digest whitelists
+only inventory columns (stray credential fields are dropped), keeps the CSV's
+verified-first/busiest/host ordering, escapes Markdown cells, caps the table at
+40 rows with an omitted note and reports malformed rows under a bounded
+section. No engagement store read/write, clock, network, model or credential
+material is involved; invalid input/shape is 400 and schema violations 422.
+
+Tests: `tests/test_asset_inventory.py` covers the digest report/render helpers
+(CSV envelope and row-list shapes, whitelisting/no credential leak, ordering,
+escaping/row bounds, duplicates/malformed rows, byte/row caps) plus the HTTP
+route (200, read-only, 400/422).
+
+## Next up — Finding workflow UI card
+
+Recon → **Finding workflow** now exposes the offline finding-workflow board
+directly: host and as-of inputs, findings JSON plus optional bulk operations
+and saved filters JSON, **Compute board** (compact summary with todo/doing/done
+counts, overdue badge, saved-filter counts, bulk changed/error counts and
+finding rows) and **Digest (.md)** (downloads `h4k-finding-workflow.md`). Both
+actions call the existing offline `POST /api/source/finding-workflow` and
+`POST /api/source/finding-workflow/digest` endpoints; nothing is persisted,
+fetched or executed, no wall clock is read, and raw comments/credential values
+are never rendered. Command palette entries `findingworkflow` and
+`findingworkflowdigest` dispatch the same buttons.
+
+Tests: `tests/test_finding_workflow.py` asserts the static UI/palette contract
+and `tests/e2e/test_finding_workflow_ui.py` drives the card, readout, digest
+download and bad-JSON/empty guards in headless Chromium.
+
+## Next up — Endpoint telemetry UI card
+
+Recon → **Endpoint telemetry** now exposes the offline endpoint-telemetry
+audit directly: host and staleness-window inputs, Sysmon config XML and events
+JSON boxes, Velociraptor artifacts, osquery and Wazuh agent rows, plus
+**Audit telemetry** (compact risk/finding/section-coverage readout with finding
+kinds only) and **Digest (.md)** (downloads `h4k-endpoint-telemetry.md`). Both
+actions call the existing offline `POST /api/source/endpoint-telemetry` and
+`POST /api/source/endpoint-telemetry/digest` endpoints; nothing is deployed,
+executed, queried, persisted or fetched, and raw config XML, evidence and
+credential values are never rendered. Command palette entries
+`endpointtelemetry` and `endpointtelemetrydigest` dispatch the same buttons.
+
+Tests: `tests/test_endpoint_telemetry.py` asserts the static UI/palette
+contract and `tests/e2e/test_endpoint_telemetry_ui.py` drives the card,
+readout, digest download and bad-JSON/empty guards in headless Chromium.
+
+## Next up — Session recon UI card
+
+Pivot → **Session recon** now exposes the offline post-exploit recon pack
+directly: host/platform inputs, six section text boxes
+(`sysinfo`/`getuid`/`env`/network/processes/persistence), a loot-labels JSON
+field (labels only, never secret values), **Analyze session** (compact
+identity/system/signal/finding readout) and **Digest (.md)** (downloads
+`h4k-session-recon.md`). Both actions call the existing offline
+`POST /api/source/session-recon` and `POST /api/source/session-recon/digest`
+endpoints; nothing is executed, persisted, stored or fetched, and raw section
+output, environment values and loot values are never rendered. Command palette
+entries `sessionrecon` and `sessionrecondigest` dispatch the same buttons.
+
+Tests: `tests/test_session_recon.py` asserts the static UI/palette contract and
+`tests/e2e/test_session_recon_ui.py` drives the card, readout, digest download
+and bad-JSON guard in headless Chromium.
+
+## Next up — Endpoint telemetry Markdown digest
+
+`POST /api/source/endpoint-telemetry/digest` renders a saved offline
+endpoint-telemetry audit (Sysmon lint, Velociraptor artifact plan,
+osquery/Wazuh agent status and coverage gaps) as a bounded, pastable Markdown
+handoff. The request accepts a saved `POST /api/source/endpoint-telemetry`
+result, raw JSON text, a content envelope or `None` via `audit`, plus an
+optional `label`, and returns `markdown`, `filename`
+(`h4k-endpoint-telemetry.md`), `label`, normalized `sysmon`/`velociraptor`/
+`osquery`/`wazuh`/`coverage` sections, finding counts, `summary`, `issue_count`,
+`issues`, `skipped_rows`, `errors` and `read_only`. The digest whitelists fields
+only (raw Sysmon XML, free-form finding evidence and stray credential fields
+are dropped), forces Velociraptor `executed` and summary `executed`/`deployed`
+false, recomputes severity counts and risk from the accepted findings, sorts
+findings severity-first, escapes Markdown table cells, caps lists and tables at
+40 rows and reported errors at 20 with omitted notes, and reports analysis
+issues and malformed rows under bounded sections. No deploy, collector, query,
+file read, socket, engagement store write, clock read, network call, model or
+credential material is involved; invalid JSON/shape is 400 and schema
+violations 422.
+
+Tests: `tests/test_endpoint_telemetry.py` covers the digest report/render
+helpers (whitelisting/no secret leak, counts, determinism, input shapes,
+escaping/row bounds, issues and malformed rows, bad input) plus the HTTP route
+(200, read-only, 400/422).
+
+## Next up — Session recon Markdown digest
+
+`POST /api/source/session-recon/digest` renders a saved offline session recon
+result as a bounded, pastable Markdown handoff. The request accepts a saved
+`POST /api/source/session-recon` result, raw JSON text, a content envelope or
+`None` via `recon`, plus an optional `label`, and returns `markdown`,
+`filename` (`h4k-session-recon.md`), `label`, `host`, `platform`, `summary`,
+`identity`, `system`, `network`, `processes`, `env`, section counts for
+`loot`/`signals`/`findings`/`timeline`, `issue_count`, `issues`, `skipped_rows`,
+`errors` and `read_only`. The digest whitelists fields only (identity, system
+facts, sorted network addresses/peers, process endpoint signals, environment
+variable names only and masked loot labels — loot values/passwords/secrets/
+tokens/hashes and stray credential fields are dropped), sorts rows
+deterministically, escapes Markdown table cells, caps tables and address/key
+lists at 40 rows with omitted notes, forces `executed`/`sent` false, and
+reports analysis issues and malformed input rows under bounded sections. No
+session, process, file read, socket, engagement store write, clock read,
+network call, model or secret value is involved; invalid JSON/shape is 400 and
+schema violations 422.
+
+Tests: `tests/test_session_recon.py` covers the digest report/render helpers
+(whitelisting/no secret leak, counts, determinism, input shapes, escaping/row
+bounds, issues and malformed rows, bad input) plus the HTTP route (200,
+read-only, 400/422).
+
+## Next up — AD domain audit Markdown digest
+
+`POST /api/source/ad-domain-audit/digest` renders a saved offline AD domain
+audit as a bounded, pastable Markdown handoff. The request accepts the saved
+`POST /api/source/ad-domain-audit` result (`{"findings": [...]}`), a bare
+finding list, raw JSON text, a content envelope or `None` via `audit`, plus an
+optional `label`, and returns `markdown`, `filename` (`h4k-ad-domain-audit.md`),
+`label`, `count`, `by_severity`, `by_category`, `risk_score`, `risk`,
+`sections` (ADCS templates/CAs, tickets, replication ACLs, LAPS records, GPOs),
+`issue_count`, `returned`, `truncated`, `skipped_rows` and `read_only`. The
+digest whitelists finding fields only (kind, title, severity, category, CWE,
+ATT&CK technique, bounded targets, detail and remediation — raw GPO settings,
+passwords, cpasswords and stray credential fields are dropped), sorts rows
+severity-first deterministically, escapes Markdown table cells, caps the table
+at 40 rows with an omitted note, and reports issues and malformed rows under
+bounded sections. No LDAP/SMB/nmap, file read, socket, engagement store write,
+clock read, network call, model or credential material is involved; invalid
+JSON/shape is 400 and schema violations 422.
+
+Tests: `tests/test_ad_domain_pack.py` covers the digest report/render helpers
+(whitelisting/no credential leak, severity/category/section counts, determinism,
+input shapes, escaping/row bounds, issues and malformed rows, bad input) plus
+the HTTP route (200, read-only, 400/422).
+
+## Next up — SMB share ledger delta UI card
+
+Recon → **SMB shares** now exposes the offline share-ledger delta and its
+Markdown retest digest directly: two JSON snapshot file pickers
+(`smb-delta-before`/`smb-delta-after`), **Diff snapshots** (counts of added,
+removed and access-changed shares plus a short row preview) and **Delta
+digest (.md)** (downloads `h4k-shares-delta.md` with the same counts). Both
+actions call the existing offline `POST /api/smb/shares/delta` and
+`POST /api/smb/shares/delta/digest` endpoints; no store write, clock,
+network or credential material is involved. Command palette entries
+`sharesdelta` and `sharesdeltadigest` dispatch the same buttons.
+
+Tests: `tests/test_smb_shares.py` asserts the static UI/palette contract and
+`tests/e2e/test_smb_ui.py` drives the file pickers, delta readout and digest
+download in headless Chromium.
+
+## Next up — TLS certificate inventory Markdown digest
+
+`POST /api/tls/inventory/digest` renders a saved TLS certificate inventory as a
+bounded, pastable Markdown handoff. The request accepts the saved
+`POST /api/tls/inventory` result (`{"entries": [...]}`), a bare entry list, raw
+JSON text, a content envelope or `None` via `inventory`, plus an optional
+`label`, and returns `markdown`, `filename` (`h4k-tls-inventory.md`), `label`,
+`count`, `hosts`, `ok`, `failed`, `lead_count`, `lead_levels`, `self_signed`,
+`returned`, `truncated`, `skipped_rows` and `read_only`. The digest whitelists
+certificate/lead fields only (host, port, status, TLS version/cipher/bits,
+subject/issuer CN, self-signed, not-after, fingerprint and bounded leads —
+stray credential or token fields are dropped), sorts rows deterministically,
+escapes Markdown table cells, caps the table at 40 rows with an omitted note,
+and reports malformed rows under a bounded skipped-rows section. No live
+handshake, engagement store write, clock read, network call or credential
+material is involved; invalid JSON/shape is 400 and schema violations 422.
+
+Tests: `tests/test_cert_inventory.py` covers the digest report/render helpers
+(whitelisting/no credential leak, lead levels, determinism, input shapes,
+escaping/row bounds, malformed rows and bad input) plus the HTTP route (200,
+read-only, 400/422).
+
+## Next up — SMB share ledger delta Markdown digest
+
+`POST /api/smb/shares/delta/digest` renders the offline SMB share-ledger delta
+as a bounded, pastable Markdown retest handoff. It accepts the same
+`{before, after}` bodies as `POST /api/smb/shares/delta` (row lists,
+`shares`/`rows` envelopes, raw JSON text, content envelopes or `None`) and
+returns `markdown`, `filename` (`h4k-shares-delta.md`), `changed`,
+`before_shares`, `after_shares`, `count_delta`, `added_count`, `removed_count`,
+`access_changed_count`, `unchanged_count`, `returned`, `truncated`,
+`error_count` and `read_only`. The digest shows per-side counts and the delta,
+whitelisted added/removed tables (host, share, type, stored access, normalized
+flags, comment) and an access-changed table (`before`/`after` access and
+flags), escaping Markdown table cells, capping each table at 40 rows with an
+omitted note, and reporting duplicate counts/keys and bounded skipped-row
+errors. Credential fields are never echoed; no store, clock, network or model
+is touched. Invalid JSON/shape is 400 and schema violations 422.
+
+Tests: `tests/test_smb_shares.py` covers digest rendering (counts, tables,
+whitelisting/no credential leak, determinism), unchanged/empty snapshots,
+escaping/row bounds and duplicate/skipped-row reporting, plus the HTTP route
+(200, read-only, 400/422).
+
+## Next up — Attack-surface Markdown digest
+
+`GET /api/engagement/{id}/attack-surface/digest` renders the stored per-host
+0-100 attack-surface ranking as a bounded, read-only Markdown handoff. It
+returns `markdown`, `filename` (`h4k-attack-surface-<id>.md`), `count`,
+`scored`, `top`, `top_score`, `bands`, `returned`, `truncated` and
+`read_only`. Rows are ranked by score then host, whitelist only host,
+hostname, OS, score/band, open-service count, verified-access and crown-jewel
+flags plus named factors with points/details, escape Markdown table cells, cap
+at 40 rows with an omitted note, and report malformed rows without failing.
+No credential fields, store writes, live calls or clock are involved; an
+unknown engagement is 404.
+
+Tests: `tests/test_attack_surface.py` covers digest building/rendering
+(ordering, escaping, whitelisting/no credential leak, determinism, summary
+bands/access/crown jewels), empty/truncated/malformed rows and filename
+sanitization; `tests/test_engagement_api.py` covers the HTTP route (content,
+summary, read-only ranking, 404).
+
+## Next up — SMB share ledger delta
+
+`POST /api/smb/shares/delta` compares two stored SMB share-ledger snapshots
+entirely offline. Each side may be a share-row list, a saved
+`GET /api/engagement/{id}/shares` envelope (`{"shares": [...]}`), a ledger
+digest report (`{"rows": [...]}`), raw JSON text, a content envelope or `None`
+for an empty side. Shares are keyed by case-insensitive `(host, share)`:
+
+- `added`: shares only in `after` (whitelisted host, share, type, comment,
+  stored access and normalized flags);
+- `removed`: shares only in `before`;
+- `access_changed`: shares in both whose normalized read/write/no-access/
+  unknown flags changed (`before_flags` / `after_flags` + raw access strings);
+- full `added_count` / `removed_count` / `access_changed_count` /
+  `unchanged_count` / `count_delta`, per-side duplicate counts, bounded
+  malformed-row errors and `read_only: true`.
+
+Output lists are capped at 200 rows (full counts and `returned`/`truncated`
+remain in the report). Snapshots are bounded to 2 MiB / 5000 rows; invalid
+JSON or shape is 400 and schema violations 422. Credential fields on input
+rows are never read or echoed, and no store, clock, network or model is
+touched.
+
+Tests: `tests/test_smb_shares.py` covers added/removed/access-changed rows,
+flag normalization, case-insensitive keys, whitelisting/no credential leak,
+envelopes/JSON/empty inputs, duplicates/malformed/bounded rows, size/row caps,
+determinism and the HTTP route (200, read-only ledger, 400/422).
+
+## Next up — SMB share ledger Markdown digest
+
+`GET /api/engagement/{id}/shares/digest` renders the engagement's stored SMB
+share ledger as a bounded, read-only Markdown handoff. It returns `markdown`,
+`filename` (`h4k-shares-<id>.md`), `count`, `host_count`, normalized access
+counts (`readable`/`writable`/`no_access`/`unknown`), `returned`, `truncated`
+and `read_only`. Rows are deterministic (host/share sorted), whitelist only
+host, share, type, stored access, normalized access flags, comment and
+first-seen, escape Markdown table cells, cap at 40 rows with an omitted note
+and report malformed rows without failing. Access strings classify into
+`read`, `write`, `no_access` or `unknown`. No credential fields, store writes,
+live calls or clock are involved; an unknown engagement is 404. The Recon SMB
+card gains a "Ledger digest (.md)" button + palette entry.
+
+Tests: `tests/test_smb_shares.py` covers access flag classification, pure
+digest building/rendering (sorting, escaping, whitelisting/no credential leak,
+determinism), empty/truncated/malformed rows, filename sanitization and the
+HTTP route (200 content/summary, read-only ledger, 404).
+
+## Next up — NTLM relay lab plan
+
+`POST /api/source/ntlm-relay-plan` finishes the old `ad_tools.relay_chain`
+stub as an offline, receipt-only lab plan. The operator supplies the interface,
+target domain, DC IP and explicit relay targets (`smb://host[:port]`,
+`ldaps://host`, `{scheme, host, port}`, IPv4/IPv6/hostnames, sorted/deduped);
+h4k validates them and returns:
+
+- `steps`: deterministic argv for `mitm6`, `impacket-ntlmrelayx` and
+  `impacket-secretsdump`, each with requirements, timeout and cancel signal.
+- `artifacts`: the rendered ntlmrelayx target file (content only, `written:
+  false`) and `cancel`: per-step SIGINT commands plus cleanup guidance.
+- `execution`: `mode: receipt-only`, `executed: false`, `sent: 0`,
+  `operator_started: false`; `RelayRunner.start/cancel` are receipt-only stubs
+  that never execute, write or send anything.
+- `issues`: public IP targets/DCs are HIGH lab-escape findings; with
+  `engagement_id` they are ledgered on `host` scope-enforced (out-of-scope
+  reported, not stored).
+
+Credential material is never accepted, echoed or stored (secretsdump carries
+placeholders). `ad_tools.relay_chain` now delegates to the plan instead of
+launching mitm6/BloodHound. Sandbox returns a canned plan; no process, file,
+socket, clock, model or dataset is touched.
+
+Tests: `tests/test_ntlm_relay_plan.py` covers argv/target normalization,
+cancellation, validation edges, public-target issues/ledger dedupe, the
+receipt-only runner, `ad_tools.relay_chain` delegation and the HTTP contract
+(200/400/404, sandbox, secret-input non-echo, scope-enforced ledger).
+
+## Next up — offline snapshot diff Markdown digest
+
+The offline engagement snapshot diff now renders as a bounded Markdown handoff.
+`POST /api/engagement/snapshot-diff/digest` takes the same
+`before`/`after`/`before_paths`/`after_paths` body as
+`POST /api/engagement/snapshot-diff` and returns:
+
+- `markdown`: from/to labels and change status, summary counts, bounded
+  added/removed/changed tables for hosts (OS/vendor/technology changes),
+  services, findings, verified credentials (account + service only) and
+  objectives, plus attack-path count, score and foothold deltas, with
+  pipes/backticks escaped for safe pasting.
+- `filename` (`h4k-snapshot-diff.md`) plus `changed`, `from`, `to`, `summary`
+  and `paths`.
+- Identical input always renders byte-identical Markdown.
+
+Pure and offline: no engagement store, clock, network, model or password
+copying. Malformed snapshots/JSON/path summaries are 400, schema violations
+422.
+
+Tests: `tests/test_engagement_snapshot_diff.py` covers the digest content
+(every added/removed/changed section, path deltas, escaping), unchanged/empty
+sides, row bounds and determinism, the HTTP contract (200/400/422) and that the
+digest route never touches the engagement store or leaks passwords.
+
+## Next up — finding workflow board Markdown digest
+
+The offline finding-workflow board now renders as a bounded Markdown handoff.
+`POST /api/source/finding-workflow/digest` takes the same operator-supplied
+`findings`/`operations`/`filters`/`as_of` body as
+`POST /api/source/finding-workflow` and returns:
+
+- `markdown`: as-of date and summary counts (findings, to-do/doing/done,
+  overdue active, suppressed, unassigned, saved filters), the three board
+  columns in severity/due-date order with bounded rows (40 per column, omitted
+  counts named), the overdue active list in the same order and a saved-filter
+  summary with criteria, with pipes/backticks escaped for safe pasting.
+- `filename` (`h4k-finding-workflow.md`) plus `as_of`, `findings`,
+  `by_status`, `overdue`, `suppressed`, `unassigned`, `filters`,
+  `changed_findings` and `sandbox`.
+- Identical input always renders byte-identical Markdown.
+
+Pure and offline: nothing is persisted, ledgered or read from the engagement
+store (an `engagement_id` in the body is ignored), and no wall clock, network
+or model is used. Missing input or invalid workflow fields are 400, schema
+violations 422. Sandbox mode returns the canned board's digest.
+
+Tests: `tests/test_finding_workflow.py` covers the digest content (board
+columns and ordering, overdue list, saved-filter summary, escaping), empty
+sections and row bounds, determinism, the HTTP contract (200/400/422) and that
+the digest route never opens an engagement store.
+
+## Next up — offline engagement snapshot diff
+
+Two exported engagement snapshots can now be compared entirely offline.
+`POST /api/engagement/snapshot-diff` takes two sides as
+`GET /api/engagement/{id}/export` snapshot objects, raw JSON text, content
+envelopes or `None` for an empty snapshot, plus optional path summaries
+(`{"summary": {"paths", "best_score", ...}}` or the flat form; an embedded
+snapshot `paths` object is also honored), and returns:
+
+- the same added/cleared/changed sections as the live compare endpoint: hosts
+  (now with OS/vendor/technology `changed` rows), services, findings, verified
+  credentials (account + service only) and objectives, plus attack-path count,
+  score and foothold deltas.
+- `changed` plus bounded `from`/`to` labels, deterministic sorted output and
+  strict snapshot validation (format `h4k-engagement`, version 1, list/object
+  section shapes, 2 MiB / 5000-row caps).
+
+Pure and offline: no engagement store, clock, network, model or password
+copying. Malformed snapshots/JSON/path summaries are 400, schema violations
+422.
+
+Tests: `tests/test_engagement_snapshot_diff.py` covers offline parity with the
+live diff engine, added/cleared/changed sections and changed hosts, password
+safety, identical/empty sides, raw JSON/envelope/embedded-path inputs, bounded
+validation rejections, real export round-trips, the HTTP contract
+(200/400/422) and that the route never touches the engagement store.
+
+## Next up — findings JSON delta Markdown digest
+
+The schema-versioned findings JSON delta now renders as a compact Markdown
+retest handoff. `POST /api/findings/json-delta/digest` takes the same raw JSON
+/ export-document / content-envelope `before`/`after` sides as
+`POST /api/findings/json-delta` and returns:
+
+- `markdown`: per-side finding counts and schema version plus delta, severity,
+  suppression and re-score movement tables (native JSON values rendered as
+  `true`/`false`/`null`/JSON), bounded added/fixed/changed tables (40 rows per
+  section, omitted counts named), duplicate counts and skipped-row errors, with
+  pipes/backticks escaped for safe pasting into a report.
+- `filename` (`h4k-findings-json-delta.md`) plus `changed`, `added_count`,
+  `fixed_count`, `changed_count`, `severity_changes_count`,
+  `suppression_changes_count`, `rescore_changes_count` and `count_delta`.
+- Identical input always renders byte-identical Markdown.
+
+Pure and offline: no engagement store, clock, network, password or model.
+Malformed documents and wrong schema/kind/shapes are 400, schema violations
+422. Recon → Suppress gains a "Digest (.md)" button next to "Diff JSON" and a
+palette entry (`findingsjsondeltadigest`).
+
+Tests: `tests/test_findings_json_delta.py` covers the digest content
+(severity/suppression/re-score movement, unchanged and empty exports), row
+bounds, escaping, duplicates and truncated errors, determinism, the HTTP
+contract (200/400/422) and UI wiring.
+
+## Next up — asset inventory delta Markdown digest
+
+The asset-inventory CSV delta now renders as a compact Markdown retest
+handoff. `POST /api/assets/csv-delta/digest` takes the same raw CSV /
+export-envelope `before`/`after` sides as `POST /api/assets/csv-delta` and
+returns:
+
+- `markdown`: per-side host counts and delta, verified-access movement,
+  bounded added/removed/changed tables (40 rows per section, omitted counts
+  named), duplicate counts and skipped-row errors, with pipes/backticks
+  escaped for safe pasting into a report.
+- `filename` (`h4k-assets-delta.md`) plus `changed`, `added_count`,
+  `removed_count`, `changed_count`, `verified_access_changes_count` and
+  `count_delta`.
+- Identical input always renders byte-identical Markdown.
+
+Pure and offline: no engagement store, clock, network, password or model.
+Malformed sides and a missing host column are 400, schema violations 422.
+Score → Asset inventory gains a "Digest (.md)" button next to "Diff exports"
+and a palette entry (`assetsdeltadigest`).
+
+Tests: `tests/test_asset_inventory_delta.py` covers the digest content
+(movement, unchanged exports), row bounds, escaping, duplicates and truncated
+errors, determinism, the HTTP contract (200/400/422) and UI wiring.
+
+## Next up — findings delta Markdown digest
+
+The findings CSV delta now renders as a compact Markdown retest handoff.
+`POST /api/findings/csv-delta/digest` takes the same raw CSV / export-envelope
+`before`/`after` sides as `POST /api/findings/csv-delta` and returns:
+
+- `markdown`: per-side finding counts and delta, severity movement, bounded
+  added/fixed/changed tables (40 rows per section, omitted counts named),
+  duplicate counts and skipped-row errors, with pipes/backticks escaped for
+  safe pasting into a report.
+- `filename` (`h4k-findings-delta.md`) plus `changed`, `added_count`,
+  `fixed_count`, `changed_count`, `severity_changes_count` and `count_delta`.
+- Identical input always renders byte-identical Markdown.
+
+Pure and offline: no engagement store, clock, network, password or model.
+Malformed sides and missing key columns are 400, schema violations 422.
+Recon → Suppress gains a "Digest (.md)" button next to "Diff exports" and a
+palette entry (`findingsdeltadigest`).
+
+Tests: `tests/test_findings_delta.py` covers the digest content (movement,
+unchanged exports), row bounds, escaping, duplicates and truncated errors,
+determinism, the HTTP contract (200/400/422) and UI wiring.
+
+## Next up — asset inventory delta
+
+The asset inventory CSV export is now diffable for retest handoffs.
+`POST /api/assets/csv-delta` compares two saved exports entirely offline:
+
+- Accepted sides are raw asset-inventory CSV text, the
+  `GET /api/engagement/{id}/assets/export` envelope (`{"content": "..."}`) or
+  `None` for an empty export. A row is keyed by `host`; missing key columns,
+  malformed CSV, bad side shapes, over-cap input (2 MiB / 5000 rows) and schema
+  violations are 400/422.
+- Hosts only in `after` are **added**, hosts only in `before` are **removed**
+  and hosts in both with any changed column (open services/ports, service
+  class, verified access, share count, …) are **changed** with per-column
+  before/after values. A separate `verified_access_changes` list calls out
+  access gains/losses.
+- Counts (`added_count`, `removed_count`, `changed_count`, `unchanged_count`,
+  `count_delta`), per-side duplicate hosts and bounded per-row errors keep the
+  result auditable. Malformed and duplicate rows are reported, never fatal.
+
+It is pure and offline: no engagement store, clock, network, password or model.
+Score → Asset inventory gains two CSV file pickers, a "Diff exports" button and
+a palette entry (`assetsdelta`).
+
+Tests: `tests/test_asset_inventory_delta.py` covers added/removed/changed/
+unchanged classification, export envelopes and raw text, empty sides, missing
+host/malformed/shape rejection, BOM handling, field unions, verified-access
+movement, duplicates, malformed rows, error capping, byte/row caps,
+deterministic sorted output, the HTTP contract (200/400/422) and UI wiring.
+
+## Next up — findings JSON delta
+
+The serialized findings JSON export is now diffable for retest handoffs.
+`POST /api/findings/json-delta` compares two saved exports entirely offline:
+
+- Accepted sides are raw findings JSON text, the saved
+  `GET /api/engagement/{id}/vulns/export?fmt=json` document/result envelope, an
+  object carrying the saved `content` string, or `None` for an empty export.
+  Documents must declare `schema_version: 1`, `kind: "h4k.findings"` and a
+  `findings` list; malformed JSON, wrong schema/kind and bad shapes are 400.
+- Rows are keyed by `(host, finding)`. Rows only in `after` are **added**, rows
+  only in `before` are **fixed** (the retest convention — the supplied exports
+  are the only evidence), and rows in both with any changed field are
+  **changed** with per-field before/after values as native JSON types. Field
+  unions are compared, so a newer export gaining the suppression or re-score
+  fields reports a change; a separate `severity_changes` list calls out score
+  movement.
+- Counts (`added_count`, `fixed_count`, `changed_count`, `unchanged_count`,
+  `count_delta`), per-side duplicates and bounded per-row errors keep the
+  result auditable. Malformed and duplicate rows are reported, never fatal;
+  2 MiB / 5000-row caps are rejected.
+
+It is pure and offline: no engagement store, clock, network, model or password.
+Recon → Suppress gains two JSON file pickers, a "Diff JSON" button and a palette
+entry.
+
+Tests: `tests/test_findings_json_delta.py` covers added/fixed/changed/unchanged
+classification, native suppression/re-score preservation, envelopes and raw
+text, empty sides, schema/kind/shape rejection, field unions, severity
+movement, duplicates, malformed rows, error capping, byte/row caps,
+deterministic sorted output, the HTTP contract (200/400/422) and UI wiring.
+
+## Next up — retention plan Markdown digest
+
+A prune decision should be attachable to a report without pasting a JSON
+envelope. `POST /api/corpus/retention/digest` now renders the read-only
+retention plan as a short Markdown keep/drop digest entirely offline:
+
+- Same inputs as `POST /api/corpus/retention`: a `GET /api/corpus` manifest
+  envelope or bare entry list (omitting `manifest` plans against the live
+  corpus), `max_entries` / `max_bytes` caps and `order` (`oldest` drops oldest
+  first and keeps newest; `newest` the reverse). At least one cap is required
+  (400); bad caps/orders/manifest shapes are 400 and schema violations 422.
+- The digest carries eviction order and caps, before/kept/dropped seed+byte
+  totals, bytes freed, over-cap entry/byte totals, a read-only reminder,
+  bounded dropped rows (40 max, with SHA, size, reason, byte overflow and
+  name), duplicate counts and skipped-row errors. Names and errors are
+  Markdown-safe (pipes escaped, backticks replaced).
+- `changed`, `freed_bytes`, `dropped_count`, `kept_count` and the default
+  filename `h4k-corpus-retention.md` come back alongside the Markdown so a
+  caller can branch without parsing text. The endpoint never reads a seed
+  blob, deletes anything, writes the store or touches the network/clock/model,
+  and identical plans render byte-identical Markdown.
+- The Fuzz-lab corpus card gains a "Retention digest (.md)" button and palette
+  entry that render the digest into the output pane.
+
+Tests: `tests/test_corpus_retention.py` covers caps/totals/drop rows, unchanged
+plans, order/duplicates/skipped/truncated errors, row bounds, Markdown escaping,
+determinism and the HTTP contract (200/400/422) with `read_bytes`/
+`delete_entry` tripwires plus the UI wiring; `tests/e2e/test_corpus_ui.py`
+drives the button through the real browser.
+
+## Next up — HAR import to redacted fuzz seeds
+
+A browser capture should be a fuzz campaign starting point, not a pile of
+requests to hand-copy — and never a credential leak. `POST /api/har/import` now
+turns an operator-supplied HAR export into deterministic, deduped HTTP request
+seeds entirely offline:
+
+- Parses HAR 1.2 JSON entries into sorted seeds with `method`, redacted `url`,
+  `host`, `path`, `content_type`, a safe `headers` allowlist (`accept`,
+  `accept-language`, `cache-control`, `content-type`, `origin`, `pragma`,
+  `user-agent`, `x-requested-with`), a redacted `body` template and a stable
+  `sha256` dedup key. Identical requests collapse and are counted in
+  `duplicates`; malformed/non-http(s) entries are skipped with bounded,
+  index-only `issues` that never echo URLs or values.
+- Credential material is scrubbed before return: `Cookie`/`Authorization` and
+  other sensitive headers are dropped (names reported only), URL userinfo and
+  fragments are stripped, sensitive query/form/JSON fields become `[REDACTED]`,
+  and common Bearer/Basic/JWT/key=value shapes in raw bodies are redacted.
+  Secret values are never echoed in seeds, summaries or issues.
+- `max_seeds` (1-500, default 100) caps returned seeds with honest
+  `omitted`/`truncated` counts; empty/bad input is a 400 and schema violations
+  are a 422. Nothing is replayed, fetched, stored or ledgered.
+- The Fuzz-lab gains a "HAR seeds" row + palette entry (`harspec`) that renders
+  the seed summary and a short preview.
+
+Tests: `tests/test_har_import.py` covers JSON/form/raw redaction, header
+allowlist and sanitization, URL userinfo/fragment/query redaction,
+dedup/sorting determinism, body/deep caps, bounded skipped-entry issues,
+input validation, the HTTP contract (200/400/422) and the UI wiring;
+`tests/e2e/test_har_ui.py` drives the button through the real browser.
+
+## Next up — corpus retention plan
+
+A growing fuzz campaign needs to know what a prune *would* do before deleting
+anything. `POST /api/corpus/retention` now turns a corpus manifest plus
+`max_entries` / `max_bytes` caps into a deterministic, read-only keep/drop
+plan:
+
+- Accepts the `GET /api/corpus` envelope or a bare entry list (same shapes as
+  `/api/corpus/diff`); omitting `manifest` plans against the live corpus.
+  Entries are deduplicated by SHA (duplicates counted separately), ordered
+  chronologically by `created` with a SHA tie-break, and malformed rows are
+  skipped with bounded `errors`.
+- `order="oldest"` (default) evicts the oldest entries first and keeps the
+  newest; `order="newest"` keeps the oldest. The entry cap is applied first,
+  then the byte cap in the same keep-priority order. Each dropped row carries
+  its `reason` (`max_entries` / `max_bytes`) and, for byte drops, the
+  `overflow_bytes` it would have caused; the plan also reports `kept`,
+  `dropped`, `freed_bytes`, `over_cap` entry/byte totals and `read_only: true`.
+- The route requires at least one cap (400) and rejects bad caps, orders or
+  manifest shapes (400, schema 422). It never reads a seed blob and never
+  deletes anything.
+- The Fuzz-lab corpus card gains cap inputs, an eviction-order select, a
+  "Retention plan" button and a palette entry that renders the plan text.
+
+Tests: `tests/test_corpus_retention.py` covers both eviction orders,
+same-timestamp determinism, entry/byte/combined caps, zero caps, overflow
+naming, duplicate/skipped rows, validation, the HTTP contract (200/400/422)
+with `read_bytes`/`delete_entry` tripwires, and the UI wiring;
+`tests/e2e/test_corpus_ui.py` drives the button through the real browser.
+
+## Next up — serialized findings JSON export
+
+Downstream tooling should not have to scrape the CSV handoff to read effective
+findings. `GET /api/engagement/{id}/vulns/export?fmt=json` now returns the same
+effective findings view (live suppressions and newest CVSS re-score applied)
+as a schema-versioned JSON document:
+
+- The envelope and saved document carry `schema_version: 1`, `kind:
+  "h4k.findings"`, `include_suppressed`, `count` and a severity-first
+  `findings` list (critical → info, then host and finding). CSV stays the
+  default (`fmt=csv`); an unknown format is a 400.
+- Each row preserves the effective fields as native types: host, finding,
+  severity, CWE, numeric CVSS score + vector, boolean `suppressed` with live
+  suppression reason/expiry, boolean `rescored` with original severity, actor,
+  rationale and timestamp, plus module, reference and first-seen.
+- Rows are a fixed whitelist, not a raw store dump, so password or arbitrary
+  credential fields can never enter the export; `include_suppressed=false`
+  gives an active-only document just like the CSV. The returned `content` is
+  deterministic pretty-printed JSON and the filename is
+  `h4k-findings-<id>.json`.
+
+Recon → Suppress gains an "Export JSON" button and palette entry. The export
+remains read-only and offline: no store write, password, clock, network or
+model.
+
+Tests: `tests/test_findings_json.py` covers schema versioning, severity
+ordering and deterministic content, suppression/re-score fields, active-only
+filtering, whitelist/password non-leak, empty/malformed rows and odd scores,
+filename safety, the HTTP contract (200/400/404) and the UI wiring.
+
+## Next up — dedicated ffuf + WPScan endpoints
+
+ffuf and WPScan previously only ran inside the opt-in deepattack sweep. They
+are now explicit endpoints with curated defaults, scope enforcement and ledger
+output:
+
+- `POST /api/ffuf` and `POST /api/wpscan` reuse shared `ffuf_argv` / `wpscan_argv`
+  builders in `services/toolkit.py` (also used by the deepattack plan, so the
+  command lines cannot drift). ffuf defaults to the bundled `ffuf-words.txt`
+  curated list and a broad match-code set; WPScan defaults to JSON output and
+  curated `vp,vt,u` enumeration with passive plugin detection.
+- Targets are normalised/validated (http/https URL or bare host, no embedded
+  credentials). With `engagement_id`, the host must be in the engagement's
+  authorized CIDR scope **before** the tool runs (403 out-of-scope, 404 unknown
+  engagement); bad targets return 400. Discovered paths, plugin/theme
+  vulnerabilities, interesting findings and user enumeration are mapped to
+  deduped findings and ledgered on the target host.
+- Sandbox mode returns deterministic canned results without spawning a
+  process. The Recon Web assessment card gains ffuf and WPScan buttons with
+  palette entries.
+
+Tests: `tests/test_web_enum.py` covers argv builders, target normalisation,
+ffuf text/JSON and WPScan JSON/text parsing, ledger severity mapping, sandbox
+determinism, the HTTP contract (400/403/404/200), live-path parsing with a
+patched runner and the pre-run scope gate.
+
+## Next up — corpus growth digest
+
+A campaign can already diff two corpus manifests, but a write-up wants prose,
+not a JSON envelope. `POST /api/corpus/diff/digest` renders the same offline
+comparison as a short Markdown report:
+
+- Same inputs as `POST /api/corpus/diff`: `before` and/or `after` as a
+  `GET /api/corpus` envelope or a bare entry list; `after` defaults to the live
+  corpus manifest.
+- The digest carries per-side seed/byte totals and the deltas, bounded
+  added/removed/resized tables (40 rows per section), duplicate-row counts and
+  skipped-row errors — ready to paste into a report. Names and errors are
+  Markdown-safe (pipes escaped, backticks replaced).
+- `changed`, `count_delta` and `bytes_delta` come back alongside the Markdown
+  so a caller can branch without parsing the text. The default filename is
+  `h4k-corpus-digest.md`.
+- It reads only the computed diff: no seed blob, store, socket, file, clock or
+  model is touched, and identical manifests render byte-identical Markdown.
+
+The Fuzz-lab corpus card gains a "Digest (.md)" button (and a palette entry)
+that renders the digest into the output pane.
+
+Tests: `tests/test_corpus_diff.py` covers digest totals, added/removed/resized
+rows, unchanged/duplicate/error rendering, row bounds, Markdown escaping,
+determinism and the HTTP contract (200/400/422), including a `read_bytes`
+tripwire proving no seed bytes are read.
+
+## Next up — findings CSV delta
+
+Two exported findings CSVs are hard to compare by eye, and a retest handoff
+should show movement, not two spreadsheets. `POST /api/findings/csv-delta`
+compares them offline:
+
+- Accepts raw CSV text or the `GET /api/engagement/{id}/vulns/export` envelope
+  (`{"content": "..."}`) on each side; `None` is an empty export.
+- Rows are keyed by `(host, finding)`. Rows only in `after` are **new**, rows
+  only in `before` are **fixed** (the retest convention — the supplied exports
+  are the only evidence), and rows in both with any non-key column difference
+  are **changed** with per-column before/after values. A separate
+  `severity_changes` list calls out score movement.
+- Column sets do not have to match: the diff compares the union of non-key
+  columns, so a newer export gaining a column reports a change instead of
+  failing.
+- Counts (`added_count`, `fixed_count`, `changed_count`, `unchanged_count`,
+  `count_delta`), per-side duplicate keys and bounded per-row errors make the
+  result auditable. Duplicate and malformed rows are reported, never fatal;
+  an unusable side or over-cap input (2 MiB or 5000 rows) is a 400.
+
+It is pure and offline: no engagement store read, clock, network, model or
+password. Recon → Suppress gains two CSV file pickers and a "Diff exports"
+button plus a palette entry.
+
+Tests: `tests/test_findings_delta.py` covers added/fixed/changed/unchanged
+classification, envelopes, empty sides, column unions, severity movement,
+malformed and duplicate rows, error capping, byte/row caps, deterministic
+sorting and the HTTP contract (200/400/422), plus the UI wiring.
+
+## Next up — DNS mail-record hygiene
+
+A domain can have a perfect web posture and still let anyone send mail as it.
+SPF/DKIM/DMARC/CAA records are the usual blind spot, and checking them normally
+means a resolver detour. `POST /api/source/dns-mail-hygiene` audits records the
+operator already has, offline:
+
+- **SPF**: a missing record, duplicate `v=spf1` rows, `+all`/bare `all`
+  (CRITICAL — anyone may send), `?all`, `~all` and a missing `all` mechanism,
+  an ignored `redirect=` next to `all`, the deprecated `ptr` mechanism and more
+  than ten DNS-querying mechanisms (RFC 7208 `permerror`).
+- **DMARC**: a missing/duplicated policy, `v=DMARC1` not first, missing or
+  invalid `p=`, `none`/`quarantine` strength, a weaker `sp`, `pct` below 100 or
+  malformed, and no `rua` reporting address.
+- **DKIM**: no selectors supplied, a revoked key (empty `p=`), undecodable
+  base64, RSA keys under 1024 bits, a missing `v=DKIM1` tag and `t=y` testing
+  mode. Ed25519 keys are not size-checked.
+- **CAA**: no record set, or a set with no `issue`/`issuewild` property. An
+  `issue ";"` forbiddance is correctly *not* flagged.
+
+Record material never leaves the audit: findings name the domain, the check,
+the DKIM selector and counts — SPF includes, DMARC report addresses, CA values
+and DKIM public keys are never echoed or ledgered. It is pure parsing: no
+resolver, socket, file read, wall clock or model. Sandbox returns a canned
+result. With `engagement_id`, findings are recorded on the labeled host only
+when it is in scope (out-of-scope hosts are skipped and reported).
+
+Tests: `tests/test_dns_mail_hygiene.py` covers each SPF/DMARC/DKIM/CAA variant,
+severity ordering and score, record-value non-echo, flexible input
+normalisation (string or list records, selector maps), validation caps, deduped
+ledger mapping, sandbox determinism, the HTTP contract (400/404) and scope
+enforcement.
+
+## Next up — AFL++ persistent harness handoff
+
+A native target still wants AFL++'s coverage-guided engine, but moving between
+h4k's fuzzer and AFL++ meant hand-editing C and copying numbers out of a stats
+file. `POST /api/fuzz/afl` closes that gap offline:
+
+- **Harness**: renders a persistent-mode harness (`__AFL_FUZZ_INIT` /
+  `__AFL_INIT` / `__AFL_LOOP`) for a validated C identifier, plus the exact
+  `afl-clang-fast` compile argv and `afl-fuzz` run argv. Sanitizer is
+  `address` (default), `undefined` or `none`; env carries the matching
+  `AFL_USE_*` and abort-on-first-error runtime options. The notes are explicit
+  that the macros only exist under AFL++ and that `-m none` is there because
+  sanitizers reserve a large virtual address space.
+- **Stats**: parses a pasted AFL++ `fuzzer_stats` file into typed numbers
+  (execs done/sec, paths, unique crashes/hangs, cycles, run time), `bitmap_cvg`
+  and `stability` percentages, and verbatim extra keys. Malformed lines are
+  reported and bounded, never fatal; over-cap input is rejected. There is no
+  wall-clock read — AFL's own `run_time` is reported as given.
+- **Crash dedup**: folds supplied crash-file traces through the existing
+  `CrashRegistry`, so N crashing inputs become M distinct bugs. A trace makes a
+  confirmed bug; a row with only a signal stays an unconfirmed lead, exactly
+  like the built-in fuzzer. Rows are sorted by crash id for stable output.
+
+Nothing is compiled, executed, read from disk or sent over a network; sandbox
+returns canned stats when none are supplied. The Fuzz lab gains an "AFL++
+handoff" row (target, stats paste, crash-trace JSON) and a palette entry.
+
+Tests: `tests/test_afl_runner.py` covers harness rendering and validation,
+sanitizer variants, stats normalisation/percentage/extra keys, malformed and
+over-cap input, error capping, crash dedup vs distinct bugs, signal-only leads,
+bad rows, deterministic plans, the sandbox canned result, the HTTP contract
+(400/422) and the UI wiring.
+
+## Next up — findings CSV export
+
+The engagement store already computes *effective* findings (live suppressions
+applied, newest CVSS re-score applied), but handing that to a client meant
+copying it out of the console. This adds one read-only spreadsheet export:
+
+- `GET /api/engagement/{id}/vulns/export` returns the CSV content, row count,
+  column list and a stable download filename. Each row carries host, finding,
+  effective severity, CWE, effective CVSS score/vector, live suppression
+  reason + expiry, re-score audit fields (original severity, actor, time),
+  module, reference and first-seen.
+- Rows are severity-first (critical → info), then host and finding.
+- `include_suppressed=false` returns active findings only; the default keeps
+  hidden rows so the sheet explains *why* something is not in scope.
+- Cells that begin `=`, `+`, `-`, `@`, tab or carriage return are prefixed
+  with an apostrophe, so a banner or finding name from a scanned target cannot
+  execute as a spreadsheet formula. Embedded newlines are flattened.
+
+It is read-only and offline: no store write, password, clock, network or
+model. Recon → Suppress gains an "Export CSV" button plus a palette entry.
+
+Tests: `tests/test_findings_csv.py` covers severity ordering, the header
+contract, suppression/re-score columns, active-only filtering, formula and
+newline safety, empty/malformed input, filename safety, the HTTP contract
+(including a password tripwire) and the UI wiring. Service coverage is 100%.
+
+## Next up — corpus snapshot diff
+
+A fuzz campaign wants to show what it learned between runs without shipping
+the seeds themselves. `GET /api/corpus` already returns a manifest, so this
+adds a pure comparison:
+
+- `POST /api/corpus/diff` takes `before` and/or `after` — a `GET /api/corpus`
+  envelope or a bare entry list. `after` defaults to the live corpus, so a
+  saved baseline is enough to show seed growth.
+- The result reports unique-SHA **added**, **removed** and **resized** rows,
+  before/after seed counts and byte totals with `count_delta`/`bytes_delta`,
+  `added_bytes`/`removed_bytes`/`resized_bytes`, unchanged count, per-side
+  duplicate counts and SHA lists, and bounded per-row errors. A resized hash is
+  surfaced because a content-addressed store should never resize an entry.
+- Malformed rows are reported and skipped, never fatal; bad manifest shapes and
+  over-cap manifests (5000 entries) are rejected. Same input → same output.
+
+It is offline and pure: no seed blob is read, no store, socket, file, clock or
+model is touched. The Fuzz-lab corpus card gains a "Diff baseline" textarea +
+button (and a palette entry).
+
+Tests: `tests/test_corpus_diff.py` covers added/removed/resized/unchanged
+math, byte deltas, envelopes, duplicate rows, malformed input, error capping,
+over-cap manifests, deterministic sorting and the HTTP contract (including a
+`read_bytes` tripwire proving no seed bytes are read).
+
+## Next up — offline `nmap -oX` import into an engagement
+
+A scan you already ran should not need a second nmap run just to land in the
+engagement graph. This adds an offline import path:
+
+- `POST /api/engagement/{id}/nmap/import` takes `{xml}` and
+  `POST /api/engagement/{id}/nmap/import/upload` takes a multipart file. Both
+  parse with the stdlib XML parser: IPv4/IPv6 hosts, MAC/vendor, hostname,
+  `osmatch`/`osclass`, and per-port state/service/product/version/extrainfo.
+- The same store boundary applies as a live scan: down hosts are skipped and
+  reported, out-of-scope hosts are skipped and reported, and open services are
+  upserted idempotently — a second import of the same file adds nothing.
+- Input is bounded (8 MiB / 20k hosts) and entity declarations are refused
+  before parsing. No nmap process, socket, file read, clock or model runs.
+
+Tests: `tests/test_nmap_import.py` covers parsing (IPv4/IPv6, missing
+addresses, os fallback, non-numeric ports), malformed/oversized/entity input,
+scope skipping, down-host skipping, idempotency, and both HTTP entry points
+(including non-UTF-8 and oversized uploads).
 
 ## Tech debt TD-14 — `/api/health` readiness flag
 

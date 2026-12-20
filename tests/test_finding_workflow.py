@@ -10,6 +10,8 @@ from typing import Any
 
 import pytest
 from services.finding_workflow import (
+    DIGEST_FILENAME,
+    MAX_DIGEST_ROWS,
     STATUSES,
     analyze,
     apply_operations,
@@ -17,6 +19,7 @@ from services.finding_workflow import (
     evaluate_filters,
     kanban_board,
     normalize_findings,
+    render_digest,
     sandbox_result,
     to_ledger,
 )
@@ -319,6 +322,119 @@ def test_sandbox_result_is_canned_deterministic_and_json_safe() -> None:
     json.dumps(result)
 
 
+def test_render_digest_board_overdue_filters_and_escaping() -> None:
+    findings = [
+        {
+            "id": "F-1",
+            "name": "SQL injection",
+            "severity": "HIGH",
+            "host": "10.10.10.5",
+            "tags": ["web", "auth"],
+            "status": "todo",
+            "due_at": "2020-02-01",
+        },
+        {
+            "id": "F-2",
+            "name": "Reflected XSS",
+            "severity": "LOW",
+            "host": "10.10.10.9",
+            "status": "doing",
+            "owner": "alice",
+            "due_at": "2020-02-25",
+        },
+        {
+            "id": "F-3",
+            "name": "Old Apache",
+            "severity": "MEDIUM",
+            "status": "done",
+            "owner": "bob",
+        },
+        {
+            "id": "F-4",
+            "name": "Pipe | and `tick`",
+            "severity": "CRITICAL",
+            "status": "todo",
+            "owner": "carol",
+        },
+    ]
+    result = analyze(
+        findings=findings,
+        filters=[
+            {"name": "web-active", "tags": ["web"], "status": ["todo", "doing"]},
+            {"name": "pipe|filter", "overdue": True},
+        ],
+        operations=[{"action": "tag", "finding_ids": ["F-2"], "value": "sprint-7"}],
+        as_of="2020-03-01",
+    )
+    digest = render_digest(result)
+    assert digest == render_digest(result)
+    assert digest.endswith("\n")
+    assert digest.startswith("# Finding workflow board\n")
+    assert "- As of: 2020-03-01" in digest
+    assert "- Findings: 4" in digest
+    assert "- To do: 2" in digest
+    assert "- Doing: 1" in digest
+    assert "- Done: 1" in digest
+    assert "- Overdue active: 2" in digest
+    assert "- Saved filters: 2" in digest
+    assert "## To do (2)" in digest
+    assert "## Doing (1)" in digest
+    assert "## Done (1)" in digest
+    assert "## Overdue (2)" in digest
+    assert "## Saved filters (2)" in digest
+    # Severity ordering inside the todo column and the overdue list.
+    assert digest.index("F-4") < digest.index("F-1")
+    assert digest.index("F-1") < digest.index("F-2", digest.index("## Overdue"))
+    assert "Pipe \\| and 'tick'" in digest
+    assert "pipe\\|filter" in digest
+    assert "status=todo, doing; tags=web" in digest
+    assert "overdue=true" in digest
+    assert "No findings." not in digest
+
+
+def test_render_digest_empty_sections_and_bounds() -> None:
+    many = [
+        {
+            "id": f"F-{i:03d}",
+            "name": f"Finding {i}",
+            "severity": "HIGH",
+            "status": "todo",
+            "due_at": "2020-01-01",
+        }
+        for i in range(MAX_DIGEST_ROWS + 5)
+    ]
+    result = analyze(
+        findings=many,
+        filters=[{"name": f"filter-{i}", "status": ["todo"]} for i in range(5)],
+        as_of="2020-03-01",
+    )
+    digest = render_digest(result)
+    assert "| … | 5 more row(s) omitted |" in digest
+    assert "F-044" not in digest
+    assert "## Doing (0)\n\nNo findings." in digest
+    assert "## Done (0)\n\nNo findings." in digest
+    assert "## Saved filters (5)" in digest
+    assert "status=todo" in digest
+
+    sparse = render_digest(
+        {
+            "as_of": "2020-03-01",
+            "findings": [],
+            "summary": {
+                "findings": 0,
+                "by_status": {"todo": 0, "doing": 0, "done": 0},
+                "overdue": 0,
+                "overdue_ids": [],
+            },
+            "board": {"columns": []},
+            "filters": [],
+        }
+    )
+    assert "No overdue active findings." in sparse
+    assert "No saved filters." in sparse
+    assert "No findings." in sparse
+
+
 def test_analyze_never_opens_a_socket(monkeypatch: Any) -> None:
     def no_socket(*_args: Any, **_kwargs: Any) -> None:
         raise AssertionError("network access attempted")
@@ -435,6 +551,117 @@ def test_router_real_analysis_and_validation(tmp_path: Any, monkeypatch: Any) ->
     assert (
         client.post(
             "/api/source/finding-workflow",
+            json={"findings": FINDINGS, "as_of": 5},
+        ).status_code
+        == 422
+    )
+
+
+def test_ui_exposes_the_finding_workflow_card() -> None:
+    from pathlib import Path
+
+    web = Path(__file__).resolve().parents[1] / "h4k" / "web"
+    html = (web / "index.html").read_text(encoding="utf-8")
+    js = (web / "app.js").read_text(encoding="utf-8")
+
+    assert 'id="btn-finding-workflow"' in html
+    assert 'data-testid="btn-finding-workflow"' in html
+    assert 'id="btn-finding-workflow-digest"' in html
+    assert 'data-testid="btn-finding-workflow-digest"' in html
+    for ident in (
+        "finding-workflow-host",
+        "finding-workflow-as-of",
+        "finding-workflow-findings",
+        "finding-workflow-operations",
+        "finding-workflow-filters",
+        "finding-workflow-status",
+        "finding-workflow-body",
+        "finding-workflow-digest-done",
+    ):
+        assert f'id="{ident}"' in html
+        assert f'data-testid="{ident}"' in html
+    assert "nothing is persisted, no wall clock or network is read" in html
+    assert (
+        "$('btn-finding-workflow').addEventListener("
+        "'click', runFindingWorkflow)" in js
+    )
+    assert (
+        "$('btn-finding-workflow-digest').addEventListener("
+        "'click', downloadFindingWorkflowDigest)" in js
+    )
+    assert "'/api/source/finding-workflow'" in js
+    assert "'/api/source/finding-workflow/digest'" in js
+    assert 'data-testid="finding-workflow-result"' in js
+    assert 'data-testid="finding-workflow-row"' in js
+    assert 'data-cmd="findingworkflow"' in html
+    assert 'data-cmd="findingworkflowdigest"' in html
+    # The readout renders only whitelisted summary/finding row fields, never
+    # raw comment bodies.
+    render_fn = js.split("function renderFindingWorkflow")[1].split(
+        "async function runFindingWorkflow"
+    )[0]
+    assert "res.sandbox" in render_fn
+    assert "summary.overdue" in render_fn
+    assert "res.findings" in render_fn
+    assert "comments" not in render_fn
+
+
+def test_digest_router_sandbox_and_real_are_offline(
+    tmp_path: Any, monkeypatch: Any
+) -> None:
+    sandbox_client = _client(tmp_path, monkeypatch, sandbox=True)
+    response = sandbox_client.post(
+        "/api/source/finding-workflow/digest", json={"findings": FINDINGS}
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["sandbox"] is True
+    assert body["filename"] == DIGEST_FILENAME
+    assert body["as_of"] == "2020-03-01"
+    assert body["findings"] == 3
+    assert body["by_status"] == {"todo": 1, "doing": 1, "done": 1}
+    assert body["overdue"] == 2
+    assert body["filters"] == 2
+    assert "# Finding workflow board" in body["markdown"]
+    assert (
+        sandbox_client.post("/api/source/finding-workflow/digest", json={}).status_code
+        == 400
+    )
+
+    client = _client(tmp_path, monkeypatch, sandbox=False)
+    response = client.post(
+        "/api/source/finding-workflow/digest",
+        json={
+            "findings": FINDINGS,
+            "operations": [
+                {"action": "status", "finding_ids": ["F-1"], "value": "doing"}
+            ],
+            "filters": [{"name": "overdue", "overdue": True}],
+            "as_of": "2020-03-01",
+            # Deliberately unknown and ignored: the digest never opens the store.
+            "engagement_id": "nope",
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["sandbox"] is False
+    assert body["filename"] == DIGEST_FILENAME
+    assert body["changed_findings"] == 1
+    assert body["filters"] == 1
+    assert "## Doing (2)" in body["markdown"]
+    assert (
+        client.post(
+            "/api/source/finding-workflow/digest",
+            json={
+                "findings": FINDINGS,
+                "operations": [{"action": "explode", "all": True}],
+            },
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            "/api/source/finding-workflow/digest",
             json={"findings": FINDINGS, "as_of": 5},
         ).status_code
         == 422

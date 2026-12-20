@@ -20,6 +20,8 @@ from schemas import (
     ADBloodhoundRequest,
     ADMitm6Request,
     ADResponderRequest,
+    AflRunRequest,
+    AflRunResult,
     AircrackRequest,
     AircrackResult,
     AttackRequest,
@@ -31,14 +33,18 @@ from schemas import (
     ContainerFuzzRequest,
     ContainerFuzzResult,
     CorpusAddRequest,
+    CorpusDiffRequest,
     CorpusEntry,
     CorpusImportRequest,
+    CorpusRetentionRequest,
     CoverageImportRequest,
     CoverageImportResult,
     DBInterrogateRequest,
     DeepAttackRequest,
     DockerGuardRequest,
     DockerGuardResult,
+    FfufRequest,
+    FfufResult,
     FireTVRequest,
     FireTVResult,
     FuzzProfile,
@@ -47,6 +53,7 @@ from schemas import (
     FuzzWorkbenchCatalogResult,
     FuzzWorkbenchDictionaryRequest,
     FuzzWorkbenchDictionaryResult,
+    FuzzWorkbenchDigestRequest,
     FuzzWorkbenchEncodeRequest,
     FuzzWorkbenchEncodeResult,
     FuzzWorkbenchJwtRequest,
@@ -59,6 +66,8 @@ from schemas import (
     GraphQLImportResult,
     GrpcImportRequest,
     GrpcImportResult,
+    HarImportRequest,
+    HarImportResult,
     Job,
     JohnRequest,
     JohnResult,
@@ -90,6 +99,7 @@ from schemas import (
     SessionFuzzResult,
     ShardFuzzRequest,
     ShardFuzzResult,
+    SmbSharesDeltaRequest,
     SmbSharesRequest,
     SmbSharesResult,
     SnmpAuditRequest,
@@ -107,6 +117,7 @@ from schemas import (
     StatefulFuzzResult,
     TlsFingerprintRequest,
     TlsFingerprintResult,
+    TlsInventoryDigestRequest,
     TlsInventoryRequest,
     TlsInventoryResult,
     TsharkRequest,
@@ -114,6 +125,8 @@ from schemas import (
     VulnLeadsRequest,
     WebSocketFuzzRequest,
     WebSocketFuzzResult,
+    WpscanRequest,
+    WpscanResult,
     ZapRequest,
     ZapResult,
 )
@@ -3062,6 +3075,45 @@ def fuzz_workbench_regex(req: FuzzWorkbenchRegexRequest) -> FuzzWorkbenchRegexRe
     return FuzzWorkbenchRegexResult(**result)
 
 
+@router.post("/fuzz-workbench/digest")
+def fuzz_workbench_digest(req: FuzzWorkbenchDigestRequest) -> dict[str, Any]:
+    """Offline Markdown digest of saved fuzz workbench results.
+
+    Accepts saved dictionary/encode/jwt/regex responses, raw JSON text, content
+    envelopes or ``None`` per section and returns a bounded, pastable Markdown
+    handoff. Dictionary stats, encoded values, JWT metadata (never token or key
+    material) and regex match/entry summaries are whitelisted; nothing is
+    requested, stored, read from disk or the clock, or executed.
+    """
+    from services.fuzz_workbench import DIGEST_FILENAME, build_digest, render_digest
+
+    try:
+        report = build_digest(
+            req.dictionary,
+            req.encode,
+            req.jwt,
+            req.regex,
+            label=req.label,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "fmt": "md",
+        "markdown": render_digest(report),
+        "filename": DIGEST_FILENAME,
+        "label": report["label"],
+        "summary": report["summary"],
+        "dictionary": report["dictionary"],
+        "encode": report["encode"],
+        "jwt": report["jwt"],
+        "regex": report["regex"],
+        "skipped_rows": report["skipped_rows"],
+        "errors": report["errors"],
+        "errors_truncated": report["errors_truncated"],
+        "read_only": True,
+    }
+
+
 @router.post("/coverage/import", response_model=CoverageImportResult)
 def coverage_import(req: CoverageImportRequest) -> CoverageImportResult:
     """Turn an llvm-cov HTML report or lcov tracefile into a coverage badge (#62).
@@ -3104,6 +3156,25 @@ def openapi_import(req: OpenApiImportRequest) -> OpenApiImportResult:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return OpenApiImportResult(**result)
+
+
+@router.post("/har/import", response_model=HarImportResult)
+def har_import(req: HarImportRequest) -> HarImportResult:
+    """Turn an operator-supplied HAR export into redacted fuzz seeds.
+
+    The HAR JSON is parsed offline into sorted, deduped HTTP request seeds
+    (method, URL, selected safe headers, redacted body template). Cookie and
+    authorization values, URL userinfo, sensitive query/body fields and common
+    token shapes are scrubbed. Nothing is fetched, replayed or called; the
+    operator chooses a seed and runs the fuzzer explicitly.
+    """
+    from services.har_import import analyze
+
+    try:
+        result = analyze(har=req.har, max_seeds=req.max_seeds)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return HarImportResult(**result)
 
 
 @router.post("/graphql/import", response_model=GraphQLImportResult)
@@ -3607,6 +3678,44 @@ def tls_inventory_api(req: TlsInventoryRequest) -> TlsInventoryResult:
     )
 
 
+@router.post("/tls/inventory/digest")
+def tls_inventory_digest_api(req: TlsInventoryDigestRequest) -> dict[str, Any]:
+    """Offline Markdown digest of a saved TLS certificate inventory.
+
+    Accepts the saved ``POST /api/tls/inventory`` result, a bare entry list,
+    raw JSON text, a content envelope or ``None`` and returns a bounded,
+    pastable Markdown handoff with whitelisted certificate/lead rows. No live
+    handshake, store write, clock read or credential material is involved.
+    """
+    from services.cert_inventory import (
+        INVENTORY_DIGEST_FILENAME,
+        build_inventory_digest,
+        render_inventory_digest,
+    )
+
+    try:
+        report = build_inventory_digest(req.inventory, label=req.label)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "fmt": "md",
+        "markdown": render_inventory_digest(report),
+        "filename": INVENTORY_DIGEST_FILENAME,
+        "label": report["label"],
+        "count": report["count"],
+        "hosts": report["hosts"],
+        "ok": report["ok"],
+        "failed": report["failed"],
+        "lead_count": report["lead_count"],
+        "lead_levels": report["lead_levels"],
+        "self_signed": report["self_signed"],
+        "returned": report["returned"],
+        "truncated": report["truncated"],
+        "skipped_rows": report["skipped_rows"],
+        "read_only": True,
+    }
+
+
 @router.get("/cpe/correlate")
 def cpe_correlate(
     service: str = "",
@@ -3729,6 +3838,118 @@ def gobuster_scan_api(req: GobusterRequest) -> GobusterResult:
         argv += ["-x", req.extensions.strip()]
     out = ToolkitRunner().run_tool("gobuster", argv, timeout=900)
     return GobusterResult(target=req.target, tool=out)
+
+
+def _web_enum_scope(engagement_id: str | None, host: str) -> Any:
+    """Resolve an engagement and refuse an out-of-scope target before running."""
+    if not engagement_id:
+        return None
+    from routers.engagement import get_store
+
+    store = get_store()
+    if not store.get_engagement(engagement_id):
+        raise HTTPException(status_code=404, detail="engagement not found")
+    if not store.in_scope(engagement_id, host):
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                f"{host} is outside the authorized scope of engagement "
+                f"{engagement_id}"
+            ),
+        )
+    return store
+
+
+@router.post("/ffuf", response_model=FfufResult)
+def ffuf_api(req: FfufRequest) -> FfufResult:
+    """Standalone ffuf content discovery (opt-in, scope-checked).
+
+    Uses the curated bundled wordlist by default. With `engagement_id` the
+    target host must be in scope *before* ffuf runs, and discovered paths are
+    ledgered as findings (scope-enforced). Sandbox returns canned results.
+    """
+    from services import sandbox as sandbox_mode
+    from services.engagement import ScopeError
+    from services.web_enum import (
+        normalize_target,
+        run_ffuf,
+        sandbox_ffuf,
+        to_ledger_ffuf,
+    )
+
+    try:
+        base, host = normalize_target(req.target)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    store = _web_enum_scope(req.engagement_id, host)
+    if sandbox_mode.enabled():
+        result = sandbox_ffuf(base)
+    else:
+        result = run_ffuf(
+            base,
+            wordlist=req.wordlist,
+            extensions=req.extensions,
+            match_codes=req.match_codes,
+            threads=req.threads,
+        )
+    ingested = 0
+    skipped: list[str] = []
+    if store is not None and req.engagement_id:
+        for entry in to_ledger_ffuf(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except (ScopeError, ValueError):
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return FfufResult(
+        **{**result, "ingested": ingested, "skipped_out_of_scope": skipped}
+    )
+
+
+@router.post("/wpscan", response_model=WpscanResult)
+def wpscan_api(req: WpscanRequest) -> WpscanResult:
+    """Standalone WPScan WordPress assessment (opt-in, scope-checked).
+
+    Curated default enumeration (vulnerable plugins/themes + users), JSON
+    output parsed into structured plugins/themes/users/findings. With
+    `engagement_id` the target host must be in scope *before* WPScan runs,
+    and findings are ledgered (scope-enforced). Sandbox returns canned results.
+    """
+    from services import sandbox as sandbox_mode
+    from services.engagement import ScopeError
+    from services.web_enum import (
+        normalize_target,
+        run_wpscan,
+        sandbox_wpscan,
+        to_ledger_wpscan,
+    )
+
+    try:
+        base, host = normalize_target(req.target)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    store = _web_enum_scope(req.engagement_id, host)
+    if sandbox_mode.enabled():
+        result = sandbox_wpscan(base)
+    else:
+        result = run_wpscan(
+            base,
+            enumerate_categories=req.enumerate,
+            threads=req.threads,
+            plugins_detection=req.plugins_detection,
+        )
+    ingested = 0
+    skipped: list[str] = []
+    if store is not None and req.engagement_id:
+        for entry in to_ledger_wpscan(host, result):
+            try:
+                ingested += store.record_vuln(req.engagement_id, entry["host"], entry)
+            except (ScopeError, ValueError):
+                if entry["host"] not in skipped:
+                    skipped.append(entry["host"])
+    return WpscanResult(
+        **{**result, "ingested": ingested, "skipped_out_of_scope": skipped}
+    )
 
 
 @router.post("/container_escape", response_model=ContainerEscapeResult)
@@ -4505,6 +4726,46 @@ def run_shard_fuzz(req: ShardFuzzRequest) -> ShardFuzzResult:
     return ShardFuzzResult(**result)
 
 
+@router.post("/fuzz/afl", response_model=AflRunResult)
+def run_afl_handoff(req: AflRunRequest) -> AflRunResult:
+    """Offline AFL++ handoff: harness plan, stats parse, crash dedup.
+
+    Renders a persistent-mode harness with compile/run argv, normalises a
+    pasted `fuzzer_stats` file and folds supplied crash traces through the
+    existing CrashRegistry. Nothing is compiled, executed, read from disk or
+    sent over the network; sandbox returns canned stats when none are given.
+    """
+    from services import sandbox as sandbox_mode
+    from services.afl_runner import plan, sandbox_result
+
+    target = (req.target or "").strip()
+    if not target:
+        raise HTTPException(status_code=400, detail="target required")
+    try:
+        stats_given = bool((req.stats or "").strip())
+        if sandbox_mode.enabled() and not stats_given and not req.crashes:
+            result = sandbox_result(
+                target,
+                iterations=req.iterations,
+                sanitizer=req.sanitizer,
+            )
+        else:
+            result = plan(
+                target,
+                stats=req.stats,
+                crashes=req.crashes,
+                iterations=req.iterations,
+                sanitizer=req.sanitizer,
+                host=req.host,
+                service=req.service,
+                port=req.port,
+                vector=req.vector,
+            )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return AflRunResult(**result)
+
+
 @router.get("/corpus")
 def corpus_list() -> dict[str, Any]:
     """List the shared corpus (newest first)."""
@@ -4547,6 +4808,117 @@ def corpus_import(req: CorpusImportRequest) -> dict[str, Any]:
     if not req.items:
         raise HTTPException(status_code=400, detail="items required")
     return import_bytes_batch(req.items, source=req.source)
+
+
+@router.post("/corpus/diff")
+def corpus_diff(req: CorpusDiffRequest) -> dict[str, Any]:
+    """Offline diff of two corpus manifests (seed bytes are never read).
+
+    `after` defaults to the live corpus manifest, so a saved baseline is
+    enough to show seed growth between campaign runs.
+    """
+    from services.corpus import list_entries
+    from services.corpus_diff import diff_manifests
+
+    if req.before is None and req.after is None:
+        raise HTTPException(status_code=400, detail="before or after manifest required")
+    after = req.after if req.after is not None else list_entries()
+    try:
+        return diff_manifests(req.before, after)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/corpus/diff/digest")
+def corpus_diff_digest(req: CorpusDiffRequest) -> dict[str, Any]:
+    """Offline Markdown digest of a corpus manifest diff (no seed bytes read).
+
+    Same inputs as ``POST /api/corpus/diff``, but returns a short Markdown
+    report (per-side entries/bytes, added/removed/resized rows, duplicates and
+    skipped rows) so seed growth can be pasted straight into a write-up.
+    """
+    from services.corpus import list_entries
+    from services.corpus_diff import DIGEST_FILENAME, diff_manifests, render_digest
+
+    if req.before is None and req.after is None:
+        raise HTTPException(status_code=400, detail="before or after manifest required")
+    after = req.after if req.after is not None else list_entries()
+    try:
+        report = diff_manifests(req.before, after)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "markdown": render_digest(report),
+        "filename": DIGEST_FILENAME,
+        "changed": report["changed"],
+        "count_delta": report["count_delta"],
+        "bytes_delta": report["bytes_delta"],
+    }
+
+
+@router.post("/corpus/retention")
+def corpus_retention(req: CorpusRetentionRequest) -> dict[str, Any]:
+    """Offline, read-only keep/drop plan for a corpus manifest (no deletes).
+
+    Takes a `GET /api/corpus` manifest (defaults to the live corpus) plus
+    `max_entries`/`max_bytes` caps and returns the deterministic keep/drop plan
+    in the requested eviction order (`oldest` keeps newest; `newest` keeps
+    oldest). Byte overflow is named per dropped row and in `over_cap`. Seed
+    bytes are never read and nothing is removed.
+    """
+    from services.corpus import list_entries
+    from services.corpus_retention import plan_retention
+
+    if req.max_entries is None and req.max_bytes is None:
+        raise HTTPException(status_code=400, detail="max_entries or max_bytes required")
+    manifest = req.manifest if req.manifest is not None else list_entries()
+    try:
+        return plan_retention(
+            manifest,
+            max_entries=req.max_entries,
+            max_bytes=req.max_bytes,
+            order=req.order,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/corpus/retention/digest")
+def corpus_retention_digest(req: CorpusRetentionRequest) -> dict[str, Any]:
+    """Offline Markdown digest of a corpus retention plan (no seed bytes read).
+
+    Same inputs as ``POST /api/corpus/retention``, but returns a short Markdown
+    keep/drop report (caps, overage, bytes freed and bounded drop rows) so a
+    prune decision can be attached to a write-up without re-reading the JSON
+    envelope. Nothing is deleted and no seed bytes are read.
+    """
+    from services.corpus import list_entries
+    from services.corpus_retention import (
+        RETENTION_DIGEST_FILENAME,
+        plan_retention,
+        render_digest,
+    )
+
+    if req.max_entries is None and req.max_bytes is None:
+        raise HTTPException(status_code=400, detail="max_entries or max_bytes required")
+    manifest = req.manifest if req.manifest is not None else list_entries()
+    try:
+        plan = plan_retention(
+            manifest,
+            max_entries=req.max_entries,
+            max_bytes=req.max_bytes,
+            order=req.order,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "markdown": render_digest(plan),
+        "filename": RETENTION_DIGEST_FILENAME,
+        "changed": plan["changed"],
+        "freed_bytes": plan["freed_bytes"],
+        "dropped_count": plan["dropped"]["count"],
+        "kept_count": plan["kept"]["count"],
+    }
 
 
 @router.get("/corpus/{sha}")
@@ -4925,6 +5297,60 @@ def smb_shares_enum(req: SmbSharesRequest) -> SmbSharesResult:
             "skipped_out_of_scope": skipped,
         }
     )
+
+
+@router.post("/smb/shares/delta")
+def smb_shares_delta(req: SmbSharesDeltaRequest) -> dict[str, Any]:
+    """Offline diff of two stored SMB share-ledger snapshots (nothing stored).
+
+    Reports added, removed and access-changed shares (normalized read/write
+    flags) with bounded rows. No engagement store, clock, network or
+    credential material is involved.
+    """
+    from services.smb_shares import diff_shares
+
+    try:
+        return diff_shares(req.before, req.after)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/smb/shares/delta/digest")
+def smb_shares_delta_digest(req: SmbSharesDeltaRequest) -> dict[str, Any]:
+    """Offline Markdown digest of a share-ledger delta (nothing is stored).
+
+    Same inputs as ``POST /api/smb/shares/delta``, but returns a bounded,
+    pastable Markdown retest handoff (per-side counts, added/removed and
+    access-changed tables, duplicates and skipped rows). No engagement store,
+    clock, network or credential material is involved.
+    """
+    from services.smb_shares import (
+        DELTA_DIGEST_FILENAME,
+        diff_shares,
+        render_delta_digest,
+    )
+
+    try:
+        report = diff_shares(req.before, req.after)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "fmt": "md",
+        "markdown": render_delta_digest(report),
+        "filename": DELTA_DIGEST_FILENAME,
+        "changed": report["changed"],
+        "before_shares": report["before"]["shares"],
+        "after_shares": report["after"]["shares"],
+        "count_delta": report["count_delta"],
+        "added_count": report["added_count"],
+        "removed_count": report["removed_count"],
+        "access_changed_count": report["access_changed_count"],
+        "unchanged_count": report["unchanged_count"],
+        "returned": report["returned"],
+        "truncated": report["truncated"],
+        "error_count": report["error_count"],
+        "read_only": True,
+    }
 
 
 def _snmp_host(host: str) -> str:

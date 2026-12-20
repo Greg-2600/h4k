@@ -22,6 +22,7 @@ from fastapi_app import build_fastapi
 from routers import (
     ad as ad_router,
     approvals as approvals_router,
+    assets as assets_router,
     auth as auth_router,
     automation as automation_router,
     bloodhound as bloodhound_router,
@@ -464,6 +465,7 @@ app.include_router(ad_router.router, tags=["ad"])
 app.include_router(bloodhound_router.router, tags=["bloodhound"])
 app.include_router(telemetry_router.router, tags=["telemetry"])
 app.include_router(findings_router.router, tags=["findings"])
+app.include_router(assets_router.router, tags=["assets"])
 app.include_router(automation_router.router, tags=["automation"])
 app.include_router(noise_router.router, tags=["noise"])
 

@@ -27,8 +27,10 @@ allows it. Sandbox mode returns a canned result.
 
 from __future__ import annotations
 
+import json
 import re
 import xml.etree.ElementTree as ET  # nosec B405 - operator-pasted local lab config
+from collections.abc import Mapping
 from typing import Any
 
 LIMITATIONS = (
@@ -779,3 +781,488 @@ def sandbox_result() -> dict[str, Any]:
     )
     result["sandbox"] = True
     return result
+
+
+# ---- offline Markdown digest ------------------------------------------------
+MAX_DIGEST_ROWS = 40
+MAX_DIGEST_FIELD_CHARS = 120
+MAX_REPORTED_ERRORS = 20
+MAX_TELEMETRY_BYTES = 2 * 1024 * 1024
+MAX_TELEMETRY_ROWS = 5000
+TELEMETRY_DIGEST_FILENAME = "h4k-endpoint-telemetry.md"
+_TELEMETRY_MARKERS = (
+    "sysmon",
+    "velociraptor",
+    "osquery",
+    "wazuh",
+    "coverage",
+    "findings",
+    "issues",
+    "summary",
+    "risk_score",
+    "risk",
+    "read_only",
+    "limitations",
+    "sandbox",
+    "host",
+    "label",
+)
+
+
+def _as_non_negative_int(value: Any) -> int:
+    if isinstance(value, bool):
+        return 0
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return 0
+    return max(number, 0)
+
+
+def _as_bool(value: Any) -> bool:
+    return value if isinstance(value, bool) else False
+
+
+def _cell(value: Any, limit: int = MAX_DIGEST_FIELD_CHARS) -> str:
+    """One Markdown table cell: whitespace collapsed, pipes/backticks tamed."""
+    text = " ".join(str("" if value is None else value).split())
+    return text.replace("|", "\\|").replace("`", "'")[:limit]
+
+
+def _parse_telemetry_snapshot(
+    value: Any, label: str = "audit", depth: int = 0
+) -> Mapping[str, Any]:
+    """Accept a saved audit result, raw JSON text, content envelope or None."""
+    if depth > 4:
+        raise ValueError(f"{label} content envelope is nested too deeply")
+    if value is None:
+        return {}
+    if isinstance(value, str):
+        try:
+            size = len(value.encode("utf-8"))
+        except (AttributeError, UnicodeError):
+            raise ValueError(f"{label} is not valid text") from None
+        if size > MAX_TELEMETRY_BYTES:
+            raise ValueError(f"{label} exceeds {MAX_TELEMETRY_BYTES} bytes")
+        if not value.strip():
+            return {}
+        try:
+            value = json.loads(value)
+        except (json.JSONDecodeError, ValueError) as exc:
+            raise ValueError(f"{label} is not valid JSON") from exc
+
+    if isinstance(value, Mapping):
+        if "content" in value and not any(key in value for key in _TELEMETRY_MARKERS):
+            inner = value["content"]
+            if isinstance(inner, (str, Mapping)):
+                return _parse_telemetry_snapshot(inner, label, depth + 1)
+            raise ValueError(
+                f"{label} must be an endpoint telemetry audit result, JSON text "
+                "or a content envelope"
+            )
+        try:
+            encoded = json.dumps(value)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"{label} is not valid JSON data") from exc
+        if len(encoded.encode("utf-8")) > MAX_TELEMETRY_BYTES:
+            raise ValueError(f"{label} exceeds {MAX_TELEMETRY_BYTES} bytes")
+        return value
+    raise ValueError(
+        f"{label} must be an endpoint telemetry audit result, JSON text or a "
+        "content envelope"
+    )
+
+
+def _mapping_field(
+    data: Mapping[str, Any], key: str, errors: list[str]
+) -> Mapping[str, Any]:
+    value = data.get(key)
+    if value is None:
+        return {}
+    if isinstance(value, Mapping):
+        return value
+    errors.append(f"{key}: must be an object")
+    return {}
+
+
+def _list_field(data: Mapping[str, Any], key: str, errors: list[str]) -> list[Any]:
+    value = data.get(key)
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        errors.append(f"{key}: must be a list")
+        return []
+    if len(value) > MAX_TELEMETRY_ROWS:
+        raise ValueError(f"{key} exceeds {MAX_TELEMETRY_ROWS} rows")
+    return value
+
+
+def _bounded_names(value: Any) -> dict[str, Any]:
+    if not isinstance(value, (list, tuple)):
+        return {
+            "items": [],
+            "count": 0,
+            "returned": 0,
+            "truncated": False,
+        }
+    names: list[str] = []
+    for item in value[:MAX_TELEMETRY_ROWS]:
+        text = _text(item, MAX_DIGEST_FIELD_CHARS)
+        if text and text not in names:
+            names.append(text)
+    names.sort()
+    returned = names[:MAX_DIGEST_ROWS]
+    return {
+        "items": returned,
+        "count": len(names),
+        "returned": len(returned),
+        "truncated": len(names) > len(returned),
+    }
+
+
+def _digest_findings(raw_rows: list[Any], errors: list[str]) -> list[dict[str, Any]]:
+    findings: list[dict[str, Any]] = []
+    for index, raw in enumerate(raw_rows):
+        if not isinstance(raw, Mapping):
+            errors.append(f"findings[{index}]: not an object")
+            continue
+        kind = _text(raw.get("kind"), 80)
+        title = _text(raw.get("title"), 200)
+        if not kind and not title:
+            errors.append(f"findings[{index}]: kind or title is required")
+            continue
+        kind = kind or "endpoint-telemetry"
+        title = title or kind
+        severity = _text(raw.get("severity"), 20).upper()
+        if severity not in VALID_SEVERITIES:
+            severity = "INFO"
+        targets: list[str] = []
+        raw_targets = raw.get("targets")
+        if isinstance(raw_targets, (list, tuple)):
+            for target in raw_targets[:20]:
+                text = _text(target, MAX_DIGEST_FIELD_CHARS)
+                if text and text not in targets:
+                    targets.append(text)
+        targets.sort()
+        findings.append(
+            {
+                "kind": kind,
+                "title": title,
+                "severity": severity,
+                "category": _text(raw.get("category"), 40),
+                "cwe": _text(raw.get("cwe"), 40),
+                "technique": _text(raw.get("technique"), 40),
+                "targets": targets,
+                "detail": _text(raw.get("detail"), 300),
+                "remediation": _text(raw.get("remediation"), 300),
+            }
+        )
+    findings.sort(
+        key=lambda row: (
+            SEVERITY_ORDER.get(row["severity"], 99),
+            row["kind"].lower(),
+            row["title"].lower(),
+            row["category"].lower(),
+        )
+    )
+    return findings
+
+
+def _digest_issues(data: Mapping[str, Any], errors: list[str]) -> list[str]:
+    raw_issues = data.get("issues")
+    if raw_issues is None:
+        return []
+    if not isinstance(raw_issues, list):
+        errors.append("issues: must be a list")
+        return []
+    if len(raw_issues) > MAX_TELEMETRY_ROWS:
+        raise ValueError(f"issues exceeds {MAX_TELEMETRY_ROWS} rows")
+    issues: list[str] = []
+    for raw in raw_issues:
+        text = _text(raw, MAX_DIGEST_FIELD_CHARS)
+        if text:
+            issues.append(text)
+    return issues
+
+
+def build_digest(audit_result: Any, *, label: str = "") -> dict[str, Any]:
+    """Summarize an offline endpoint-telemetry result for a Markdown handoff.
+
+    Accepts a saved ``POST /api/source/endpoint-telemetry`` result, raw JSON
+    text, a content envelope or ``None``. Only whitelisted fields leave this
+    function: raw Sysmon XML and free-form finding evidence are dropped (for
+    example broad exclusion paths are reported as the bounded, already-flagged
+    list), Velociraptor execution is forced false, findings are sorted
+    severity-first and rendered tables are capped at ``MAX_DIGEST_ROWS`` with
+    malformed rows counted/reported rather than fatal. Pure: no deploy,
+    collector, query, file, socket, clock or model.
+    """
+    data = _parse_telemetry_snapshot(audit_result)
+    errors: list[str] = []
+    findings_all = _digest_findings(_list_field(data, "findings", errors), errors)
+    issues_all = _digest_issues(data, errors)
+
+    sysmon_in = _mapping_field(data, "sysmon", errors)
+    sysmon = {
+        "configured": _as_bool(sysmon_in.get("configured")),
+        "events": _as_non_negative_int(sysmon_in.get("events")),
+        "hashing": _text(sysmon_in.get("hashing"), 40).lower() or "unknown",
+        "missing_events": _bounded_names(sysmon_in.get("missing_events")),
+        "broad_exclusions": _bounded_names(sysmon_in.get("broad_exclusions")),
+    }
+
+    raptor_in = _mapping_field(data, "velociraptor", errors)
+    raptor = {
+        "artifacts": _as_non_negative_int(raptor_in.get("artifacts")),
+        "known": _bounded_names(raptor_in.get("known")),
+        "unknown": _bounded_names(raptor_in.get("unknown")),
+        "executed": False,
+        "mode": _text(raptor_in.get("mode"), 80) or "offline plan only",
+    }
+
+    osquery_in = _mapping_field(data, "osquery", errors)
+    stale_after = osquery_in.get("stale_after_days")
+    osquery = {
+        "agents": _as_non_negative_int(osquery_in.get("agents")),
+        "stale_after_days": (
+            _as_non_negative_int(stale_after)
+            if stale_after is not None
+            else DEFAULT_STALE_AFTER_DAYS
+        ),
+        "hosts": _bounded_names(osquery_in.get("hosts")),
+        "stale": _bounded_names(osquery_in.get("stale")),
+        "outdated": _bounded_names(osquery_in.get("outdated")),
+        "unknown_version": _bounded_names(osquery_in.get("unknown_version")),
+    }
+
+    wazuh_in = _mapping_field(data, "wazuh", errors)
+    raw_by_status = wazuh_in.get("by_status")
+    if raw_by_status is not None and not isinstance(raw_by_status, Mapping):
+        errors.append("wazuh.by_status: must be an object")
+        raw_by_status = {}
+    by_status = {
+        status: _as_non_negative_int((raw_by_status or {}).get(status))
+        for status in WAZUH_STATUSES
+    }
+    wazuh = {
+        "agents": _as_non_negative_int(wazuh_in.get("agents")),
+        "hosts": _bounded_names(wazuh_in.get("hosts")),
+        "by_status": by_status,
+        "disconnected": _bounded_names(wazuh_in.get("disconnected")),
+        "never_connected": _bounded_names(wazuh_in.get("never_connected")),
+        "pending": _bounded_names(wazuh_in.get("pending")),
+        "outdated": _bounded_names(wazuh_in.get("outdated")),
+    }
+
+    coverage_in = _mapping_field(data, "coverage", errors)
+    coverage = {
+        "osquery_hosts": _as_non_negative_int(coverage_in.get("osquery_hosts")),
+        "wazuh_hosts": _as_non_negative_int(coverage_in.get("wazuh_hosts")),
+        "gap": _bounded_names(coverage_in.get("gap")),
+    }
+
+    by_severity = dict.fromkeys(VALID_SEVERITIES, 0)
+    for finding in findings_all:
+        by_severity[finding["severity"]] += 1
+    score, risk = _risk(findings_all)
+    returned = min(len(findings_all), MAX_DIGEST_ROWS)
+    summary = {
+        "findings": len(findings_all),
+        "by_severity": by_severity,
+        "risk_score": score,
+        "risk": risk,
+        "issues": len(issues_all),
+        "executed": False,
+        "deployed": False,
+        "read_only": True,
+    }
+
+    return {
+        "label": str(label or ""),
+        "sysmon": sysmon,
+        "velociraptor": raptor,
+        "osquery": osquery,
+        "wazuh": wazuh,
+        "coverage": coverage,
+        "findings": {
+            "count": len(findings_all),
+            "rows": findings_all[:returned],
+            "returned": returned,
+            "truncated": len(findings_all) > returned,
+        },
+        "summary": summary,
+        "issue_count": len(issues_all),
+        "issues": issues_all[:MAX_REPORTED_ERRORS],
+        "issues_truncated": len(issues_all) > MAX_REPORTED_ERRORS,
+        "skipped_rows": len(errors),
+        "errors": errors[:MAX_REPORTED_ERRORS],
+        "errors_truncated": len(errors) > MAX_REPORTED_ERRORS,
+        "read_only": True,
+    }
+
+
+def _section(value: Any) -> Mapping[str, Any]:
+    return value if isinstance(value, Mapping) else {}
+
+
+def _render_names(section: Mapping[str, Any], label: str) -> list[str]:
+    names = section.get("items")
+    name_list = names if isinstance(names, list) else []
+    count = _as_non_negative_int(section.get("count", len(name_list)))
+    text = ", ".join(_cell(name, 80) for name in name_list[:MAX_DIGEST_ROWS])
+    lines = [f"- {label} ({count}): {text or 'none'}"]
+    if _as_bool(section.get("truncated")):
+        lines.append(f"- … more {label.lower()} omitted (showing {MAX_DIGEST_ROWS})")
+    return lines
+
+
+def render_digest(report: Mapping[str, Any]) -> str:
+    """Render a ``build_digest`` report as a bounded Markdown handoff."""
+    label = str(report.get("label") or "")
+    summary = _section(report.get("summary"))
+    sysmon = _section(report.get("sysmon"))
+    raptor = _section(report.get("velociraptor"))
+    osquery = _section(report.get("osquery"))
+    wazuh = _section(report.get("wazuh"))
+    coverage = _section(report.get("coverage"))
+
+    title = "# Endpoint telemetry digest"
+    if label:
+        title += f" — {_cell(label)}"
+    lines = [title, ""]
+    if label:
+        lines.append(f"- Label: `{_cell(label)}`")
+    lines += [
+        f"- Risk: {_cell(summary.get('risk') or 'low', 20)} "
+        f"({_as_non_negative_int(summary.get('risk_score'))}/100)",
+        "- Summary: "
+        + f"findings {_as_non_negative_int(summary.get('findings'))}, "
+        + f"issues {_as_non_negative_int(summary.get('issues'))}, "
+        + f"executed {'yes' if _as_bool(summary.get('executed')) else 'no'}, "
+        + f"deployed {'yes' if _as_bool(summary.get('deployed')) else 'no'}",
+        "- Read-only: operator-supplied deployment metadata only — no deploy, "
+        "collector, query, file, socket, clock, model or credential material",
+        "",
+        "## Sysmon",
+        "",
+        f"- Configured: {'yes' if _as_bool(sysmon.get('configured')) else 'no'}",
+        f"- Events enabled: {_as_non_negative_int(sysmon.get('events'))}",
+        f"- Hashing: {_cell(sysmon.get('hashing') or 'unknown', 40)}",
+    ]
+    lines += _render_names(_section(sysmon.get("missing_events")), "Missing events")
+    lines += _render_names(_section(sysmon.get("broad_exclusions")), "Broad exclusions")
+
+    lines += ["", "## Velociraptor", ""]
+    lines += [
+        f"- Requested artifacts: {_as_non_negative_int(raptor.get('artifacts'))}",
+        f"- Executed: {'yes' if _as_bool(raptor.get('executed')) else 'no'}",
+        f"- Mode: {_cell(raptor.get('mode') or 'offline plan only', 80)}",
+    ]
+    lines += _render_names(_section(raptor.get("known")), "Known")
+    lines += _render_names(_section(raptor.get("unknown")), "Unknown")
+
+    lines += ["", "## osquery", ""]
+    lines.append(
+        f"- Agents: {_as_non_negative_int(osquery.get('agents'))} "
+        f"(stale after {_as_non_negative_int(osquery.get('stale_after_days'))} days)"
+    )
+    for key, text in (
+        ("hosts", "Hosts"),
+        ("stale", "Stale agents"),
+        ("outdated", "Outdated agents"),
+        ("unknown_version", "Unknown agent version"),
+    ):
+        lines += _render_names(_section(osquery.get(key)), text)
+
+    lines += ["", "## Wazuh", ""]
+    by_status = _section(wazuh.get("by_status"))
+    status_text = ", ".join(
+        f"{status} {_as_non_negative_int(by_status.get(status))}"
+        for status in WAZUH_STATUSES
+    )
+    lines += [
+        f"- Agents: {_as_non_negative_int(wazuh.get('agents'))}",
+        f"- Status: {status_text}",
+    ]
+    for key, text in (
+        ("hosts", "Hosts"),
+        ("disconnected", "Disconnected agents"),
+        ("never_connected", "Never-connected agents"),
+        ("pending", "Pending agents"),
+        ("outdated", "Outdated agents"),
+    ):
+        lines += _render_names(_section(wazuh.get(key)), text)
+
+    lines += ["", "## Coverage", ""]
+    lines.append(
+        f"- osquery hosts: {_as_non_negative_int(coverage.get('osquery_hosts'))}, "
+        f"Wazuh hosts: {_as_non_negative_int(coverage.get('wazuh_hosts'))}"
+    )
+    lines += _render_names(_section(coverage.get("gap")), "Coverage gaps")
+
+    findings = _section(report.get("findings"))
+    rows = findings.get("rows")
+    row_list = rows if isinstance(rows, list) else []
+    count = _as_non_negative_int(findings.get("count", len(row_list)))
+    returned = _as_non_negative_int(findings.get("returned", len(row_list)))
+    lines += ["", f"## Findings ({count})", ""]
+    if not row_list:
+        lines.append("No findings recorded.")
+    else:
+        headers = (
+            "Severity",
+            "Kind",
+            "Title",
+            "Category",
+            "CWE",
+            "Technique",
+            "Targets",
+            "Detail",
+        )
+        lines.append("| " + " | ".join(headers) + " |")
+        lines.append("| " + " | ".join("---" for _ in headers) + " |")
+        for row in row_list[:MAX_DIGEST_ROWS]:
+            if not isinstance(row, Mapping):
+                continue
+            targets = row.get("targets")
+            target_text = ", ".join(
+                _cell(target, 80)
+                for target in (targets if isinstance(targets, list) else [])[:20]
+            )
+            cells = [
+                _cell(row.get("severity")),
+                _cell(row.get("kind")),
+                _cell(row.get("title")),
+                _cell(row.get("category")),
+                _cell(row.get("cwe")),
+                _cell(row.get("technique")),
+                _cell(target_text),
+                _cell(row.get("detail")),
+            ]
+            lines.append("| " + " | ".join(cells) + " |")
+        if count > returned:
+            lines.append(f"- … {count - returned} more row(s) omitted")
+
+    issue_count = _as_non_negative_int(report.get("issue_count"))
+    if issue_count:
+        lines += ["", f"## Issues ({issue_count})", ""]
+        issues = report.get("issues") or []
+        for issue in issues[:MAX_REPORTED_ERRORS]:
+            lines.append(f"- {_cell(issue)}")
+        if report.get("issues_truncated"):
+            lines.append(f"- … {issue_count - MAX_REPORTED_ERRORS} more omitted")
+    skipped = _as_non_negative_int(report.get("skipped_rows"))
+    if skipped:
+        lines += ["", f"## Skipped rows ({skipped})", ""]
+        errors = report.get("errors") or []
+        for error in errors[:MAX_REPORTED_ERRORS]:
+            lines.append(f"- {_cell(error)}")
+        if report.get("errors_truncated"):
+            lines.append(f"- … {skipped - MAX_REPORTED_ERRORS} more omitted")
+
+    lines += [
+        "",
+        "_Read-only digest of an offline endpoint-telemetry audit — no deploy, "
+        "collector, query, file, socket, clock, model or credential material._",
+    ]
+    return "\n".join(lines) + "\n"

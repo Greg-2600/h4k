@@ -172,7 +172,7 @@ parameter that changes with the release.
 ```sh
 make test           # unit + API (fast, offline)
 make e2e            # Selenium browser suite (headless Chrome)
-make lint           # black, ruff, isort, flake8, mypy, pylint, bandit
+make lint           # black, ruff, isort, flake8, mypy, pylint, bandit + shellcheck, hadolint, yamllint, actionlint, markdownlint, eslint
 ```
 
 `make e2e` needs `chromium` + `chromedriver` on PATH and `selenium` in the

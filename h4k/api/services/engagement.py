@@ -1669,8 +1669,26 @@ def _normalize_scope(scope: list[str] | None) -> list[Any]:
 
 
 def parse_scope(text: str) -> list[str]:
-    """Parse a human-entered scope string ("10.0.0.0/24, 10.1.1.5")."""
-    return [p for p in re.split(r"[,\s]+", text.strip()) if p]
+    """Parse a human-entered scope string into a normalised CIDR list.
+
+    Tokens split on commas and whitespace. Each one is parsed with
+    ``ipaddress.ip_network(..., strict=False)``: a bare IPv4 address becomes
+    ``/32``, a bare IPv6 address becomes ``/128``, and host bits inside a
+    prefix are masked. Duplicate networks are dropped, keeping the first
+    occurrence. An empty or whitespace-only string returns an empty list. A
+    token that is not an IP or CIDR raises ``ValueError``.
+    """
+    seen: list[Any] = []
+    for token in re.split(r"[,\s]+", text.strip()):
+        if not token:
+            continue
+        try:
+            net = ipaddress.ip_network(token, strict=False)
+        except ValueError as exc:
+            raise ValueError(f"scope entry is not an IP/CIDR: {token}") from exc
+        if net not in seen:
+            seen.append(net)
+    return [str(net) for net in seen]
 
 
 # ---- snapshot export / import ---------------------------------------------

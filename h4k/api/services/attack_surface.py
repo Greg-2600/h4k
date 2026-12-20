@@ -20,12 +20,17 @@ from __future__ import annotations
 
 import logging
 from collections import defaultdict
+from collections.abc import Mapping
 from typing import Any
 
 logger = logging.getLogger("h4k.attack_surface")
 
 SCORE_SCALE = "0-100"
 MAX_SCORE = 100
+MAX_DIGEST_ROWS = 40
+MAX_FIELD_CHARS = 120
+MAX_FACTOR_CHARS = 240
+MAX_REPORTED_ERRORS = 20
 
 # Finding severity -> points, capped so one noisy host cannot dominate.
 SEVERITY_POINTS = {
@@ -101,7 +106,12 @@ def _is_open(service: dict[str, Any]) -> bool:
     return str(service.get("state") or "open").strip().lower() == "open"
 
 
-def _service_class(service: dict[str, Any]) -> str:
+def service_class(service: dict[str, Any]) -> str:
+    """Coarse service class (remote_admin/database/web/other) for scoring.
+
+    Ports win over names because a banner can be wrong. Public so the asset
+    inventory export reuses exactly the same classification as the score.
+    """
     port = _as_int(service.get("port"))
     name = str(service.get("service") or "").strip().lower()
     if port in REMOTE_ADMIN_PORTS or any(k in name for k in REMOTE_ADMIN_HINTS):
@@ -148,7 +158,7 @@ def _service_factor(services: list[dict[str, Any]]) -> dict[str, Any] | None:
         return None
     counts: dict[str, int] = defaultdict(int)
     for service in open_services:
-        counts[_service_class(service)] += 1
+        counts[service_class(service)] += 1
 
     remote = min(REMOTE_ADMIN_CAP, counts["remote_admin"] * REMOTE_ADMIN_POINTS)
     database = min(DATABASE_CAP, counts["database"] * DATABASE_POINTS)
@@ -351,3 +361,216 @@ def build_attack_surface(store: Any, engagement_id: str) -> dict[str, Any]:
             "bands": bands,
         },
     }
+
+
+def attack_surface_digest_filename(engagement_id: str) -> str:
+    """Stable Markdown download name; the id is already a hex token."""
+    safe = "".join(c for c in str(engagement_id or "") if c.isalnum() or c in "-_")
+    return f"h4k-attack-surface-{safe or 'engagement'}.md"
+
+
+def _cell(value: Any, limit: int = MAX_FIELD_CHARS) -> str:
+    """One Markdown table cell: whitespace collapsed, pipes/backticks tamed."""
+    text = " ".join(str(value or "").split())
+    return text.replace("|", "\\|").replace("`", "'")[:limit]
+
+
+def build_attack_surface_digest(
+    report: Mapping[str, Any] | None,
+    *,
+    engagement_id: str = "",
+    name: str = "",
+) -> dict[str, Any]:
+    """Summarize an attack-surface report as a bounded Markdown handoff.
+
+    Only whitelisted scoring fields leave this function; anything else on an
+    input row (a stray credential or token) is dropped. Hosts are ranked by
+    score descending with a stable host tie-break, the digest rows are capped
+    at ``MAX_DIGEST_ROWS`` and malformed rows are reported rather than fatal.
+    Pure: no store read, clock, network or model.
+    """
+    source: Mapping[str, Any] = report if isinstance(report, Mapping) else {}
+    raw_rows = source.get("hosts")
+    if not isinstance(raw_rows, (list, tuple)):
+        raw_rows = []
+
+    rows: list[dict[str, Any]] = []
+    errors: list[str] = []
+    for index, raw in enumerate(raw_rows):
+        if not isinstance(raw, Mapping):
+            errors.append(f"hosts[{index}]: not an object")
+            continue
+        host = str(raw.get("host") or "").strip()
+        if not host:
+            errors.append(f"hosts[{index}]: host is required")
+            continue
+        factors: list[dict[str, Any]] = []
+        raw_factors = raw.get("factors")
+        if isinstance(raw_factors, (list, tuple)):
+            for factor in raw_factors:
+                if not isinstance(factor, Mapping):
+                    continue
+                fname = str(factor.get("name") or "").strip()
+                if not fname:
+                    continue
+                factors.append(
+                    {
+                        "name": fname,
+                        "points": _as_int(factor.get("points")) or 0,
+                        "detail": " ".join(str(factor.get("detail") or "").split()),
+                    }
+                )
+        score = _as_int(raw.get("score")) or 0
+        raw_score = _as_int(raw.get("raw_score"))
+        band = str(raw.get("band") or "").strip()
+        if band not in {label for _threshold, label in BANDS}:
+            band = _band(score)
+        rows.append(
+            {
+                "host": host,
+                "hostname": str(raw.get("hostname") or "").strip(),
+                "os": str(raw.get("os") or "").strip(),
+                "score": score,
+                "raw_score": score if raw_score is None else raw_score,
+                "band": band,
+                "open_services": _as_int(raw.get("open_services")) or 0,
+                "verified_access": any(
+                    factor["name"] == "verified_access" for factor in factors
+                ),
+                "crown_jewel": any(
+                    factor["name"] == "crown_jewel" for factor in factors
+                ),
+                "factors": factors,
+            }
+        )
+
+    rows.sort(key=lambda row: (-row["score"], row["host"]))
+    bands: dict[str, int] = {label: 0 for _threshold, label in BANDS}
+    for row in rows:
+        bands[row["band"]] += 1
+    top = rows[0] if rows else None
+    returned = min(len(rows), MAX_DIGEST_ROWS)
+    return {
+        "engagement_id": str(engagement_id or ""),
+        "name": str(name or ""),
+        "scale": SCORE_SCALE,
+        "count": len(rows),
+        "summary": {
+            "hosts": len(rows),
+            "scored": sum(1 for row in rows if row["score"] > 0),
+            "top": top["host"] if top else None,
+            "top_score": top["score"] if top else 0,
+            "bands": bands,
+        },
+        "rows": rows[:returned],
+        "returned": returned,
+        "truncated": len(rows) > returned,
+        "skipped_rows": len(errors),
+        "errors": errors[:MAX_REPORTED_ERRORS],
+        "errors_truncated": len(errors) > MAX_REPORTED_ERRORS,
+        "read_only": True,
+    }
+
+
+def render_attack_surface_digest(report: Mapping[str, Any]) -> str:
+    """Render a ``build_attack_surface_digest`` report as Markdown."""
+    engagement_id = str(report.get("engagement_id") or "")
+    name = str(report.get("name") or "")
+    scale = str(report.get("scale") or SCORE_SCALE)
+    summary = report.get("summary")
+    if not isinstance(summary, Mapping):
+        summary = {}
+    count = int(summary.get("hosts", report.get("count", 0)))
+    scored = int(summary.get("scored", 0))
+    top = summary.get("top")
+    top_score = int(summary.get("top_score", 0))
+    bands = summary.get("bands")
+    if not isinstance(bands, Mapping):
+        bands = {}
+    rows = report.get("rows")
+    if not isinstance(rows, list):
+        rows = []
+    returned = int(report.get("returned", len(rows)))
+    skipped = int(report.get("skipped_rows", 0))
+
+    title = "# Attack-surface digest"
+    label = name or engagement_id
+    if label:
+        title += f" — {_cell(label)}"
+    lines = [title, ""]
+    if engagement_id or name:
+        if name and engagement_id:
+            lines.append(f"- Engagement: `{_cell(name)}` (`{_cell(engagement_id)}`)")
+        else:
+            lines.append(f"- Engagement: `{_cell(label)}`")
+    lines += [
+        f"- Scale: {_cell(scale)}",
+        f"- Hosts: {count} ({scored} scored)",
+        (f"- Top host: `{_cell(top)}` ({top_score})" if top else "- Top host: none"),
+        "- Bands: "
+        + ", ".join(
+            f"{band_label} {int(bands.get(band_label, 0))}"
+            for _threshold, band_label in BANDS
+        ),
+        f"- Shown: {returned} of {count}",
+        "- Read-only: stored engagement graph only — no credential material, "
+        "live calls or clock",
+        "",
+        f"## Hosts ({count})",
+        "",
+    ]
+    if rows:
+        lines += [
+            "| Rank | Host | Hostname | OS | Score | Band | Verified | "
+            "Crown jewel | Factors |",
+            "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        ]
+        for rank, row in enumerate(rows[:MAX_DIGEST_ROWS], 1):
+            factor_parts = []
+            for factor in row.get("factors") or []:
+                if not isinstance(factor, Mapping):
+                    continue
+                part = f"{factor.get('name')} +{factor.get('points')}"
+                detail = str(factor.get("detail") or "")
+                if detail:
+                    part += f": {detail}"
+                factor_parts.append(part)
+            factors_text = "; ".join(factor_parts)
+            lines.append(
+                "| "
+                + " | ".join(
+                    [
+                        str(rank),
+                        _cell(row.get("host")),
+                        _cell(row.get("hostname")),
+                        _cell(row.get("os")),
+                        str(int(row.get("score", 0))),
+                        _cell(row.get("band")),
+                        "yes" if row.get("verified_access") else "no",
+                        "yes" if row.get("crown_jewel") else "no",
+                        _cell(factors_text, MAX_FACTOR_CHARS),
+                    ]
+                )
+                + " |"
+            )
+        if count > returned:
+            lines.append(
+                f"| … | {count - returned} more host(s) omitted | | | | | | | |"
+            )
+    else:
+        lines.append("No hosts recorded.")
+
+    if skipped:
+        lines += ["", f"## Skipped rows ({skipped})", ""]
+        errors = report.get("errors") or []
+        if isinstance(errors, list):
+            for error in errors[:MAX_REPORTED_ERRORS]:
+                lines.append(f"- {_cell(error)}")
+        if report.get("errors_truncated"):
+            lines.append(f"- … {skipped - MAX_REPORTED_ERRORS} more omitted")
+    lines += [
+        "",
+        "_Read-only digest of the stored attack-surface score — no credential "
+        "material, no live calls, no clock._",
+    ]
+    return "\n".join(lines) + "\n"

@@ -23,7 +23,7 @@ disclosure scaffolding.
 HACKING/                 git root
   .venv/                 local dev venv (host tooling only; NOT in the container)
   pyproject.toml         linter/test config (black/ruff/isort/flake8/mypy/pylint/bandit)
-  Makefile               fmt / fix / lint / test / e2e / coverage / docker
+  Makefile               fmt / fix / lint / test / e2e / coverage / build / up / down
   requirements.txt       runtime deps
   requirements-dev.txt   lint+test toolchain
   RELEASE_NOTES.md       feature + design-decision inventory
@@ -121,13 +121,16 @@ Host recon/scan:
 - `GET /api/kev/check` + `POST /api/kev/enrich` (bundled snapshot) + `POST /api/kev/refresh` (opt-in live)
 - `POST /spider` (opt-in same-origin DAST crawl: depth-bounded link/form map, auth header/cookie, scope-enforced asset ledger)
 - `POST /fuzz`, `GET /fuzz/{id}`, `POST /fuzz/minimize`, `POST /fuzz/bisect`
+- `GET|POST /api/fuzz-workbench/*` (offline string workbench: dictionary presets, encoders, unsigned/HMAC JWT builder, regex tester) + `POST /api/fuzz-workbench/digest` (bounded Markdown handoff of saved dictionary/encode/jwt/regex results; no token, key material or secret echo)
 - `POST /api/fuzz/shard` (N workers, merged registry)
+- `POST /api/fuzz/afl` (offline AFL++ handoff: persistent harness + compile/run argv, `fuzzer_stats` parse, crash-trace dedup; sandbox canned)
 - `POST /api/rate_fuzz` (polite throttle probe + ledger)
 - `POST /api/stateful_fuzz` (login → authed-flow fuzz + ledger)
-- `GET|POST /api/corpus`, `POST /api/corpus/import`, `GET|DELETE /api/corpus/{sha}` (shared seed store)
+- `GET|POST /api/corpus`, `POST /api/corpus/import`, `GET|DELETE /api/corpus/{sha}`, `POST /api/corpus/diff`, `POST /api/corpus/diff/digest`, `POST /api/corpus/retention`, `POST /api/corpus/retention/digest` (shared seed store; diff two manifests, render a Markdown growth digest, plan a read-only retention keep/drop, or render that plan as a Markdown digest without reading seed bytes)
 - `POST /api/pcap/seeds` (classic pcap → deduped per-flow seeds; opt-in verbatim TCP replay)
 - `POST /api/coverage/import` (llvm-cov HTML or lcov → totals + badge + optional threshold gate; offline)
 - `POST /api/openapi/import` (OpenAPI 3.x / Swagger 2.0 JSON or YAML → sorted fuzz targets; offline)
+- `POST /api/har/import` (browser HAR export → deterministic, deduped HTTP fuzz seeds; secrets/cookies redacted, offline)
 - `POST /api/graphql/import` (GraphQL introspection JSON → sorted probe targets with nested selections + typed variables; offline)
 - `POST /api/grpc/import` (gRPC `FileDescriptorSet` JSON → sorted method paths + request payload shapes + mutation points; offline)
 - `POST /container_surfaces` (read-only), `POST /container_fuzz` + `GET /container_fuzz/{id}` (surface fuzz jobs)
@@ -136,7 +139,7 @@ Host recon/scan:
 CTF / lab toolkit (opt-in, each explicit):
 
 - `POST /zap`, `POST /john`, `POST /aircrack`, `POST /tshark/pcap`, `POST /tshark/live`
-- `POST /nmap/nse`, `GET /api/nse/suggest` (offline script picker) + `GET /api/nse/services`, `POST /tls/fingerprint` (handshake inventory + C2 leads) + `POST /tls/inventory` (cert inventory + ledger), `GET /api/intel/formats` + `POST /api/intel/import` (BYO Shodan/Censys JSON, no keys), `POST /nikto`, `POST /ssrf/probe` (metadata SSRF pack + ledger), `POST /nuclei` (+ `GET /nuclei/templates` offline bundle), `POST /gobuster`, `GET /api/sqlmap/tampers` + `POST /api/sqlmap/tamper|dump` (explicit tamper checklist, dump → flag/UNVERIFIED-cred ledger), `POST /jwt/test` (JWT audit + alg-confusion + ledger), `POST /kubelet/audit` (read-only kubelet exposure audit + ledger), `POST /rbac/audit` (offline K8s RBAC audit + ledger), `POST /docker/guard` (socket exposure detect + policy + ledger), `POST /api/bloodhound/ingest` (offline SharpHound JSON → graph overlay + ledger), `POST /container_escape`, `POST /lateral`, `POST /db_interrogate`
+- `POST /nmap/nse`, `GET /api/nse/suggest` (offline script picker) + `GET /api/nse/services`, `POST /tls/fingerprint` (handshake inventory + C2 leads) + `POST /tls/inventory` (cert inventory + ledger) + `POST /api/tls/inventory/digest` (offline Markdown handoff of a saved cert inventory; no handshake/store/clock/credentials), `GET /api/intel/formats` + `POST /api/intel/import` (BYO Shodan/Censys JSON, no keys), `POST /nikto`, `POST /ssrf/probe` (metadata SSRF pack + ledger), `POST /nuclei` (+ `GET /nuclei/templates` offline bundle), `POST /gobuster`, `POST /ffuf` + `POST /wpscan` (explicit opt-in web enumeration with curated wordlists, pre-run scope check + ledger), `GET /api/sqlmap/tampers` + `POST /api/sqlmap/tamper|dump` (explicit tamper checklist, dump → flag/UNVERIFIED-cred ledger), `POST /jwt/test` (JWT audit + alg-confusion + ledger), `POST /kubelet/audit` (read-only kubelet exposure audit + ledger), `POST /rbac/audit` (offline K8s RBAC audit + ledger), `POST /docker/guard` (socket exposure detect + policy + ledger), `POST /api/bloodhound/ingest` (offline SharpHound JSON → graph overlay + ledger), `POST /container_escape`, `POST /lateral`, `POST /db_interrogate`
 - `POST /kerberos/asrep`, `POST /kerberos/kerberoast` (explicit roast, optional John crack)
 - `POST /firetv/*` (recon, mdns, ssdp, connect, pair, state, shell, keyevent,
   apps, pull, screenshot, logcat, install, disconnect — Fire TV / Android TV via adb;
@@ -144,20 +147,31 @@ CTF / lab toolkit (opt-in, each explicit):
 - `POST /tryLocalRoot_go_bro` (one-shot local-root assessment: userns +
   docker-group tries + host audit, read-only, no password)
 - `POST /api/privesc/suggest` (10-check read-only checklist, sandbox canned)
-- `POST /smb/shares` (read-only share inventory, null session default) + `GET /api/engagement/{id}/shares` (ledger, also in graph payload)
+- `POST /smb/shares` (read-only share inventory, null session default) + `GET /api/engagement/{id}/shares` (ledger, also in graph payload) + `GET /api/engagement/{id}/shares/digest` (read-only Markdown ledger handoff: host/share/type/access flags/comment/first-seen, bounded rows, no credential material) + `POST /api/smb/shares/delta` (offline diff of two stored share-ledger snapshots: added/removed/access-changed shares, bounded rows, no credentials) + `POST /api/smb/shares/delta/digest` (bounded Markdown retest handoff of that delta; no store, clock or credential material)
 - `POST /api/snmp/audit` (offline SNMP community + numeric-walk hygiene; factory names reported, other communities and walk values dropped; scope-enforced ledger)
 - `POST /api/session/fuzz` (offline header/cookie mutation triage: strip/empty/swap/role/case/duplicate → auth-bypass + privilege-escalation leads; markers never echoed; scope-enforced ledger)
 
 Engagement (persistent memory + cred propagation, engagement router):
 
 - `POST /api/engagement` (declare authorized scope), `GET /api/engagement`, `GET|DELETE /api/engagement/{id}`
-- `POST /api/engagement/parse-scope`
+- `POST /api/engagement/parse-scope` (validated CIDR list: bare IPv4 `/32`, bare IPv6 `/128`, first-seen dedupe; invalid token 400; nothing stored)
 - `POST /api/engagement/{id}/ingest` (raw report or `{job_id}`) → asset graph
+- `POST /api/engagement/{id}/nmap/import` (pasted `nmap -oX` XML) + `.../nmap/import/upload` (multipart file) → scope-enforced asset graph, idempotent upserts, skipped down/out-of-scope hosts
 - `GET /api/engagement/{id}/assets|credentials|graph`, `GET .../graph/canvas` (deterministic x/y layout for the interactive SVG canvas + PNG export)
 - `GET /api/engagement/{id}/propagate/plan` (dry run, spray policy: `max_per_user` + `jitter_max`), `POST /api/engagement/{id}/propagate` (opt-in, lockout ledgered as `locked`)
 - `GET /api/engagement/{id}/hygiene` (read-only reuse/weak/default summary + score)
 - `GET /api/engagement/{id}/timeline` (read-only chronology from stored timestamps: hosts/services → credentials/access → attempts → findings → objectives; phases, milestones, gaps; `fmt=md`, credentials never include passwords)
+- `GET /api/engagement/{id}/vulns/export` (read-only handoff of effective findings: severity/host/CWE/CVSS + suppression/re-score state, formula-safe CSV default; `fmt=json` for schema-versioned whitelisted JSON, `schema_version: 1`; `include_suppressed=false` for active-only, passwords never included)
+- `POST /api/findings/csv-delta` (offline diff of two findings CSV exports: new/fixed/changed rows, per-column before/after, severity movement; nothing stored)
+- `POST /api/findings/csv-delta/digest` (offline Markdown retest handoff of the findings CSV delta: counts, severity movement, bounded added/fixed/changed tables, duplicates/skipped rows; nothing stored)
+- `POST /api/findings/json-delta` (offline diff of two schema-versioned findings JSON exports: new/fixed/changed rows, per-field before/after with suppression/re-score fields preserved, severity movement; nothing stored)
+- `POST /api/findings/json-delta/digest` (offline Markdown retest handoff of the findings JSON delta: schema version, counts, severity/suppression/re-score movement, bounded added/fixed/changed tables, duplicates/skipped rows; nothing stored)
+- `POST /api/assets/csv-delta` (offline diff of two asset-inventory CSV exports: added/removed/changed hosts, per-column before/after, verified-access movement; nothing stored)
+- `POST /api/assets/csv-delta/digest` (offline Markdown retest handoff of the asset-inventory delta: host counts, verified-access movement, bounded added/removed/changed tables, duplicates/skipped rows; nothing stored)
+- `POST /api/assets/digest` (offline Markdown handoff of a saved asset-inventory export: per-host inventory, verified access, open services/shares, bounded rows, no store/clock/network/credentials)
 - `GET /api/engagement/{id}/compare/{other_id}` (read-only two-run diff: hosts/services/vulns/verified credentials/objectives added-cleared-changed + attack-path count/score deltas; `fmt=md`; passwords never copied)
+- `POST /api/engagement/snapshot-diff` (offline diff of two exported engagement snapshots: same added/cleared/changed sections + path count/score deltas; no store, clock, network, model or password copying)
+- `POST /api/engagement/snapshot-diff/digest` (offline Markdown handoff of the snapshot diff: from/to labels, summary counts, bounded added/removed/changed host/service/finding/credential/objective tables + path count/score deltas; no store, clock, network, model or password copying)
 - `POST /api/engagement/{id}/vulns/suppress` (reason + expiry, audit-trailed) + `DELETE .../vulns/suppress` + `GET .../vulns/suppressions|effective`
 - `POST /api/engagement/{id}/vulns/override` (CVSS v3.1/v4.0 re-score, append-only audit trail) + `GET .../vulns/overrides` (history; `effective` applies the newest)
 - `GET /api/engagement/{id}/vault` (masked loot: creds/flags/shares, `reveal=true` unmasks) + `GET .../vault/export` (md/json handoff)
@@ -165,7 +179,7 @@ Engagement (persistent memory + cred propagation, engagement router):
 - `POST /api/engagement/{id}/rescan` (recon-only scheduled-style pass now), `GET .../watch/digest` (markdown alert digest, `fmt=json` for data), watch `interval` cadence in config
 - `POST|GET /api/engagement/{id}/crown-jewels`, `DELETE .../crown-jewels/{id}`
 - `GET /api/engagement/{id}/attack-paths` (scored paths to crown jewels)
-- `GET /api/engagement/{id}/attack-surface` (per-host 0-100 attack-surface score: findings, service class, verified access, crown jewels, shares; named factors + bands; read-only/offline)
+- `GET /api/engagement/{id}/attack-surface` (per-host 0-100 attack-surface score: findings, service class, verified access, crown jewels, shares; named factors + bands; read-only/offline) + `GET .../attack-surface/digest` (bounded read-only Markdown handoff of the ranking; no credential material, clock or network)
 - `GET /api/engagement/{id}/attck` (technique mapping + detection guidance)
 - `GET /api/engagement/attck/techniques` (catalog)
 - `POST /api/engagement/sandbox-seed` (sandbox mode only: seeded demo engagement)
@@ -179,6 +193,7 @@ Source analysis (source router):
 - `POST /source/ai`, `POST /source/ai/loop`, `GET /source/ai/models` (Ollama)
 - `POST /source/rules/test`, `GET /rules`, `POST /rules/save`, `DELETE /rules/{id}`, `POST /rules/run`
 - `POST /source/report/merge`, `POST/GET /source/report/md`
+- `POST /source/finding-workflow` (offline bulk ops/filters/threads/kanban board), `POST /source/finding-workflow/digest` (bounded Markdown board handoff; pure offline, ignores engagement_id)
 - `POST /source/reachability` (import-graph dead-code triage)
 - `POST /source/secrets/scan` (committed secrets + baseline/allowlist)
 - `POST /source/taint/scan` (offline source→sink taint pack + ledger)
@@ -192,6 +207,11 @@ Source analysis (source router):
 - `POST /source/xss-lab` (offline XSS catch/replay triage: lab-only catcher plan + capture classification + replay outcome, scope-enforced ledger)
 - `POST /source/iam-key-hygiene` (offline IAM access-key age/idle/root audit over supplied metadata; ids masked, scope-enforced ledger)
 - `POST /source/s3-policy-lint` (offline S3 bucket-policy/ACL public-exposure lint over supplied metadata; policy bodies never echoed, scope-enforced ledger)
+- `POST /source/dns-mail-hygiene` (offline SPF/DKIM/DMARC/CAA audit over supplied records; record values never echoed, no resolver call, scope-enforced ledger)
+- `POST /source/ntlm-relay-plan` (offline receipt-only NTLM relay lab plan: mitm6 + ntlmrelayx + secretsdump argv, explicit targets + cancellation, scope-enforced lab-escape ledger; no execution or credential material)
+- `POST /source/session-recon/digest` (offline bounded Markdown digest of a saved session recon result: identity, system facts, network addresses/peers, process signals, environment names only, masked loot labels; no secret values, session, process, file, socket, clock or network)
+- `POST /source/endpoint-telemetry/digest` (offline bounded Markdown digest of a saved endpoint-telemetry audit: Sysmon lint, Velociraptor artifact plan (never run), osquery/Wazuh agent status and coverage gaps with sorted findings; no deploy, collector, query, file, socket, clock or network)
+- `POST /source/evidence-locker/digest` (offline bounded Markdown digest of a saved evidence locker result: integrity summary, ledger/custody verification, attestation, air-gap import result and field-kit gaps with evidence ids only; no filesystem write, payload, custody value, socket, clock or network)
 - `POST /source/iac-scan` (offline Terraform/HCL misconfiguration scan over supplied files; secret values never echoed, scope-enforced ledger)
 - `POST /source/ossfuzz`
 
@@ -215,7 +235,8 @@ Health/diagnostic:
 | `cpe.py` | banner fields → CPE 2.3 identity + version-aware CVE correlation |
 | `creds.py` | default-credential archive matching |
 | `attack.py` | opt-in Metasploit exploit execution (per-module option validation) |
-| `toolkit.py` | opt-in non-Metasploit toolkit (hydra/nikto/sqlmap/...) |
+| `toolkit.py` | opt-in non-Metasploit toolkit (hydra/nikto/sqlmap/ffuf/wpscan/...) |
+| `web_enum.py` | explicit ffuf/WPScan endpoints: curated wordlists, output parsing, scope-checked ledger mapping, sandbox canned |
 | `hydra_tuning.py` | hydra tuning profiles + chunked checkpoint/resume for the opt-in password attack (counts only, no candidates stored) |
 | `sqlmap_flow.py` | explicit SQLmap tamper checklist + dump-table parsing → flag ledger + UNVERIFIED credentials, sandbox canned |
 | `nuclei.py` | opt-in Nuclei CVE-template scan: offline bundle (`data/nuclei-templates`), finding→vuln ledger (`to_ledger`), sandbox stand-in |
@@ -239,11 +260,14 @@ Health/diagnostic:
 | `multilang_sast.py` | source→sink pack for Go + Rust services + scope-enforced ledger |
 | `sarif_exchange.py` | h4k↔SARIF 2.1.0 interchange (lossless h4k round-trip) |
 | `fuzz_shard.py` | N-worker disjoint-slice coordinator over one locked CrashRegistry |
+| `afl_runner.py` | offline AFL++ persistent harness + compile/run argv, `fuzzer_stats` parse, crash-trace dedup through `CrashRegistry`; nothing compiles or executes |
 | `ratefuzz.py` | polite 429/Retry-After backoff probe + throttle characterization |
 | `stateful_fuzz.py` | login → authed-flow fuzz with session harvest + ledger |
 | `sanitizer_diff.py` | pasted-report ASan/UBSan/MSan coverage compare + one confirming rebuild |
 | `jwt_tester.py` | offline JWT audit + capped HMAC crack + live alg-confusion vs marker, ledgered, sandbox canned |
 | `corpus.py` | persistent content-addressed shared seed store (dedup, caps, sidecars) |
+| `corpus_diff.py` | pure offline diff of two corpus manifests (added/removed/resized, byte deltas, duplicate counts; never reads seed bytes) + bounded Markdown growth digest |
+| `corpus_retention.py` | pure offline deterministic retain/drop plan for a corpus manifest under entry/byte caps (`oldest`/`newest` eviction, per-row byte overflow, bounded Markdown keep/drop digest; never deletes or reads seed bytes) |
 | `pcap_seeds.py` | offline classic-pcap → per-flow deterministic fuzz seeds + opt-in verbatim TCP replay |
 | `ssrf_pack.py` | opt-in metadata SSRF probe pack (AWS/GCP/Azure + encoding bypasses) + scope-enforced ledger, sandbox canned |
 | `sca.py` | SBOM (trivy) + osv-scanner SCA + scan_secrets + scan_licenses |
@@ -258,9 +282,10 @@ Health/diagnostic:
 | `updater.py` | periodic tool/rule/data auto-refresh |
 | `engagement.py` | persistent engagement store (scope-enforced asset graph + crown jewels) |
 | `engagement_compare.py` | read-only two-run diff (hosts/services/vulns/creds/objectives + path deltas; passwords never copied) |
+| `engagement_snapshot_diff.py` | pure offline diff of two exported engagement snapshots (same sections/path deltas as live compare; bounded input, no store/clock/network/model, passwords never copied) + bounded Markdown digest |
 | `privesc_suggest.py` | read-only linPEAS-style checklist (10 checks, pass/fail + fix hints, sandbox canned) |
 | `kev.py` | KEV/EPSS enrichment from a real stamped snapshot + best-effort live refresh |
-| `cert_inventory.py` | TLS cert inventory across hosts (expiry/self-signed/weak, scope-enforced vuln ledger, sandbox canned) |
+| `cert_inventory.py` | TLS cert inventory across hosts (expiry/self-signed/weak, scope-enforced vuln ledger, sandbox canned) + pure offline bounded Markdown inventory digest |
 | `intel_import.py` | BYO Shodan/Censys JSON normalize → scope-checked asset/vuln ledger (no keys) |
 | `ipv6_discovery.py` | IPv6 NDP table + explicit-CIDR nmap -6 sweep, scope-enforced asset ledger, sandbox canned |
 | `zeroconf_map.py` | mDNS/SSDP sweep normalization + scope-enforced asset ledger, sandbox canned |
@@ -271,21 +296,24 @@ Health/diagnostic:
 | `nse_suggest.py` | curated service → NSE script map (suggest offline, run explicit) |
 | `binary_triage.py` | offline YARA/AV/Ghidra/capa/firmware metadata normalization into per-sample verdicts + capability tags + SBOM/secret rollup (values ignored); receipt-only `TriageRunner` stub; scope-enforced ledger, sandbox canned |
 | `iot_ot_pack.py` | offline IoT/OT metadata: curated default-cred match, read-only Modbus/S7 plans (writes refused), passive BACnet/MQTT, CoAP/SIP plans behind a receipt-only `ProbeRunner` stub; scope-enforced ledger, sandbox canned |
-| `ad_domain_pack.py` | offline AD domain audit: ADCS ESC1-ESC8 + ticket-forge signals + DCSync replication rights + LAPS rotation/exposure + GPO lint over operator-supplied metadata (no LDAP/SMB/nmap), scope-enforced ledger, sandbox canned |
+| `ad_domain_pack.py` | offline AD domain audit: ADCS ESC1-ESC8 + ticket-forge signals + DCSync replication rights + LAPS rotation/exposure + GPO lint over operator-supplied metadata (no LDAP/SMB/nmap), scope-enforced ledger, sandbox canned + pure offline bounded Markdown audit digest |
+| `ntlm_relay_plan.py` | offline receipt-only NTLM relay lab plan: validated mitm6 + ntlmrelayx + secretsdump argv, explicit targets + cancellation, receipt-only runner seam, public-target lab-escape ledger; never executes or accepts credentials |
 | `bloodhound_ingest.py` | offline SharpHound/BloodHound JSON → typed nodes/edges + high-value BFS overlay (membership/sessions/admin/containment/delegation/ACL), scope-enforced ledger, sandbox canned |
-| `endpoint_telemetry.py` | offline endpoint-telemetry audit: Sysmon config lint (missing events, broad exclusions, hashing) + Velociraptor artifact plan (never run) + osquery/Wazuh agent status + coverage gaps, scope-enforced ledger, sandbox canned |
+| `endpoint_telemetry.py` | offline endpoint-telemetry audit: Sysmon config lint (missing events, broad exclusions, hashing) + Velociraptor artifact plan (never run) + osquery/Wazuh agent status + coverage gaps + bounded Markdown digest, scope-enforced ledger, sandbox canned |
+| `evidence_locker.py` | offline evidence ledger (SHA-256 payload hashes + append-only chain), chain-of-custody hash chain, hash-attestation manifest, air-gap bundle build/verify, field kit checklist + bounded Markdown digest (evidence ids/safe metadata only; no payloads/custody values), scope-enforced ledger, sandbox canned |
 | `web_headers_audit.py` | offline web response-config audit: missing/weak security headers, cookie Secure/HttpOnly/SameSite + prefix checks, CORS wildcard/reflection/null-origin checks (values never echoed), scope-enforced ledger, sandbox canned |
 | `cache_host_pack.py` | offline cache-deception (static-suffixed private paths, cacheable authenticated responses) + host-header poisoning (reflection, unknown-host acceptance, cache poison, X-Forwarded-Host trust) audit over operator-supplied observations, scope-enforced ledger, sandbox canned |
 | `web_inject_pack.py` | offline web-injection audit: SSTI markers/timing/engine errors, XXE file/OOB/DOCTYPE, deserialization sink index + magic leads (no payloads), SSRF metadata/internal/redirect/scheme, allowlist confusion tester (userinfo, encoding, numeric IP) |
 | `web_logic_pack.py` | offline web-logic + asset-hygiene audit: IDOR cross-tenant/anon/predictable-id, race duplicates/idempotency/TOCTOU, price negative/client-supplied/coupon/currency, dangling/claimable/parked CNAMEs, expired/parked/SRI-less includes, public sourcemaps + secret kinds (labels only) + endpoint leaks + debug flags |
 | `xss_lab.py` | offline XSS catch/replay lab: lab-only catcher plan (public callbacks refused, marker, no payload), reflected/stored/DOM capture triage (cookie names + token kinds only, values never echoed), receipt-only replay plan with confirmed/rejected/inconclusive outcome, scope-enforced ledger, sandbox canned |
-| `fuzz_workbench.py` | offline fuzz workbench: bounded/deduped dictionary presets + base64/url/hex/html/unicode/json encoders + unsigned or HMAC JWT builder + regex tester with highlight spans (key never echoed) |
+| `fuzz_workbench.py` | offline fuzz workbench: bounded/deduped dictionary presets + base64/url/hex/html/unicode/json encoders + unsigned or HMAC JWT builder + regex tester with highlight spans + bounded Markdown digest of saved results (key/token material never echoed) |
 | `coverage_import.py` | offline llvm-cov HTML / lcov import: per-file + total line/function/branch/region coverage, shields.io-shaped badge (line coverage bands), optional threshold gate; no run, file read or network |
 | `openapi_import.py` | offline OpenAPI 3.x / Swagger 2.0 JSON or YAML → sorted method/URL/parameter/body/auth fuzz targets; local refs only, no fetch, socket, file read or ledger |
+| `har_import.py` | offline HAR 1.2 JSON → sorted, deduped HTTP request fuzz seeds (method, URL, safe selected headers, redacted body template); cookie/auth values, userinfo and sensitive fields scrubbed; no replay, socket, file read or ledger |
 | `graphql_import.py` | offline GraphQL introspection JSON → sorted operation documents, nested type-shaped selections, typed variable defaults and argument/field mutation points; depth/target caps, no query, socket, file read or ledger |
 | `grpc_import.py` | offline gRPC `FileDescriptorSet` JSON → sorted `/Service/Method` targets with streaming flags, type-shaped request templates, field/enum/map shapes and mutation points; depth/target caps, no reflection call, channel, socket, file read or ledger |
 | `session_fuzz.py` | offline header/cookie session-fuzz triage: strip/empty/swap/role/case/duplicate mutations → auth-bypass + privilege-escalation leads (markers never echoed), scope-enforced ledger, sandbox canned |
-| `smb_shares.py` | read-only SMB share inventory (smbclient/smbmap parse, scope-enforced share ledger + graph payload) |
+| `smb_shares.py` | read-only SMB share inventory (smbclient/smbmap parse, scope-enforced share ledger + graph payload) + bounded Markdown share-ledger digest + pure offline share-ledger delta (added/removed/access-changed, whitelisted rows, no credential material) + bounded Markdown delta digest |
 | `snmp_audit.py` | offline SNMP community + numeric-walk hygiene: factory communities named, other communities/usernames/values dropped, cleartext/writable/v3-level/sensitive-MIB findings; scope-enforced ledger, sandbox canned |
 | `cvss.py` | CVSS v3.1 exact base scoring + v4.0 validated/operator-asserted score, severity bands (powers re-score overrides) |
 | `hygiene.py` | read-only credential hygiene: reuse/weak/default summary + score over verified creds |
@@ -295,7 +323,14 @@ Health/diagnostic:
 | `image_scan.py` | offline container-image trivy JSON ingest: deduped, severity-ranked CVE/package findings scoped to an engagement; no image pull, registry or trivy run |
 | `docker_guard.py` | docker/containerd/podman socket exposure audit: supplied snapshot or read-only local probe (stat, groups, `DOCKER_HOST`), per-finding hardening policy; userinfo scrubbed, scope-enforced ledger, sandbox canned |
 | `engagement_timeline.py` | read-only engagement chronology from stored timestamps (phases, milestones, gaps, markdown export; passwords never copied) |
-| `attack_surface.py` | deterministic per-host 0-100 attack-surface score from open service classes, live findings, verified logins, shares and crown jewels; named factors + severity bands; no network, tool, clock or model |
+| `findings_csv.py` | pure effective-findings CSV renderer (severity-first order, CWE/CVSS + suppression/re-score state, formula-safe cells; no store read, clock or model) |
+| `findings_json.py` | pure effective-findings JSON renderer (schema-versioned, severity-first, whitelisted suppression/re-score fields, deterministic content; no store read, clock or model) |
+| `findings_delta.py` | pure offline diff of two findings CSV exports (added/fixed/changed/unchanged, per-column before/after, severity movement, bounded duplicate/error reporting; plus bounded Markdown digest; no store, clock or model) |
+| `findings_json_delta.py` | pure offline diff of two schema-versioned findings JSON exports (added/fixed/changed/unchanged, per-field native before/after preserving suppression/re-score, severity movement, bounded duplicate/error reporting; plus bounded Markdown digest; no store, clock or model) |
+| `asset_inventory.py` | pure CSV export + bounded Markdown digest of an operator-supplied asset-inventory export (whitelisted columns, verified/busiest order, no creds/store/clock/network) |
+| `asset_inventory_delta.py` | pure offline diff of two asset-inventory CSV exports (added/removed/changed/unchanged hosts, per-column before/after, verified-access movement, bounded duplicate/error reporting; plus bounded Markdown digest; no store, clock or model) |
+| `finding_workflow.py` | offline finding workflow board (bulk ops, saved filters, threads, todo/doing/done kanban) + bounded Markdown digest (severity/due-date order, overdue list, filter summary; no store, clock, network or model) |
+| `attack_surface.py` | deterministic per-host 0-100 attack-surface score from open service classes, live findings, verified logins, shares and crown jewels; named factors + severity bands + bounded Markdown digest handoff; no network, tool, clock or model |
 | `rescan.py` | per-engagement scheduled recon passes (due-check + digest MD) |
 | `demo_seed.py` | one-click 5-minute talk seed: sandbox-only canned engagement + deterministic UI-backed run sheet (counts only, no credential values) |
 | `graph_canvas.py` | deterministic canvas layout for the asset graph (hosts circle, services ring, creds top row; powers the interactive SVG + PNG export) |
@@ -415,3 +450,36 @@ Full documentation in `docs/` (see `docs/index.md`).
 - Only commit when the user asks. Prefer small, focused commits per feature.
 - Never commit secrets/keys; keep `.gitignore` up to date (venv, `__pycache__`,
   fuzz artifacts/crashes/corpus).
+
+## Lessons and gotchas
+
+- **Run checks in this order:** `make fmt`, then `make fix` if ruff has
+  autofixes, then `make lint`, then `make test` (or `make coverage` to mirror
+  CI's 90% coverage gate). CI's `lint-test` job runs `make lint` followed by
+  `make coverage`; add `make e2e` when touching the UI.
+- **`make lint` covers more than Python:** black, isort, ruff, flake8, pylint
+  (score ≥ 7.0), mypy and bandit, plus shellcheck, hadolint, yamllint,
+  actionlint, markdownlint and eslint. Use `make lint-py` for Python only and
+  `make lint-markdown` for all Markdown. Bandit runs in `make lint`, so any
+  `# nosec` needs a specific rule id and rationale.
+- **`make test` and `make coverage` run in Docker:** pytest runs inside
+  `python:3.11-slim` with the repo mounted, not in the host `.venv`. Targeted
+  host runs like `.venv/bin/pytest ...` are fine, but tests must stay offline,
+  stub subprocesses, and use `tmp_path`/`H4K_DATA_DIR`, never repo `data/`.
+  `make e2e` needs Chromium and chromedriver plus `selenium` on the host.
+- **CI adds checks beyond `make lint`:** CodeQL analyzes Python,
+  JavaScript/TypeScript and C/C++, and gitleaks scans full git history for
+  secrets. Avoid insecure shell/TLS patterns and never commit credentials or
+  scan output. The heavy `make qualify` workflow runs only on demand, weekly,
+  or when runtime paths change.
+- **Merge conflicts usually hit `RELEASE_NOTES.md` and `ROADMAP.md`:** there is
+  no `CHANGELOG.md`; feature PRs append to both files. Resolve conflicts by
+  keeping both sides' entries and tidying order, never by dropping one side.
+- **Markdownlint checks every `**/*.md`:** long prose lines are allowed
+  (`MD013` off) and compact table pipes are allowed (`MD060` off), but the
+  remaining default rules still apply (for example `MD012` forbids multiple
+  consecutive blank lines). Run `make lint-markdown` before pushing docs.
+- **Behavior changes carry docs and tests:** add unit tests for logic, API
+  tests for endpoints, and a Selenium test using `data-testid` for UI changes.
+  Update `AGENTS.md`, `RELEASE_NOTES.md`, `ROADMAP.md` and `docs/` when
+  behavior or structure changes, as the contributing guide and PR template ask.

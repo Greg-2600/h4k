@@ -160,9 +160,12 @@
             <div id="tls-body" data-testid="tls-body" class="muted">Version/cipher/cert per TLS port, with exact-match watchlist + heuristic leads.</div>
             <div class="row">
               <input type="text" id="tls-inv-targets" data-testid="tls-inv-targets" class="grow" placeholder="inventory: host[:port], comma-separated" />
-              <button class="btn" id="btn-tls-inv" data-testid="btn-tls-inv">Cert inventory</button>
+              <button class="btn" id="btn-tls-inv" data-testid="btn-tls-inv" title="Explicit opt-in handshake inventory over the listed targets">Cert inventory</button>
+              <button class="btn" id="btn-tls-inv-digest" data-testid="btn-tls-inv-digest" title="Download the last cert inventory as a bounded Markdown handoff (offline, no extra handshake)">Digest (.md)</button>
+              <span class="muted" id="tls-inv-status" data-testid="tls-inv-status"></span>
             </div>
-            <div id="tls-inv-body" data-testid="tls-inv-body" class="muted">Expiry/weak-cipher/self-signed leads across many hosts.</div>
+            <div id="tls-inv-body" data-testid="tls-inv-body" class="muted">Bounded cert-inventory readout: expiry/weak-cipher/self-signed leads across many hosts.</div>
+            <div id="tls-inv-digest-done" data-testid="tls-inv-digest-done" class="muted" hidden></div>
           </div>
         </div>
         <div class="card">
@@ -188,8 +191,61 @@
               <input type="text" id="sup-reason" data-testid="sup-reason" class="grow" placeholder="reason (required — e.g. patched, verified false positive)" />
               <button class="btn primary" id="btn-suppress" data-testid="btn-suppress">Suppress</button>
               <button class="btn" id="btn-sup-list" data-testid="btn-sup-list">List</button>
+              <button class="btn" id="btn-vulns-csv" data-testid="btn-vulns-csv" title="Read-only spreadsheet of effective findings">Export CSV</button>
+              <button class="btn" id="btn-vulns-json" data-testid="btn-vulns-json" title="Schema-versioned JSON of effective findings">Export JSON</button>
+            </div>
+            <div class="row">
+              <input type="file" id="csv-delta-before" data-testid="csv-delta-before" accept=".csv,text/csv" title="Older findings CSV export" />
+              <input type="file" id="csv-delta-after" data-testid="csv-delta-after" accept=".csv,text/csv" title="Newer findings CSV export" />
+              <button class="btn" id="btn-vulns-delta" data-testid="btn-vulns-delta" title="Offline diff of two findings CSV exports">Diff exports</button>
+              <button class="btn" id="btn-vulns-delta-digest" data-testid="btn-vulns-delta-digest" title="Download the CSV diff as a Markdown retest handoff">Digest (.md)</button>
+            </div>
+            <div class="row">
+              <input type="file" id="json-delta-before" data-testid="json-delta-before" accept=".json,application/json" title="Older findings JSON export" />
+              <input type="file" id="json-delta-after" data-testid="json-delta-after" accept=".json,application/json" title="Newer findings JSON export" />
+              <button class="btn" id="btn-vulns-json-delta" data-testid="btn-vulns-json-delta" title="Offline diff of two findings JSON exports">Diff JSON</button>
+              <button class="btn" id="btn-vulns-json-delta-digest" data-testid="btn-vulns-json-delta-digest" title="Download the JSON diff as a Markdown retest handoff">Digest (.md)</button>
             </div>
             <div id="sup-body" data-testid="sup-body" class="muted">Suppressions hide findings until expiry — they never delete evidence.</div>
+            <div id="csv-delta-body" data-testid="csv-delta-body" class="muted">Compare two findings CSV exports: new, fixed and changed rows (read-only).</div>
+            <div id="json-delta-body" data-testid="json-delta-body" class="muted">Compare two findings JSON exports: new, fixed and changed rows (read-only).</div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Finding workflow</h2><span class="spacer"></span><span class="muted">bulk ops + tags + filters + kanban · offline</span></div>
+          <div class="card-body">
+            <div class="row">
+              <input type="text" id="finding-workflow-host" data-testid="finding-workflow-host" value="127.0.0.1" title="Host label for overdue ledger rows (nothing is sent here)" />
+              <input type="text" id="finding-workflow-as-of" data-testid="finding-workflow-as-of" placeholder="as of YYYY-MM-DD (optional)" title="As-of date for overdue math; defaults to the latest supplied finding or comment date" />
+              <button class="btn primary" id="btn-finding-workflow" data-testid="btn-finding-workflow" title="Compute the offline finding-workflow board">Compute board</button>
+              <button class="btn" id="btn-finding-workflow-digest" data-testid="btn-finding-workflow-digest" title="Download the finding-workflow board as a Markdown handoff">Digest (.md)</button>
+              <span class="muted" id="finding-workflow-status" data-testid="finding-workflow-status"></span>
+            </div>
+            <textarea id="finding-workflow-findings" data-testid="finding-workflow-findings" rows="3" class="grow" placeholder='Findings JSON: [{"id": "F-1", "name": "SQL injection", "severity": "HIGH", "host": "10.10.10.5", "status": "todo", "due_at": "2020-02-01"}]'></textarea>
+            <div class="row">
+              <textarea id="finding-workflow-operations" data-testid="finding-workflow-operations" rows="2" class="grow" placeholder='Operations JSON (optional): [{"action": "assign", "finding_ids": ["F-1"], "value": "bob"}]'></textarea>
+              <textarea id="finding-workflow-filters" data-testid="finding-workflow-filters" rows="2" class="grow" placeholder='Saved filters JSON (optional): [{"name": "overdue", "overdue": true}]'></textarea>
+            </div>
+            <div id="finding-workflow-body" data-testid="finding-workflow-body" class="muted">Paste findings plus optional bulk operations and saved filters. Offline only: nothing is persisted, no wall clock or network is read, and overdue active findings are ledgered only when an engagement is selected.</div>
+            <div id="finding-workflow-digest-done" data-testid="finding-workflow-digest-done" class="muted" hidden></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Evidence locker</h2><span class="spacer"></span><span class="muted">ledger + custody + manifest + air-gap · offline</span></div>
+          <div class="card-body">
+            <div class="row">
+              <input type="text" id="evidence-locker-host" data-testid="evidence-locker-host" value="127.0.0.1" title="Host label for ledger rows (nothing is sent here)" />
+              <input type="text" id="evidence-locker-as-of" data-testid="evidence-locker-as-of" placeholder="as of YYYY-MM-DD (optional)" title="As-of date for the ledger; defaults to the latest supplied evidence or custody date" />
+              <input type="text" id="evidence-locker-kit" data-testid="evidence-locker-kit" class="grow" placeholder="field-kit item ids (comma or newline separated)" title="Offline field-kit item ids to check" />
+              <button class="btn primary" id="btn-evidence-locker" data-testid="btn-evidence-locker" title="Build the offline evidence ledger, custody chain and manifest">Run evidence locker</button>
+              <span class="muted" id="evidence-locker-status" data-testid="evidence-locker-status"></span>
+            </div>
+            <div class="row">
+              <textarea id="evidence-locker-evidence" data-testid="evidence-locker-evidence" rows="2" class="grow" placeholder='Evidence JSON: [{"id": "pcap-1", "kind": "pcap", "data": {"frames": 1}, "collected_at": "2020-02-01"}]'></textarea>
+              <textarea id="evidence-locker-custody" data-testid="evidence-locker-custody" rows="2" class="grow" placeholder='Custody JSON: [{"evidence_id": "pcap-1", "ts": "2020-02-01", "action": "collected", "actor": "alice"}]'></textarea>
+            </div>
+            <textarea id="evidence-locker-bundle" data-testid="evidence-locker-bundle" rows="2" class="grow" placeholder='Air-gap bundle JSON to verify on import (optional)'></textarea>
+            <div id="evidence-locker-body" data-testid="evidence-locker-body" class="muted">Paste evidence and/or custody JSON to hash, chain and verify offline. Nothing is written, uploaded or sent, and raw payload or custody values are never rendered.</div>
           </div>
         </div>
         <div class="card">
@@ -198,9 +254,17 @@
             <div class="row">
               <input type="text" id="smb-target" data-testid="smb-target" class="grow" placeholder="192.168.1.13" />
               <button class="btn primary" id="btn-smb-enum" data-testid="btn-smb-enum">Enumerate</button>
+              <button class="btn" id="btn-shares-digest" data-testid="btn-shares-digest" title="Download the stored share ledger as a Markdown handoff">Ledger digest (.md)</button>
               <span class="muted" id="smb-status" data-testid="smb-status"></span>
             </div>
             <div id="smb-body" data-testid="smb-body" class="muted">Null-session share inventory for one host you own.</div>
+            <div class="row">
+              <input type="file" id="smb-delta-before" data-testid="smb-delta-before" accept=".json,application/json" title="Older SMB share-ledger snapshot JSON" />
+              <input type="file" id="smb-delta-after" data-testid="smb-delta-after" accept=".json,application/json" title="Newer SMB share-ledger snapshot JSON" />
+              <button class="btn" id="btn-smb-delta" data-testid="btn-smb-delta" title="Offline diff of two share-ledger snapshots">Diff snapshots</button>
+              <button class="btn" id="btn-smb-delta-digest" data-testid="btn-smb-delta-digest" title="Download the share-ledger delta as a Markdown retest handoff">Delta digest (.md)</button>
+            </div>
+            <div id="smb-delta-body" data-testid="smb-delta-body" class="muted">Compare two share-ledger snapshot JSON files: added, removed and access-changed shares (offline, read-only).</div>
           </div>
         </div>
         <div class="card">
@@ -232,6 +296,116 @@
           </div>
         </div>
         <div class="card">
+          <div class="card-head"><h2>Endpoint telemetry</h2><span class="spacer"></span><span class="muted">Sysmon + Velociraptor + osquery + Wazuh · offline</span></div>
+          <div class="card-body">
+            <div class="row">
+              <input type="text" id="endpoint-telemetry-host" data-testid="endpoint-telemetry-host" value="127.0.0.1" title="Host label for the ledger (nothing is sent here)" />
+              <input type="number" id="endpoint-telemetry-stale-days" data-testid="endpoint-telemetry-stale-days" value="7" min="0" title="osquery staleness window (days)" />
+              <button class="btn primary" id="btn-endpoint-telemetry" data-testid="btn-endpoint-telemetry" title="Audit supplied endpoint-telemetry metadata offline">Audit telemetry</button>
+              <button class="btn" id="btn-endpoint-telemetry-digest" data-testid="btn-endpoint-telemetry-digest" title="Download the endpoint-telemetry audit as a Markdown handoff">Digest (.md)</button>
+              <span class="muted" id="endpoint-telemetry-status" data-testid="endpoint-telemetry-status"></span>
+            </div>
+            <div class="row">
+              <textarea id="endpoint-telemetry-sysmon-xml" data-testid="endpoint-telemetry-sysmon-xml" rows="2" class="grow" placeholder="Sysmon config XML (lab-only)"></textarea>
+              <textarea id="endpoint-telemetry-sysmon-events" data-testid="endpoint-telemetry-sysmon-events" rows="2" class="grow" placeholder='Sysmon events JSON: [{"event_id": 1, "onmatch": "include"}]'></textarea>
+            </div>
+            <div class="row">
+              <textarea id="endpoint-telemetry-velociraptor" data-testid="endpoint-telemetry-velociraptor" rows="2" class="grow" placeholder="Velociraptor artifacts (comma or newline separated)"></textarea>
+              <textarea id="endpoint-telemetry-osquery" data-testid="endpoint-telemetry-osquery" rows="2" class="grow" placeholder='osquery agents JSON: [{"hostname": "WS01", "version": "5.12.1", "last_seen_days": 1}]'></textarea>
+            </div>
+            <textarea id="endpoint-telemetry-wazuh" data-testid="endpoint-telemetry-wazuh" rows="2" class="grow" placeholder='Wazuh agents JSON: [{"name": "WS01", "status": "active", "version": "4.7.3"}]'></textarea>
+            <div id="endpoint-telemetry-body" data-testid="endpoint-telemetry-body" class="muted">Paste endpoint-telemetry deployment metadata. Offline only: nothing is deployed, executed or queried, and raw config/credential values are never rendered.</div>
+            <div id="endpoint-telemetry-digest-done" data-testid="endpoint-telemetry-digest-done" class="muted" hidden></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>AD domain audit</h2><span class="spacer"></span><span class="muted">ADCS + tickets + DCSync + LAPS + GPO · offline</span></div>
+          <div class="card-body">
+            <div class="row">
+              <input type="text" id="ad-domain-audit-host" data-testid="ad-domain-audit-host" value="127.0.0.1" title="Host label for the ledger (nothing is sent here)" />
+              <input type="number" id="ad-domain-audit-krbtgt-days" data-testid="ad-domain-audit-krbtgt-days" min="0" placeholder="krbtgt age (days)" title="Supplied krbtgt age in days (never the wall clock)" />
+              <button class="btn primary" id="btn-ad-domain-audit" data-testid="btn-ad-domain-audit" title="Audit supplied AD domain metadata offline">Audit AD domain</button>
+              <button class="btn" id="btn-ad-domain-audit-digest" data-testid="btn-ad-domain-audit-digest" title="Download the AD domain audit as a Markdown handoff">Digest (.md)</button>
+              <span class="muted" id="ad-domain-audit-status" data-testid="ad-domain-audit-status"></span>
+            </div>
+            <div class="row">
+              <textarea id="ad-domain-audit-adcs" data-testid="ad-domain-audit-adcs" rows="2" class="grow" placeholder='ADCS JSON: {"templates": [...], "cas": [...]}'></textarea>
+              <textarea id="ad-domain-audit-tickets" data-testid="ad-domain-audit-tickets" rows="2" class="grow" placeholder='Tickets JSON: [{"user": "svc-web", "service": "HTTP/web01", "encryption": "rc4"}]'></textarea>
+            </div>
+            <div class="row">
+              <textarea id="ad-domain-audit-replication" data-testid="ad-domain-audit-replication" rows="2" class="grow" placeholder='Replication rights JSON: [{"principal": "LAB\\helpdesk", "rights": ["DS-Replication-Get-Changes", "DS-Replication-Get-Changes-All"]}]'></textarea>
+              <textarea id="ad-domain-audit-laps" data-testid="ad-domain-audit-laps" rows="2" class="grow" placeholder='LAPS JSON: [{"computer": "DC01", "password_age_days": 200, "rotation_days": 30}]'></textarea>
+            </div>
+            <textarea id="ad-domain-audit-gpo" data-testid="ad-domain-audit-gpo" rows="2" class="grow" placeholder='GPO JSON: [{"name": "Lab-Security", "settings": {"AlwaysInstallElevated": 1}}]'></textarea>
+            <div id="ad-domain-audit-body" data-testid="ad-domain-audit-body" class="muted">Paste supplied AD domain metadata. Offline only: nothing is contacted, and passwords/cpasswords and raw GPO settings are never rendered.</div>
+            <div id="ad-domain-audit-digest-done" data-testid="ad-domain-audit-digest-done" class="muted" hidden></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>NTLM relay lab plan</h2><span class="spacer"></span><span class="muted">mitm6 + ntlmrelayx + secretsdump · offline plan</span></div>
+          <div class="card-body">
+            <div class="row">
+              <input type="text" id="ntlm-relay-interface" data-testid="ntlm-relay-interface" value="eth0" title="Lab network interface (1-15 letters, digits, '_', '.' or '-')" />
+              <input type="text" id="ntlm-relay-domain" data-testid="ntlm-relay-domain" class="grow" placeholder="lab.local" title="Lab AD domain name" />
+              <input type="text" id="ntlm-relay-dc-ip" data-testid="ntlm-relay-dc-ip" placeholder="10.10.10.10" title="Lab domain controller IP literal" />
+              <input type="text" id="ntlm-relay-host" data-testid="ntlm-relay-host" value="127.0.0.1" title="Host label for lab-escape ledger rows (nothing is sent here)" />
+            </div>
+            <textarea id="ntlm-relay-targets" data-testid="ntlm-relay-targets" rows="2" class="grow" placeholder="Explicit relay targets (comma or newline separated): smb://10.10.10.20, ldaps://10.10.10.10"></textarea>
+            <div class="row">
+              <input type="number" id="ntlm-relay-timeout" data-testid="ntlm-relay-timeout" value="600" min="1" max="3600" title="Per-step timeout in seconds (1-3600)" />
+              <button class="btn primary" id="btn-ntlm-relay-plan" data-testid="btn-ntlm-relay-plan" title="Render the offline, receipt-only NTLM relay lab plan">Build relay plan</button>
+              <span class="muted" id="ntlm-relay-status" data-testid="ntlm-relay-status"></span>
+            </div>
+            <div id="ntlm-relay-body" data-testid="ntlm-relay-body" class="muted">Supply lab interface, domain, DC IP and explicit targets to render mitm6 + ntlmrelayx + secretsdump argv and cancellation. Nothing is started or written; credential material is never accepted or echoed.</div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Cache deception + host-header audit</h2><span class="spacer"></span><span class="muted">cacheable private pages + host-header poisoning · offline</span></div>
+          <div class="card-body">
+            <div class="row">
+              <input type="text" id="cache-host-audit-host" data-testid="cache-host-audit-host" value="127.0.0.1" title="Host label for the ledger (nothing is sent here)" />
+              <input type="text" id="cache-host-audit-url" data-testid="cache-host-audit-url" class="grow" placeholder="https://lab.example (expected host; optional)" title="Expected request origin; its host is always allowed" />
+              <input type="text" id="cache-host-audit-allowed-hosts" data-testid="cache-host-audit-allowed-hosts" class="grow" placeholder="allowed hosts (comma or newline separated)" title="Extra expected hosts for the allowlist" />
+            </div>
+            <div class="row">
+              <textarea id="cache-host-audit-deception" data-testid="cache-host-audit-deception" rows="2" class="grow" placeholder='Deception JSON: [{"path": "/account/profile", "variant_path": "/account/profile.css", "status": 200, "authenticated": true, "cache_status": "HIT", "headers": {"Cache-Control": "public, max-age=600"}}]'></textarea>
+              <textarea id="cache-host-audit-host-header" data-testid="cache-host-audit-host-header" rows="2" class="grow" placeholder='Host-header JSON: [{"host": "lab.example", "sent_host": "evil.example", "status": 200, "body_contains_host": true, "cache_status": "HIT"}]'></textarea>
+            </div>
+            <div class="row">
+              <button class="btn primary" id="btn-cache-host-audit" data-testid="btn-cache-host-audit" title="Audit supplied cache-deception and host-header observations offline">Audit cache + host headers</button>
+              <span class="muted" id="cache-host-audit-status" data-testid="cache-host-audit-status">idle</span>
+            </div>
+            <div id="cache-host-audit-body" data-testid="cache-host-audit-body" class="muted">Paste cache-deception and/or host-header observations. Offline only: nothing is requested, and response body content is never accepted or rendered.</div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Engagement snapshot diff</h2><span class="spacer"></span><span class="muted">two-run compare + digest · offline</span></div>
+          <div class="card-body">
+            <div class="row">
+              <textarea id="snapshot-diff-before" data-testid="snapshot-diff-before" rows="2" class="grow" placeholder='Older exported engagement snapshot JSON (format: h4k-engagement)'></textarea>
+              <textarea id="snapshot-diff-after" data-testid="snapshot-diff-after" rows="2" class="grow" placeholder='Newer exported engagement snapshot JSON'></textarea>
+            </div>
+            <div class="row">
+              <button class="btn primary" id="btn-snapshot-diff" data-testid="btn-snapshot-diff" title="Diff two exported engagement snapshots offline">Diff snapshots</button>
+              <button class="btn" id="btn-snapshot-diff-digest" data-testid="btn-snapshot-diff-digest" title="Download the offline snapshot diff as a Markdown handoff">Digest (.md)</button>
+              <span class="muted" id="snapshot-diff-status" data-testid="snapshot-diff-status">idle</span>
+            </div>
+            <div id="snapshot-diff-body" data-testid="snapshot-diff-body" class="muted">Paste two exported engagement snapshots to compare added, cleared and changed hosts, services, findings, verified credentials and objectives offline. Nothing is stored, and passwords are never copied.</div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Nmap XML import</h2><span class="spacer"></span><span class="muted">offline nmap -oX → asset graph</span></div>
+          <div class="card-body">
+            <textarea id="nmap-import-xml" data-testid="nmap-import-xml" rows="3" class="grow" placeholder="Paste an nmap -oX XML export (or choose a file below)"></textarea>
+            <div class="row">
+              <input type="file" id="nmap-import-file" data-testid="nmap-import-file" accept=".xml,text/xml,application/xml" title="Or choose an nmap -oX XML file" />
+              <button class="btn primary" id="btn-nmap-import" data-testid="btn-nmap-import" title="Import pasted or chosen nmap XML into the active engagement offline">Import XML</button>
+              <span class="muted" id="nmap-import-status" data-testid="nmap-import-status">idle</span>
+            </div>
+            <div id="nmap-import-body" data-testid="nmap-import-body" class="muted">Import an nmap XML export offline into the active engagement: down and out-of-scope hosts are skipped and reported, and open services are upserted idempotently. No nmap process, network, file read or clock runs, and raw XML is never rendered.</div>
+          </div>
+        </div>
+        <div class="card">
           <div class="card-head"><h2>Web assessment</h2><span class="spacer"></span><span class="muted">nikto + gobuster + nuclei · opt-in</span></div>
           <div class="card-body">
             <div class="row">
@@ -239,6 +413,8 @@
               <input type="text" id="webgob-ext" data-testid="webgob-ext" placeholder="exts: php,html" title="Gobuster extensions (comma-separated)" />
               <button class="btn" id="btn-nikto" data-testid="btn-nikto">Nikto scan</button>
               <button class="btn" id="btn-gobuster" data-testid="btn-gobuster">Gobuster</button>
+              <button class="btn" id="btn-ffuf" data-testid="btn-ffuf">ffuf</button>
+              <button class="btn" id="btn-wpscan" data-testid="btn-wpscan">WPScan</button>
             </div>
             <div class="row">
               <select id="nuclei-sev" data-testid="nuclei-sev" title="Nuclei severity filter">
@@ -368,11 +544,12 @@
             <textarea id="rbac-docs" data-testid="rbac-docs" rows="3" class="grow" placeholder="Paste Role/ClusterRole/Binding YAML here (offline analysis, nothing contacts a cluster)"></textarea>
             <div id="rbac-body" data-testid="rbac-body" class="muted">Flags * verbs, secret reads, escalate/bind, pod create, and over-broad bindings.</div>
             <div class="row">
-              <input type="text" id="dg-host" data-testid="dg-host" value="127.0.0.1" title="Host label for the ledger entry (the audit inspects this runtime read-only)" />
+              <input type="text" id="dg-host" data-testid="dg-host" value="127.0.0.1" title="Host label for the ledger entry (the audit inspects this runtime read-only unless a snapshot is pasted)" />
               <button class="btn" id="btn-docker-guard" data-testid="btn-docker-guard">Audit socket</button>
-              <span class="muted" id="dg-status" data-testid="dg-status"></span>
+              <span class="muted" id="dg-status" data-testid="dg-status">idle</span>
             </div>
-            <div id="dg-body" data-testid="dg-body" class="muted">Read-only: stats daemon sockets, docker-group membership and DOCKER_HOST; every finding ships a hardening policy.</div>
+            <textarea id="dg-snapshot" data-testid="dg-snapshot" rows="2" class="grow" placeholder='Optional exposure snapshot JSON (offline review of another machine; leave blank for the read-only local probe): {"sockets":[{"path":"/var/run/docker.sock","present":true,"is_socket":true,"world_writable":false}],"docker_group_member":false,"docker_host":"unix:///var/run/docker.sock","daemon":{"hosts":["tcp://0.0.0.0:2375"],"tls":false}}'></textarea>
+            <div id="dg-body" data-testid="dg-body" class="muted">Read-only: stats daemon sockets, docker-group membership and DOCKER_HOST, or audits a pasted snapshot offline; every finding ships a hardening policy. Nothing opens a daemon socket.</div>
         <div class="row">
           <input type="text" id="taint-host" data-testid="taint-host" value="127.0.0.1" title="Host label for the ledger entry (analysis is offline)" />
           <button class="btn" id="btn-taint-scan" data-testid="btn-taint-scan">Scan taint</button>
@@ -507,7 +684,7 @@
               <span class="muted" id="oa-status" data-testid="oa-status"></span>
             </div>
             <textarea id="oa-spec" data-testid="oa-spec" rows="3" class="grow" placeholder="Paste an OpenAPI 3.x / Swagger 2.0 spec (JSON or YAML) — offline, nothing is fetched"></textarea>
-            <div id="oa-body" data-testid="oa-body" class="muted">Spec in, sorted method/URL/parameter mutation points out. Offline plan only.</div>
+            <div id="oa-body" data-testid="oa-body" class="muted">Spec in, bounded method/URL target rows and mutation points out. Offline plan only — raw spec, body templates and examples are never rendered.</div>
             <div class="row">
               <button class="btn" id="btn-gql-import" data-testid="btn-gql-import">GraphQL probes</button>
               <input type="text" id="gql-base" data-testid="gql-base" class="grow" placeholder="GraphQL endpoint (optional, http/https)" title="Endpoint for the probe plan; nothing is called" />
@@ -534,13 +711,87 @@
             <textarea id="grpc-desc" data-testid="grpc-desc" rows="3" class="grow" placeholder="Paste a gRPC FileDescriptorSet JSON ({&quot;file&quot;:[…]}) — offline, no reflection request is sent"></textarea>
             <div id="grpc-body" data-testid="grpc-body" class="muted">Descriptor set in, sorted method paths + request shapes + mutation points out. Offline plan only.</div>
             <div class="row">
+              <button class="btn" id="btn-har-import" data-testid="btn-har-import">HAR seeds</button>
+              <span class="muted" id="har-status" data-testid="har-status"></span>
+            </div>
+            <textarea id="har-paste" data-testid="har-paste" rows="3" class="grow" placeholder="Paste a browser HAR export (JSON) — offline parse, credentials/cookies redacted, nothing replayed"></textarea>
+            <div id="har-body" data-testid="har-body" class="muted">HAR in, deduped method/URL/headers/body seeds out. Offline only — secrets scrubbed.</div>
+            <div class="row">
+              <button class="btn" id="btn-wb-catalog" data-testid="btn-wb-catalog">Workbench catalog</button>
+              <span class="muted" id="wb-catalog-status" data-testid="wb-catalog-status"></span>
+            </div>
+            <div id="wb-catalog-body" data-testid="wb-catalog-body" class="muted">Offline fuzz workbench: dictionary presets, encoders, unsigned/HMAC JWT builder and regex tester — pure string handling in memory, nothing requested or stored, keys never echoed.</div>
+            <div class="row">
+              <input type="text" id="wb-dict-presets" data-testid="wb-dict-presets" class="grow" placeholder="Dictionary presets, comma-separated (boundary,command,format,path,sql,xml,xss)" title="Curated preset names merged with the entries below" />
+              <input type="number" id="wb-dict-max" data-testid="wb-dict-max" min="1" max="500" value="20" title="Entry cap (1-500)" />
+              <button class="btn" id="btn-wb-dict" data-testid="btn-wb-dict">Build dictionary</button>
+              <span class="muted" id="wb-dict-status" data-testid="wb-dict-status"></span>
+            </div>
+            <textarea id="wb-dict-text" data-testid="wb-dict-text" rows="2" class="grow" placeholder="Optional dictionary entries, one per line — deduped and sorted offline"></textarea>
+            <div id="wb-dict-body" data-testid="wb-dict-body" class="muted">Entries + presets in, a bounded sorted dictionary out.</div>
+            <div class="row">
+              <input type="text" id="wb-enc-payload" data-testid="wb-enc-payload" class="grow" placeholder="Payload to encode" />
+              <input type="text" id="wb-enc-names" data-testid="wb-enc-names" class="grow" placeholder="Encodings (optional, e.g. base64,url,hex)" title="Independent encodings; leave blank for the default four" />
+              <input type="text" id="wb-enc-chain" data-testid="wb-enc-chain" class="grow" placeholder="Chain (optional, e.g. url,base64)" title="Applied in order; wins over independent encodings" />
+              <button class="btn" id="btn-wb-encode" data-testid="btn-wb-encode">Encode</button>
+              <span class="muted" id="wb-enc-status" data-testid="wb-enc-status"></span>
+            </div>
+            <div id="wb-enc-body" data-testid="wb-enc-body" class="muted">Payload in, encoded value(s) out — offline string transforms only.</div>
+            <div class="row">
+              <select id="wb-jwt-alg" data-testid="wb-jwt-alg" title="JWT algorithm">
+                <option value="HS256" selected>HS256</option>
+                <option value="HS384">HS384</option>
+                <option value="HS512">HS512</option>
+                <option value="none">none (unsigned)</option>
+              </select>
+              <input type="password" id="wb-jwt-key" data-testid="wb-jwt-key" class="grow" placeholder="HMAC signing key (never rendered)" autocomplete="off" title="Used once for the HMAC; never returned, logged or rendered" />
+              <button class="btn" id="btn-wb-jwt" data-testid="btn-wb-jwt">Build JWT</button>
+              <span class="muted" id="wb-jwt-status" data-testid="wb-jwt-status"></span>
+            </div>
+            <textarea id="wb-jwt-header" data-testid="wb-jwt-header" rows="2" class="grow" placeholder='JWT header JSON object (optional), e.g. {"typ":"JWT"}'></textarea>
+            <textarea id="wb-jwt-payload" data-testid="wb-jwt-payload" rows="2" class="grow" placeholder='JWT payload JSON object, e.g. {"sub":"lab","role":"user"}'></textarea>
+            <div id="wb-jwt-body" data-testid="wb-jwt-body" class="muted">Header/payload JSON in, unsigned or HMAC JWT out. The signing key is never rendered.</div>
+            <div class="row">
+              <input type="text" id="wb-regex-pattern" data-testid="wb-regex-pattern" class="grow" placeholder="Regex pattern" />
+              <input type="text" id="wb-regex-flags" data-testid="wb-regex-flags" placeholder="Flags (optional, e.g. i,m)" title="Named regex flags: i/m/s/x/a or ignorecase/multiline/dotall/verbose/ascii" />
+              <button class="btn" id="btn-wb-regex" data-testid="btn-wb-regex">Test regex</button>
+              <span class="muted" id="wb-regex-status" data-testid="wb-regex-status"></span>
+            </div>
+            <textarea id="wb-regex-text" data-testid="wb-regex-text" rows="2" class="grow" placeholder="Sample text to test"></textarea>
+            <textarea id="wb-regex-entries" data-testid="wb-regex-entries" rows="2" class="grow" placeholder="Optional dictionary entries, one per line — per-entry match counts"></textarea>
+            <div id="wb-regex-body" data-testid="wb-regex-body" class="muted">Pattern in, bounded matches, offsets and per-entry counts out. Offline, no backtracking timeout.</div>
+            <div class="row">
               <input type="text" id="corpus-name" data-testid="corpus-name" value="seed" title="Seed name (content-addressed by hash)" />
               <input type="text" id="corpus-text" data-testid="corpus-text" class="grow" placeholder="Seed bytes as text (or base64:…)" title="Prefix with base64: for raw bytes" />
               <button class="btn" id="btn-corpus-add" data-testid="btn-corpus-add">Share seed</button>
               <button class="btn" id="btn-corpus-list" data-testid="btn-corpus-list">Corpus</button>
               <span class="muted" id="corpus-status" data-testid="corpus-status"></span>
             </div>
+            <div class="row">
+              <textarea id="corpus-baseline" data-testid="corpus-baseline" rows="2" class="grow" placeholder="Optional baseline manifest JSON (a saved GET /api/corpus response) — diff is offline, no seed bytes are read"></textarea>
+              <button class="btn" id="btn-corpus-diff" data-testid="btn-corpus-diff">Diff baseline</button>
+              <button class="btn" id="btn-corpus-digest" data-testid="btn-corpus-digest">Digest (.md)</button>
+            </div>
+            <div class="row">
+              <input type="number" id="corpus-max-entries" data-testid="corpus-max-entries" min="0" step="1" placeholder="Max entries" title="Entry cap for a read-only retention plan" />
+              <input type="number" id="corpus-max-bytes" data-testid="corpus-max-bytes" min="0" step="1" placeholder="Max bytes" title="Byte cap for a read-only retention plan" />
+              <select id="corpus-order" data-testid="corpus-order" title="Eviction order: oldest drops oldest first (keeps newest); newest drops newest first">
+                <option value="oldest">Drop oldest first</option>
+                <option value="newest">Drop newest first</option>
+              </select>
+              <button class="btn" id="btn-corpus-retention" data-testid="btn-corpus-retention">Retention plan</button>
+              <button class="btn" id="btn-corpus-retention-digest" data-testid="btn-corpus-retention-digest">Retention digest (.md)</button>
+              <span class="muted">read-only — nothing is deleted</span>
+            </div>
             <div class="output" id="corpus-output" data-testid="corpus-output" hidden></div>
+            <div class="row">
+              <input type="text" id="afl-target" data-testid="afl-target" value="vulnlab" title="Target identifier — becomes the C function prefix" />
+              <button class="btn" id="btn-afl-plan" data-testid="btn-afl-plan">AFL++ handoff</button>
+              <span class="muted" id="afl-status" data-testid="afl-status"></span>
+            </div>
+            <textarea id="afl-stats" data-testid="afl-stats" rows="2" class="grow" placeholder="Optional fuzzer_stats (paste out/default/fuzzer_stats) — parsed offline, nothing runs"></textarea>
+            <textarea id="afl-crashes" data-testid="afl-crashes" rows="2" class="grow" placeholder='Optional crash traces JSON: [{"repro":"id:000000","trace":"==1==ERROR: AddressSanitizer: …"}]'></textarea>
+            <div id="afl-body" data-testid="afl-body" class="muted">Harness + compile/run argv in, deduped bug count out. Offline unless you run the printed commands.</div>
           </div>
         </div>
       </section>
@@ -620,6 +871,37 @@
             </div>
             <div id="db-body" class="muted">Flag-shaped strings from DBs, configs and local APIs appear here.</div>
             <div id="escape-body" class="muted"></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Session recon</h2><span class="spacer"></span><span class="muted">post-exploit output → facts + loot labels · offline</span></div>
+          <div class="card-body">
+            <div class="row">
+              <input type="text" id="session-recon-host" data-testid="session-recon-host" value="127.0.0.1" title="Host label for the ledger (nothing is sent here)" />
+              <select id="session-recon-platform" data-testid="session-recon-platform" title="Session platform">
+                <option value="">auto</option>
+                <option value="windows">windows</option>
+                <option value="linux">linux</option>
+              </select>
+              <button class="btn primary" id="btn-session-recon" data-testid="btn-session-recon" title="Normalize operator-supplied session output offline">Analyze session</button>
+              <button class="btn" id="btn-session-recon-digest" data-testid="btn-session-recon-digest" title="Download the session recon as a Markdown handoff">Digest (.md)</button>
+              <span class="muted" id="session-recon-status" data-testid="session-recon-status"></span>
+            </div>
+            <div class="row">
+              <textarea id="session-recon-sysinfo" data-testid="session-recon-sysinfo" rows="2" class="grow" placeholder="sysinfo / systeminfo output"></textarea>
+              <textarea id="session-recon-getuid" data-testid="session-recon-getuid" rows="2" class="grow" placeholder="getuid / id output"></textarea>
+            </div>
+            <div class="row">
+              <textarea id="session-recon-env" data-testid="session-recon-env" rows="2" class="grow" placeholder="env output (variable names only are reported)"></textarea>
+              <textarea id="session-recon-network" data-testid="session-recon-network" rows="2" class="grow" placeholder="ipconfig / ip addr / arp output"></textarea>
+            </div>
+            <div class="row">
+              <textarea id="session-recon-processes" data-testid="session-recon-processes" rows="2" class="grow" placeholder="ps / tasklist output"></textarea>
+              <textarea id="session-recon-persistence" data-testid="session-recon-persistence" rows="2" class="grow" placeholder="cron / schtasks / persistence output"></textarea>
+            </div>
+            <textarea id="session-recon-loot" data-testid="session-recon-loot" rows="2" class="grow" placeholder='loot labels JSON: [{"kind":"credential","user":"svc-backup","host":"10.10.10.25","secret_kind":"password"}] — labels only, never secret values'></textarea>
+            <div id="session-recon-body" data-testid="session-recon-body" class="muted">Paste authorized session output and loot labels. Offline only: nothing is executed or stored, and secret values are never accepted or echoed.</div>
+            <div id="session-recon-digest-done" data-testid="session-recon-digest-done" class="muted" hidden></div>
           </div>
         </div>
         <div class="card">
@@ -712,6 +994,19 @@
             <div id="canvas-legend" data-testid="canvas-legend" class="muted">Hosts + verified pivots, laid out deterministically.</div>
             <svg id="graph-canvas" data-testid="graph-canvas" width="800" height="360" viewBox="0 0 800 600" role="img" aria-label="Engagement attack graph" class="graph-canvas"></svg>
             <div id="canvas-detail" data-testid="canvas-detail" class="muted">Click a node for details.</div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Asset inventory</h2><span class="spacer"></span><span class="muted">read-only spreadsheet · no passwords</span><button class="btn" id="btn-assets-csv" data-testid="btn-assets-csv" title="CSV of hosts, open services, verified access and shares">Export CSV</button></div>
+          <div class="card-body">
+            <div class="row">
+              <input type="file" id="asset-delta-before" data-testid="asset-delta-before" accept=".csv,text/csv" title="Older asset inventory CSV export" />
+              <input type="file" id="asset-delta-after" data-testid="asset-delta-after" accept=".csv,text/csv" title="Newer asset inventory CSV export" />
+              <button class="btn" id="btn-assets-delta" data-testid="btn-assets-delta" title="Offline diff of two asset inventory CSV exports">Diff exports</button>
+              <button class="btn" id="btn-assets-delta-digest" data-testid="btn-assets-delta-digest" title="Download the asset inventory CSV diff as a Markdown handoff">Digest (.md)</button>
+            </div>
+            <div id="assets-body" data-testid="assets-body" class="muted">One row per host: open services/ports, service class, verified access and share count.</div>
+            <div id="asset-delta-body" data-testid="asset-delta-body" class="muted">Compare two asset inventory CSV exports: added, removed and changed hosts (read-only).</div>
           </div>
         </div>
         <div class="card">
@@ -974,19 +1269,48 @@
         <div class="cmd-item" data-cmd="nikto" data-tab="recon" data-btn="btn-nikto"><span>Recon: nikto web scan</span></div>
         <div class="cmd-item" data-cmd="nuclei" data-tab="recon" data-btn="btn-nuclei"><span>Recon: nuclei CVE scan (offline bundle)</span></div>
         <div class="cmd-item" data-cmd="gobuster" data-tab="recon" data-btn="btn-gobuster"><span>Recon: gobuster content discovery</span></div>
+        <div class="cmd-item" data-cmd="ffuf" data-tab="recon" data-btn="btn-ffuf"><span>Recon: ffuf content discovery (curated list)</span></div>
+        <div class="cmd-item" data-cmd="wpscan" data-tab="recon" data-btn="btn-wpscan"><span>Recon: WPScan WordPress assessment</span></div>
         <div class="cmd-item" data-cmd="smb" data-tab="recon" data-btn="btn-smb-enum"><span>Recon: enumerate SMB shares (read-only)</span></div>
+        <div class="cmd-item" data-cmd="sharesdigest" data-tab="recon" data-btn="btn-shares-digest"><span>Recon: SMB share ledger as Markdown digest</span></div>
+        <div class="cmd-item" data-cmd="sharesdelta" data-tab="recon" data-btn="btn-smb-delta"><span>Recon: diff two SMB share ledger snapshots</span></div>
+        <div class="cmd-item" data-cmd="sharesdeltadigest" data-tab="recon" data-btn="btn-smb-delta-digest"><span>Recon: SMB share ledger delta as Markdown digest</span></div>
         <div class="cmd-item" data-cmd="snmpaudit" data-tab="recon" data-btn="btn-snmp-audit"><span>Recon: SNMP community + walk hygiene</span></div>
         <div class="cmd-item" data-cmd="intel" data-tab="recon" data-btn="btn-intel-import"><span>Recon: intel import (BYO Shodan/Censys JSON)</span></div>
+        <div class="cmd-item" data-cmd="endpointtelemetry" data-tab="recon" data-btn="btn-endpoint-telemetry"><span>Recon: endpoint telemetry audit (offline)</span></div>
+        <div class="cmd-item" data-cmd="endpointtelemetrydigest" data-tab="recon" data-btn="btn-endpoint-telemetry-digest"><span>Recon: endpoint telemetry Markdown digest</span></div>
+        <div class="cmd-item" data-cmd="addomainaudit" data-tab="recon" data-btn="btn-ad-domain-audit"><span>Recon: AD domain audit (offline)</span></div>
+        <div class="cmd-item" data-cmd="addomainauditdigest" data-tab="recon" data-btn="btn-ad-domain-audit-digest"><span>Recon: AD domain audit Markdown digest</span></div>
+        <div class="cmd-item" data-cmd="ntlmrelay" data-tab="recon" data-btn="btn-ntlm-relay-plan"><span>Recon: offline NTLM relay lab plan</span></div>
+        <div class="cmd-item" data-cmd="cachehostaudit" data-tab="recon" data-btn="btn-cache-host-audit"><span>Recon: offline cache deception + host-header audit</span></div>
+        <div class="cmd-item" data-cmd="snapshotdiff" data-tab="recon" data-btn="btn-snapshot-diff"><span>Recon: offline engagement snapshot diff</span></div>
+        <div class="cmd-item" data-cmd="snapshotdiffdigest" data-tab="recon" data-btn="btn-snapshot-diff-digest"><span>Recon: engagement snapshot diff Markdown digest</span></div>
+        <div class="cmd-item" data-cmd="nmapimport" data-tab="recon" data-btn="btn-nmap-import"><span>Recon: import nmap -oX XML into the active engagement (offline)</span></div>
         <div class="cmd-item" data-cmd="spider" data-tab="recon" data-btn="btn-spider"><span>Recon: DAST spider crawl (same-origin + auth)</span></div>
         <div class="cmd-item" data-cmd="ssrfprobe" data-tab="recon" data-btn="btn-ssrf-probe"><span>Recon: SSRF metadata pack (opt-in)</span></div>
         <div class="cmd-item" data-cmd="jwttest" data-tab="recon" data-btn="btn-jwt-test"><span>Recon: JWT audit + alg-confusion</span></div>
         <div class="cmd-item" data-cmd="suppress" data-tab="recon" data-btn="btn-suppress"><span>Recon: suppress a finding</span></div>
+        <div class="cmd-item" data-cmd="findingworkflow" data-tab="recon" data-btn="btn-finding-workflow"><span>Recon: offline finding workflow board</span></div>
+        <div class="cmd-item" data-cmd="findingworkflowdigest" data-tab="recon" data-btn="btn-finding-workflow-digest"><span>Recon: finding workflow board Markdown digest</span></div>
+        <div class="cmd-item" data-cmd="evidencelocker" data-tab="recon" data-btn="btn-evidence-locker"><span>Recon: offline evidence locker + custody chain</span></div>
+        <div class="cmd-item" data-cmd="findingsdelta" data-tab="recon" data-btn="btn-vulns-delta"><span>Recon: diff two findings CSV exports</span></div>
+        <div class="cmd-item" data-cmd="findingsdeltadigest" data-tab="recon" data-btn="btn-vulns-delta-digest"><span>Recon: findings CSV delta as Markdown digest</span></div>
+        <div class="cmd-item" data-cmd="findingsjsondelta" data-tab="recon" data-btn="btn-vulns-json-delta"><span>Recon: diff two findings JSON exports</span></div>
+        <div class="cmd-item" data-cmd="findingsjsondeltadigest" data-tab="recon" data-btn="btn-vulns-json-delta-digest"><span>Recon: findings JSON delta as Markdown digest</span></div>
+        <div class="cmd-item" data-cmd="vulnscsv" data-tab="recon" data-btn="btn-vulns-csv"><span>Recon: export effective findings CSV</span></div>
+        <div class="cmd-item" data-cmd="vulnsjson" data-tab="recon" data-btn="btn-vulns-json"><span>Recon: export effective findings JSON</span></div>
         <div class="cmd-item" data-cmd="kev" data-tab="recon" data-btn="btn-kev"><span>Recon: KEV/EPSS check</span></div>
         <div class="cmd-item" data-cmd="tls" data-tab="recon" data-btn="btn-tls-run"><span>Recon: TLS fingerprint + C2 leads</span></div>
         <div class="cmd-item" data-cmd="cfuzz" data-tab="exploit" data-btn="btn-cf-start"><span>Exploit: fuzz a container surface</span></div>
         <div class="cmd-item" data-cmd="sqldump" data-tab="exploit" data-btn="btn-sql-dump"><span>Exploit: sqlmap tamper dump → ledger</span></div>
+        <div class="cmd-item" data-cmd="harspec" data-tab="exploit" data-btn="btn-har-import"><span>Exploit: HAR export → redacted fuzz seeds</span></div>
         <div class="cmd-item" data-cmd="corpus" data-tab="exploit" data-btn="btn-corpus-list"><span>Exploit: shared fuzz corpus</span></div>
         <div class="cmd-item" data-cmd="corpus-add" data-tab="exploit" data-btn="btn-corpus-add"><span>Exploit: share a fuzz seed</span></div>
+        <div class="cmd-item" data-cmd="corpus-diff" data-tab="exploit" data-btn="btn-corpus-diff"><span>Exploit: diff corpus against a baseline</span></div>
+        <div class="cmd-item" data-cmd="corpus-digest" data-tab="exploit" data-btn="btn-corpus-digest"><span>Exploit: corpus growth digest as Markdown</span></div>
+        <div class="cmd-item" data-cmd="corpus-retention" data-tab="exploit" data-btn="btn-corpus-retention"><span>Exploit: corpus retention keep/drop plan</span></div>
+        <div class="cmd-item" data-cmd="corpus-retention-digest" data-tab="exploit" data-btn="btn-corpus-retention-digest"><span>Exploit: corpus retention digest as Markdown</span></div>
+        <div class="cmd-item" data-cmd="afl-plan" data-tab="exploit" data-btn="btn-afl-plan"><span>Exploit: AFL++ harness + crash dedup</span></div>
         <div class="cmd-item" data-cmd="shardfuzz" data-tab="exploit" data-btn="btn-sh-start"><span>Exploit: shard fuzzing (N workers)</span></div>
         <div class="cmd-item" data-cmd="rateprobe" data-tab="exploit" data-btn="btn-rate-start"><span>Exploit: probe rate limits politely</span></div>
         <div class="cmd-item" data-cmd="stfuzz" data-tab="exploit" data-btn="btn-st-start"><span>Exploit: stateful login → fuzz</span></div>
@@ -995,6 +1319,11 @@
         <div class="cmd-item" data-cmd="sandiff" data-tab="exploit" data-btn="btn-sandiff"><span>Exploit: compare sanitizers on a report</span></div>
         <div class="cmd-item" data-cmd="covbadge" data-tab="exploit" data-btn="btn-cov-import"><span>Exploit: coverage badge from llvm-cov/lcov</span></div>
         <div class="cmd-item" data-cmd="oaspec" data-tab="exploit" data-btn="btn-oa-import"><span>Exploit: OpenAPI spec → fuzz targets</span></div>
+        <div class="cmd-item" data-cmd="wbcatalog" data-tab="exploit" data-btn="btn-wb-catalog"><span>Exploit: fuzz workbench catalog (offline)</span></div>
+        <div class="cmd-item" data-cmd="wbdict" data-tab="exploit" data-btn="btn-wb-dict"><span>Exploit: build a fuzz dictionary offline</span></div>
+        <div class="cmd-item" data-cmd="wbencode" data-tab="exploit" data-btn="btn-wb-encode"><span>Exploit: encode a fuzz payload offline</span></div>
+        <div class="cmd-item" data-cmd="wbjwt" data-tab="exploit" data-btn="btn-wb-jwt"><span>Exploit: build a JWT offline (no key echo)</span></div>
+        <div class="cmd-item" data-cmd="wbregex" data-tab="exploit" data-btn="btn-wb-regex"><span>Exploit: test a regex offline</span></div>
         <div class="cmd-item" data-cmd="gqlspec" data-tab="exploit" data-btn="btn-gql-import"><span>Exploit: GraphQL introspection → probe targets</span></div>
         <div class="cmd-item" data-cmd="wsfuzz" data-tab="exploit" data-btn="btn-ws-fuzz"><span>Exploit: WebSocket frame mutations (opt-in replay)</span></div>
         <div class="cmd-item" data-cmd="grpcspec" data-tab="exploit" data-btn="btn-grpc-import"><span>Exploit: gRPC descriptor → method targets</span></div>
@@ -1015,6 +1344,7 @@
         <div class="cmd-item" data-cmd="nse-run" data-tab="recon" data-btn="btn-nse-run"><span>Recon: Run</span></div>
         <div class="cmd-item" data-cmd="cpe" data-tab="recon" data-btn="btn-cpe"><span>Recon: CPE correlate banner → CVE</span></div>
         <div class="cmd-item" data-cmd="tls-inv" data-tab="recon" data-btn="btn-tls-inv"><span>Recon: Cert inventory</span></div>
+        <div class="cmd-item" data-cmd="tlsinvdigest" data-tab="recon" data-btn="btn-tls-inv-digest"><span>Recon: Cert inventory digest (.md, offline)</span></div>
         <div class="cmd-item" data-cmd="kev-refresh" data-tab="recon" data-btn="btn-kev-refresh"><span>Recon: Refresh</span></div>
         <div class="cmd-item" data-cmd="sup-list" data-tab="recon" data-btn="btn-sup-list"><span>Recon: List</span></div>
         <div class="cmd-item" data-cmd="refresh-next" data-tab="exploit" data-btn="btn-refresh-next"><span>Exploit: refresh next move</span></div>
@@ -1030,6 +1360,8 @@
         <div class="cmd-item" data-cmd="lateral-map" data-tab="pivot" data-btn="btn-lateral-map"><span>Pivot: Map routes</span></div>
         <div class="cmd-item" data-cmd="db-run" data-tab="pivot" data-btn="btn-db-run"><span>Pivot: Enumerate APIs &amp; secrets</span></div>
         <div class="cmd-item" data-cmd="escape-run" data-tab="pivot" data-btn="btn-escape-run"><span>Pivot: Escape check</span></div>
+        <div class="cmd-item" data-cmd="sessionrecon" data-tab="pivot" data-btn="btn-session-recon"><span>Pivot: session post-exploit recon (offline)</span></div>
+        <div class="cmd-item" data-cmd="sessionrecondigest" data-tab="pivot" data-btn="btn-session-recon-digest"><span>Pivot: session recon Markdown digest</span></div>
         <div class="cmd-item" data-cmd="trylocalroot-run" data-tab="pivot" data-btn="btn-trylocalroot-run"><span>Pivot: tryLocalRoot_go_bro</span></div>
         <div class="cmd-item" data-cmd="privesc-suggest" data-tab="pivot" data-btn="btn-privesc-suggest"><span>Pivot: Checklist</span></div>
         <div class="cmd-item" data-cmd="ftv-recon" data-tab="pivot" data-btn="btn-ftv-recon"><span>Pivot: Recon</span></div>
@@ -1046,6 +1378,9 @@
         <div class="cmd-item" data-cmd="flag-paths" data-tab="score" data-btn="btn-flag-paths"><span>Score: Flag paths</span></div>
         <div class="cmd-item" data-cmd="graph-canvas" data-tab="score" data-btn="btn-graph-canvas"><span>Score: Render canvas</span></div>
         <div class="cmd-item" data-cmd="canvas-png" data-tab="score" data-btn="btn-canvas-png"><span>Score: PNG</span></div>
+        <div class="cmd-item" data-cmd="assetscsv" data-tab="score" data-btn="btn-assets-csv"><span>Score: export asset inventory CSV</span></div>
+        <div class="cmd-item" data-cmd="assetsdelta" data-tab="score" data-btn="btn-assets-delta"><span>Score: diff two asset inventory CSV exports</span></div>
+        <div class="cmd-item" data-cmd="assetsdeltadigest" data-tab="score" data-btn="btn-assets-delta-digest"><span>Score: asset inventory CSV delta as Markdown digest</span></div>
         <div class="cmd-item" data-cmd="watch-verify" data-tab="score" data-btn="btn-watch-verify"><span>Score: Verify now</span></div>
         <div class="cmd-item" data-cmd="watch-trends" data-tab="score" data-btn="btn-watch-trends"><span>Score: Trends</span></div>
         <div class="cmd-item" data-cmd="watch-baseline" data-tab="score" data-btn="btn-watch-baseline"><span>Score: Snapshot now</span></div>

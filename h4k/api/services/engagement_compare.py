@@ -55,6 +55,31 @@ def _vuln_map(snapshot: dict[str, Any]) -> dict[tuple[str, str], dict[str, Any]]
     return out
 
 
+def _asset_fields(asset: dict[str, Any]) -> dict[str, Any]:
+    tech = asset.get("technology")
+    if isinstance(tech, (list, tuple)):
+        technology = sorted(_key(item) for item in tech)
+    elif tech:
+        technology = [_key(tech)]
+    else:
+        technology = []
+    return {
+        "os": _key(asset.get("os")),
+        "vendor": _key(asset.get("vendor")),
+        "technology": technology,
+    }
+
+
+def _asset_map(snapshot: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    out: dict[str, dict[str, Any]] = {}
+    for asset in snapshot.get("assets") or []:
+        host = _key(asset.get("host"))
+        if not host:
+            continue
+        out[host] = _asset_fields(asset)
+    return out
+
+
 def _credential_set(snapshot: dict[str, Any]) -> set[tuple[str, str]]:
     """Verified account/service pairs — deliberately without the password."""
     out: set[tuple[str, str]] = set()
@@ -109,10 +134,19 @@ def diff_engagement_snapshots(
     copies a credential password: credentials are identified by account and
     service, and path results are reduced to counts by the caller.
     """
-    from_hosts = {_key(a.get("host")) for a in from_snapshot.get("assets") or []}
-    to_hosts = {_key(a.get("host")) for a in to_snapshot.get("assets") or []}
-    from_hosts.discard("")
-    to_hosts.discard("")
+    from_assets = _asset_map(from_snapshot)
+    to_assets = _asset_map(to_snapshot)
+    from_hosts = set(from_assets)
+    to_hosts = set(to_assets)
+    changed_hosts = [
+        {
+            "host": host,
+            "from": from_assets[host],
+            "to": to_assets[host],
+        }
+        for host in sorted(from_hosts & to_hosts)
+        if from_assets[host] != to_assets[host]
+    ]
 
     from_services = _service_map(from_snapshot)
     to_services = _service_map(to_snapshot)
@@ -191,6 +225,7 @@ def diff_engagement_snapshots(
         "summary": {
             "hosts_added": len(to_hosts - from_hosts),
             "hosts_removed": len(from_hosts - to_hosts),
+            "hosts_changed": len(changed_hosts),
             "services_added": len(added_services),
             "services_removed": len(removed_services),
             "services_changed": len(changed_services),
@@ -207,6 +242,7 @@ def diff_engagement_snapshots(
         "hosts": {
             "added": sorted(to_hosts - from_hosts),
             "removed": sorted(from_hosts - to_hosts),
+            "changed": changed_hosts,
             "common": len(from_hosts & to_hosts),
         },
         "services": {
@@ -291,6 +327,7 @@ def compare_markdown(result: dict[str, Any]) -> str:
     labels = (
         ("hosts_added", "hosts added"),
         ("hosts_removed", "hosts removed"),
+        ("hosts_changed", "hosts changed"),
         ("services_added", "services added"),
         ("services_removed", "services removed"),
         ("services_changed", "services changed"),
