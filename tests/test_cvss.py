@@ -196,3 +196,81 @@ def test_override_validates_its_inputs(store, eng, vuln, kwargs):
     host, name = vuln
     with pytest.raises(ValueError):
         _override(store, eng, host, name, **kwargs)
+
+
+# ---- additional parser and scoring edges ----------------------------------
+
+
+@pytest.mark.parametrize(
+    ("vector", "message"),
+    [
+        (
+            "CVSS:3.1/AV:N",
+            "v3.1 vector missing: AC, PR, UI, S, C, I, A",
+        ),
+        (
+            "CVSS:4.0/AV:N",
+            "v4.0 vector missing: AC, AT, PR, UI, VC, VI, VA, SC, SI, SA",
+        ),
+    ],
+)
+def test_parse_vector_reports_all_missing_base_metrics(vector, message):
+    with pytest.raises(ValueError, match=message):
+        parse_vector(vector)
+
+
+@pytest.mark.parametrize(
+    "vector",
+    [
+        "cvss:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+        "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H/",
+        "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A",
+        "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N/",
+    ],
+)
+def test_parse_vector_rejects_malformed_syntax(vector):
+    with pytest.raises(ValueError, match="vector must start"):
+        parse_vector(vector)
+
+
+@pytest.mark.parametrize(
+    ("metric", "value"),
+    [("AV", "X"), ("AT", "L"), ("SI", "X")],
+)
+def test_parse_v40_rejects_invalid_metric_values(metric, value):
+    metrics = {
+        "AV": "N",
+        "AC": "L",
+        "AT": "N",
+        "PR": "N",
+        "UI": "N",
+        "VC": "H",
+        "VI": "H",
+        "VA": "H",
+        "SC": "N",
+        "SI": "N",
+        "SA": "N",
+    }
+    metrics[metric] = value
+    vector = "CVSS:4.0/" + "/".join(f"{key}:{val}" for key, val in metrics.items())
+    with pytest.raises(ValueError, match=f"bad v4.0 {metric}:{value}"):
+        parse_vector(vector)
+
+
+def test_v31_zero_impact_with_changed_scope_scores_zero():
+    vector = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:N/I:N/A:N"
+    assert score_vector(vector)["score"] == 0.0
+
+
+@pytest.mark.parametrize(
+    ("asserted", "expected"),
+    [(0.0, 0.0), (10.0, 10.0), (9.96, 10.0)],
+)
+def test_v40_asserted_score_boundaries_are_accepted_and_rounded(asserted, expected):
+    vector = "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N"
+    assert score_vector(vector, asserted)["score"] == expected
+
+
+@pytest.mark.parametrize("score", [-0.1, float("nan")])
+def test_severity_below_zero_or_nan_is_none(score):
+    assert severity_for(score) == "none"
