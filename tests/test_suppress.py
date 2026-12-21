@@ -152,3 +152,66 @@ def test_suppress_router_live(tmp_path: Any, monkeypatch: Any) -> None:
         ).status_code
         == 400
     )
+
+
+def test_empty_suppression_lists() -> None:
+    # Empty files list, empty findings
+    out = match_suppressions([], [])
+    assert out["suppressed_count"] == 0
+    assert out["active_count"] == 0
+    assert out["expired_count"] == 0
+    assert out["directives"] == 0
+
+    # Files with no directives, findings present
+    out2 = match_suppressions(
+        [{"path": "app.py", "content": "print('hello')\n"}],
+        [{"rule_id": "some-rule", "file": "app.py", "line": 1}],
+    )
+    assert out2["suppressed_count"] == 0
+    assert out2["active_count"] == 1
+
+
+def test_exact_rule_matches() -> None:
+    # Rule match vs non-matching specific rule
+    src = "# NOSAST: target-rule owner=sec\nx = 1\n"
+    findings = [
+        {"rule_id": "target-rule", "file": "app.py", "line": 2},
+        {"rule_id": "other-rule", "file": "app.py", "line": 2},
+    ]
+    out = match_suppressions([{"path": "app.py", "content": src}], findings)
+    assert out["suppressed_count"] == 1
+    assert out["suppressed"][0]["rule_id"] == "target-rule"
+    assert out["active_count"] == 1
+    assert out["active"][0]["rule_id"] == "other-rule"
+
+
+def test_non_matching_findings() -> None:
+    # Finding on line with no directive and not adjacent (+2 away)
+    src = "# NOSAST\nx = 1\ny = 2\nz = 3\n"
+    findings = [
+        {"rule_id": "any-rule", "file": "app.py", "line": 4},
+    ]
+    out = match_suppressions([{"path": "app.py", "content": src}], findings)
+    assert out["suppressed_count"] == 0
+    assert out["active_count"] == 1
+
+
+def test_malformed_suppression_entries() -> None:
+    # Malformed expires date format
+    with pytest.raises(ValueError, match="is not YYYY-MM-DD"):
+        match_suppressions(
+            [{"path": "app.py", "content": "# NOSAST expires=not-a-date\n"}], []
+        )
+
+    # Malformed files or findings structures
+    with pytest.raises(ValueError, match="must be an object"):
+        match_suppressions(["not-a-dict"], [])
+
+    with pytest.raises(ValueError, match="content required"):
+        match_suppressions([{"path": "app.py"}], [])
+
+    with pytest.raises(ValueError, match="must be a number"):
+        match_suppressions(
+            [{"path": "app.py", "content": "x = 1\n"}],
+            [{"rule_id": "r", "line": "abc"}],
+        )
