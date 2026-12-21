@@ -103,3 +103,20 @@ def test_is_writable_suppresses_os_errors(monkeypatch, tmp_path) -> None:
     monkeypatch.setattr(paths.os, "access", fail_access)
 
     assert paths.is_writable(tmp_path) is False
+
+
+def test_data_dir_preserves_relative_environment_override(
+    monkeypatch, tmp_path
+) -> None:
+    relative_path = Path("runtime-data")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv(paths.ENV_VAR, str(relative_path))
+    monkeypatch.setattr(paths, "CONTAINER_DATA", tmp_path / "container")
+    monkeypatch.setattr(paths, "REPO_DATA", tmp_path / "repo")
+
+    assert paths.data_dir() == relative_path
+    assert (tmp_path / relative_path).is_dir()
+
+
+def test_is_writable_returns_false_for_missing_path(tmp_path) -> None:
+    assert paths.is_writable(tmp_path / "missing") is False
