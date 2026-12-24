@@ -116,7 +116,9 @@ target input + mode/depth, Scan, Neighbors (ARP), passive auto-scan state
   unsigned/HMAC JWT builder and a regex tester with match offsets and
   per-entry counts. Everything is processed in memory over the offline
   endpoints; nothing is requested or stored, and the JWT signing key is never
-  rendered or logged.
+  rendered or logged. A **Digest (.md)** action renders the saved in-memory
+  workbench results as a bounded Markdown handoff (`h4k-fuzz-workbench.md`,
+  summary readout only — never token, entries or key material).
 + **OpenAPI import** — paste an OpenAPI 3.x / Swagger 2.0 spec (JSON or YAML)
   and an optional base-URL override for a bounded readout of method/URL target
   rows with auth/deprecated/unresolved flags and per-row plus aggregated

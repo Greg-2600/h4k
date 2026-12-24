@@ -777,6 +777,7 @@ async function grpcImport() {
 
 const MAX_WB_ROWS = 12;
 const MAX_WB_TOKEN_CHARS = 2000;
+const wbLastResults = { dictionary: null, encode: null, jwt: null, regex: null };
 
 function wbList(value) {
   return String(value || '').split(',').map((part) => part.trim()).filter(Boolean);
@@ -833,6 +834,7 @@ async function wbBuildDictionary() {
   try {
     const res = await api('/api/fuzz-workbench/dictionary', { method: 'POST', body });
     if (!Array.isArray(res.entries)) throw new Error(typeof res.detail === 'string' ? res.detail : 'dictionary build failed');
+    wbLastResults.dictionary = res;
     const s = res.stats || {};
     const entries = res.entries || [];
     const summary = `${res.count || 0} entr${(res.count || 0) === 1 ? 'y' : 'ies'} · unique ${s.unique || 0} · dup ${s.duplicates || 0} · blank ${s.blank || 0} · rejected ${s.rejected || 0} · ${s.bytes || 0} byte(s)${s.truncated ? ' · truncated' : ''} · sorted`;
@@ -871,6 +873,7 @@ async function wbEncode() {
   try {
     const res = await api('/api/fuzz-workbench/encode', { method: 'POST', body });
     if (res.encoded === undefined || res.encoded === null) throw new Error(typeof res.detail === 'string' ? res.detail : 'encode failed');
+    wbLastResults.encode = res;
     let rows = '';
     let total = 0;
     if (chain.length) {
@@ -930,6 +933,7 @@ async function wbBuildJwt() {
       body: { header, payload, algorithm, key: signingKey },
     });
     if (typeof res.token !== 'string') throw new Error(typeof res.detail === 'string' ? res.detail : 'JWT build failed');
+    wbLastResults.jwt = res;
     const token = res.token || '';
     const shownToken = token.length > MAX_WB_TOKEN_CHARS
       ? `${token.slice(0, MAX_WB_TOKEN_CHARS)}… (${token.length} chars)`
@@ -970,6 +974,7 @@ async function wbRegex() {
   try {
     const res = await api('/api/fuzz-workbench/regex', { method: 'POST', body });
     if (!Array.isArray(res.matches)) throw new Error(typeof res.detail === 'string' ? res.detail : 'regex test failed');
+    wbLastResults.regex = res;
     const matches = res.matches || [];
     const entryRows = res.entries || [];
     const shownMatches = matches.slice(0, MAX_WB_ROWS);
@@ -999,6 +1004,40 @@ async function wbRegex() {
     $('wb-regex-body').textContent = `regex test failed: ${e.message}`;
     $('wb-regex-status').textContent = 'failed';
     log(`fuzz workbench regex failed: ${e.message}`, 'error');
+  }
+}
+
+async function downloadFuzzWorkbenchDigest() {
+  const body = {};
+  for (const section of ['dictionary', 'encode', 'jwt', 'regex']) {
+    if (wbLastResults[section]) body[section] = wbLastResults[section];
+  }
+  if (!Object.keys(body).length) {
+    $('wb-digest-body').textContent = 'run a workbench action first — the digest is offline over the saved in-memory results and never requests, stores or probes anything.';
+    $('wb-digest-status').textContent = 'nothing to digest';
+    log('fuzz workbench digest: run a workbench action first', 'warn');
+    return;
+  }
+  $('wb-digest-body').textContent = 'rendering workbench digest (offline)…';
+  $('wb-digest-status').textContent = 'rendering…';
+  try {
+    const res = await apiOrThrow('/api/fuzz-workbench/digest', { method: 'POST', body });
+    const filename = res.filename || 'h4k-fuzz-workbench.md';
+    downloadText(filename, res.markdown || '', 'text/markdown');
+    const s = res.summary || {};
+    const parts = [`${s.sections || 0} section(s)`];
+    if (s.dictionary) parts.push(`dictionary ${s.dictionary_count || 0}`);
+    if (s.encode) parts.push(`encode ${s.encode_count || 0}`);
+    if (s.jwt) parts.push(`JWT ${s.jwt_signed ? 'signed' : 'unsigned'}`);
+    if (s.regex) parts.push(`regex ${s.regex_matches || 0} match(es)`);
+    const summary = parts.join(' · ');
+    $('wb-digest-body').innerHTML = `<div data-testid="wb-digest-done">${esc(`downloaded ${filename} — ${summary}`)}</div>`;
+    $('wb-digest-status').textContent = 'digest downloaded';
+    log(`fuzz workbench digest: ${filename}`, 'success');
+  } catch (e) {
+    $('wb-digest-body').textContent = `workbench digest failed: ${e.message}`;
+    $('wb-digest-status').textContent = 'failed';
+    log(`fuzz workbench digest failed: ${e.message}`, 'error');
   }
 }
 
@@ -4729,6 +4768,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('btn-wb-encode').addEventListener('click', wbEncode);
   $('btn-wb-jwt').addEventListener('click', wbBuildJwt);
   $('btn-wb-regex').addEventListener('click', wbRegex);
+  $('btn-wb-digest').addEventListener('click', downloadFuzzWorkbenchDigest);
   $('btn-corpus-add').addEventListener('click', corpusAdd);
   $('btn-corpus-list').addEventListener('click', corpusList);
   $('btn-corpus-diff').addEventListener('click', corpusDiff);

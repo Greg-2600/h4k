@@ -324,6 +324,9 @@ def test_ui_card_and_palette_are_wired() -> None:
         "wb-regex-entries",
         "wb-regex-status",
         "wb-regex-body",
+        "btn-wb-digest",
+        "wb-digest-status",
+        "wb-digest-body",
     ):
         assert f'id="{ident}"' in html
         assert f'data-testid="{ident}"' in html
@@ -334,6 +337,7 @@ def test_ui_card_and_palette_are_wired() -> None:
         ("wbencode", "btn-wb-encode"),
         ("wbjwt", "btn-wb-jwt"),
         ("wbregex", "btn-wb-regex"),
+        ("wbdigest", "btn-wb-digest"),
     ):
         assert f'data-cmd="{cmd}"' in html
         assert f'data-btn="{button}"' in html
@@ -348,6 +352,7 @@ def test_ui_card_and_palette_are_wired() -> None:
         "/api/fuzz-workbench/encode",
         "/api/fuzz-workbench/jwt",
         "/api/fuzz-workbench/regex",
+        "/api/fuzz-workbench/digest",
     ):
         assert endpoint in app
     for handler in (
@@ -356,6 +361,7 @@ def test_ui_card_and_palette_are_wired() -> None:
         "$('btn-wb-encode').addEventListener('click', wbEncode)",
         "$('btn-wb-jwt').addEventListener('click', wbBuildJwt)",
         "$('btn-wb-regex').addEventListener('click', wbRegex)",
+        "$('btn-wb-digest').addEventListener('click', downloadFuzzWorkbenchDigest)",
     ):
         assert handler in app
 
@@ -372,6 +378,7 @@ def test_ui_card_and_palette_are_wired() -> None:
         "wb-regex-summary",
         "wb-regex-row",
         "wb-regex-entry-row",
+        "wb-digest-done",
     ):
         assert f'data-testid="{testid}"' in app
 
@@ -391,9 +398,18 @@ def test_ui_card_and_palette_are_wired() -> None:
         "'missing pattern'",
         "'missing sample'",
         "'failed'",
+        "run a workbench action first",
+        "'nothing to digest'",
     ):
         assert guard in wb_js
     assert "res.limitations" not in wb_js
+    for assignment in (
+        "wbLastResults.dictionary = res",
+        "wbLastResults.encode = res",
+        "wbLastResults.jwt = res",
+        "wbLastResults.regex = res",
+    ):
+        assert assignment in wb_js
 
     jwt_js = app.split("async function wbBuildJwt()")[1].split(
         "async function wbRegex()"
@@ -406,6 +422,26 @@ def test_ui_card_and_palette_are_wired() -> None:
         if any(call in line for call in ("innerHTML", "textContent", "log(")):
             assert "signingKey" not in line
             assert "wb-jwt-key" not in line
+
+    digest_js = app.split("async function downloadFuzzWorkbenchDigest()")[1].split(
+        "async function startRateProbe()"
+    )[0]
+    assert "apiOrThrow('/api/fuzz-workbench/digest'" in digest_js
+    assert "downloadText(filename, res.markdown || '', 'text/markdown')" in digest_js
+    # The digest readout is summary-only: never render saved payload/token/key data.
+    for forbidden in (
+        "res.token",
+        "res.entries",
+        "res.header",
+        "res.payload",
+        "res.dictionary",
+        "res.encode",
+        "res.jwt",
+        "res.regex",
+        "signingKey",
+        "wb-jwt-key",
+    ):
+        assert forbidden not in digest_js
 
 
 def _client(tmp_path: Any, monkeypatch: Any) -> Any:
