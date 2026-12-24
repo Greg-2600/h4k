@@ -74,7 +74,13 @@ jobs:
           # characters in module options; no fix version is published yet and
           # dependency bumps are held for owner review. Keep the ignore scoped
           # to this exact advisory id so any new vulnerability still fails.
-          pip-audit -r requirements.txt --ignore-vuln PYSEC-2026-500
+          # CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9): pillow 13.0.0 ImageMath
+          # integer division/modulo advisory. 13.0.0 is the latest release and
+          # no fixed version is published yet. Temporary ignore approved by
+          # Greg on Dec 24, 2026, until a patched pillow release is available.
+          pip-audit -r requirements.txt \
+            --ignore-vuln PYSEC-2026-500 \
+            --ignore-vuln CVE-2026-137940
 
       - name: Audit dev dependencies (requirements-dev.txt)
         run: |
