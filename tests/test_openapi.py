@@ -93,7 +93,7 @@ def test_documented_api_paths_resolve(app):
 
     doc_paths = set()
     for doc_file in ["docs/dev/api.md", "docs/user/workflows.md"]:
-        with open(doc_file, "r") as f:
+        with open(doc_file) as f:
             content = f.read()
             # Match paths starting with /api/
             for m in re.finditer(r"/api/[a-zA-Z0-9_\-/]+", content):
