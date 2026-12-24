@@ -190,6 +190,12 @@ item is a self-contained, live-demonstrable increment on the current release.
   (done: `services/auto_scan.py`, `GET/POST /api/map*`, UI status badge.
   Configurable via `H4K_AUTO_SCAN`, `H4K_AUTO_SCAN_CIDR`,
   `H4K_AUTO_SCAN_INTERVAL`, `H4K_AUTO_SCAN_DEPTH`.)
+- [x] **Engagement schema migrations** — `engagements.db` carries a
+      `schema_version` row and applies ordered migrations on open, so a column
+      change or backfill no longer lives in `_init_db` as an ad-hoc `ALTER`.
+      (done: `MIGRATIONS` runner in `services/engagement.py`; legacy databases
+      replay from v0, newer databases are left untouched; unit
+      `tests/test_engagement_migrations.py`. TD-11.)
 - [x] **Documentation set** — user, developer and security documentation that
       lives in the repo and is reviewed with the code.
   (done: `docs/` — quickstart, concepts, workflows, UI guide, safety,
