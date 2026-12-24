@@ -511,3 +511,83 @@ def test_ui_exposes_the_asset_delta() -> None:
     assert "/api/assets/csv-delta" in js
     assert 'data-cmd="assetsdelta"' in html
     assert 'data-cmd="assetsdeltadigest"' in html
+
+
+def test_header_only_inventories_are_unchanged() -> None:
+    empty = _csv([])
+
+    out = diff_asset_inventory_csv(empty, empty)
+
+    assert out["before"] == {"hosts": 0, "columns": list(CSV_COLUMNS)}
+    assert out["after"] == {"hosts": 0, "columns": list(CSV_COLUMNS)}
+    assert out["count_delta"] == 0
+    assert out["added"] == out["removed"] == out["changed_rows"] == []
+    assert out["added_count"] == out["removed_count"] == 0
+    assert out["changed_count"] == out["unchanged_count"] == 0
+    assert out["changed"] is False
+
+
+def test_duplicate_hosts_on_both_sides_keep_first_row() -> None:
+    before = "\r\n".join(
+        [
+            "host,os,verified_access",
+            "10.0.0.5,Linux,no",
+            "10.0.0.5,Windows,yes",
+            "10.0.0.6,Debian,no",
+        ]
+    )
+    after = "\r\n".join(
+        [
+            "host,os,verified_access",
+            "10.0.0.5,Debian,yes",
+            "10.0.0.5,Ubuntu,no",
+            "10.0.0.7,Fedora,no",
+        ]
+    )
+
+    out = diff_asset_inventory_csv(before, after)
+
+    assert out["before"]["hosts"] == out["after"]["hosts"] == 2
+    assert out["duplicates"] == {
+        "before": {"entries": 1, "hosts": ["10.0.0.5"]},
+        "after": {"entries": 1, "hosts": ["10.0.0.5"]},
+    }
+    assert out["changed_rows"][0] == {
+        "host": "10.0.0.5",
+        "changes": [
+            {"column": "os", "before": "Linux", "after": "Debian"},
+            {"column": "verified_access", "before": "no", "after": "yes"},
+        ],
+    }
+    assert [row["host"] for row in out["added"]] == ["10.0.0.7"]
+    assert [row["host"] for row in out["removed"]] == ["10.0.0.6"]
+
+
+def test_malformed_rows_from_both_sides_are_aggregated() -> None:
+    before = "\r\n".join(
+        [
+            "host,os",
+            ",Missing",
+            "10.0.0.5,Linux",
+        ]
+    )
+    after = "\r\n".join(
+        [
+            "host,os",
+            "10.0.0.5,Windows,extra",
+            ",Missing",
+            "10.0.0.6,Ubuntu",
+        ]
+    )
+
+    out = diff_asset_inventory_csv(before, after)
+
+    assert out["error_count"] == 3
+    assert out["errors"] == [
+        "before[0]: host required",
+        "after[0]: more cells than the header",
+        "after[1]: host required",
+    ]
+    assert out["errors_truncated"] is False
+    assert [row["host"] for row in out["added"]] == ["10.0.0.6"]
+    assert [row["host"] for row in out["removed"]] == ["10.0.0.5"]
