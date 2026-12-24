@@ -23,22 +23,52 @@ def client(monkeypatch, tmp_path):
     return TestClient(main_module.app)
 
 
+@pytest.fixture()
+def no_capture_tools(monkeypatch):
+    """Simulate a host without tshark/capinfos: every subprocess call fails
+    exactly like the real FileNotFoundError branch in services.tshark, so the
+    structured "tool not installed" responses are deterministic everywhere."""
+    import subprocess
+
+    def _missing(*args, **kwargs):
+        raise FileNotFoundError("tshark")
+
+    monkeypatch.setattr(subprocess, "run", _missing)
+
+
 def test_sniff_pcap_requires_a_path(client):
     r = client.post("/api/net/sniff/pcap", json={})
     assert r.status_code == 400
+    assert r.json() == {"detail": "pcap_file required"}
 
 
-def test_sniff_pcap_missing_file_returns_error(client):
+def test_sniff_pcap_blank_path_is_rejected(client):
+    r = client.post("/api/net/sniff/pcap", json={"pcap_file": "   "})
+    assert r.status_code == 400
+    assert r.json() == {"detail": "pcap_file required"}
+
+
+def test_sniff_pcap_missing_file_returns_error(client, no_capture_tools):
+    # tshark/capinfos are not installed -> the service swallows the tool
+    # failure and answers with a structured, empty result; never a 500.
     r = client.post("/api/net/sniff/pcap", json={"pcap_file": "/nope.pcap"})
-    # tshark is not installed in the test env -> a structured error, not a 500
-    assert r.status_code == 200 or r.status_code in (400, 404, 500)
-    assert isinstance(r.json(), dict)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["pcap_file"] == "/nope.pcap"
+    assert body["stats"] == ""
+    assert body["parsed_credentials"] == []
+    assert body["parsed_hosts"] == []
+    assert body["findings"] == []
+    assert body["ingestion"] == {"hosts": 0, "credentials": 0, "findings": 0}
 
 
-def test_sniff_deep_requires_interface_gracefully(client):
+def test_sniff_deep_requires_interface_gracefully(client, no_capture_tools):
+    # capture tool missing -> structured error body naming the tool, not a 500
     r = client.post("/api/net/sniff/deep", json={"interface": "lo", "duration": 1})
-    # either it ran (tshark may be missing -> structured error) or 4xx/5xx
-    assert isinstance(r.json(), dict)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["error"] == "tshark not installed"
+    assert body["pcap"].endswith(".pcap")
 
 
 def test_interfaces_endpoint(client):

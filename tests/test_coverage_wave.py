@@ -190,6 +190,7 @@ def test_net_arp_mitm_wifi_validation(client, monkeypatch):
 
     r = client.post("/api/net/mitm", json={"interface": "eth0"})
     assert r.status_code == 400  # no target
+    assert r.json() == {"detail": "target IP required"}
 
     monkeypatch.setattr("services.sniffer.mitm_arp_poison", lambda i, t, s: {"rc": 0})
     assert (
@@ -217,18 +218,61 @@ def test_net_arp_mitm_wifi_validation(client, monkeypatch):
     )
 
 
+def test_net_mitm_without_bettercap_is_structured_error(client, monkeypatch):
+    # bettercap missing -> structured "not installed" body, never a 500
+    monkeypatch.setattr("services.sniffer._which", lambda _tool: None)
+    r = client.post("/api/net/mitm", json={"interface": "eth0", "target": "10.0.0.6"})
+    assert r.status_code == 200
+    assert r.json() == {"ok": False, "error": "bettercap not installed"}
+
+
 def test_net_tls_endpoints(client, monkeypatch):
     monkeypatch.setattr("services.tls_lab.status", lambda: {"ok": True})
-    assert client.get("/api/net/tls/status").json()["ok"] is True
+    r = client.get("/api/net/tls/status")
+    assert r.status_code == 200
+    assert r.json() == {"ok": True}
     monkeypatch.setattr("services.tls_lab.setup_ca", lambda: {"ok": True})
-    assert client.post("/api/net/tls/setup").status_code == 200
+    r = client.post("/api/net/tls/setup")
+    assert r.status_code == 200
+    assert r.json() == {"ok": True}
     monkeypatch.setattr("services.tls_lab.install_ca_to_trust", lambda: {"ok": True})
-    assert client.post("/api/net/tls/trust").status_code == 200
+    r = client.post("/api/net/tls/trust")
+    assert r.status_code == 200
+    assert r.json() == {"ok": True}
     monkeypatch.setattr(
         "services.tls_lab.start_https_proxy",
         lambda listen_port=8443, backend_host="", backend_port=8080: {"ok": True},
     )
-    assert client.post("/api/net/tls/proxy", json={}).status_code == 200
+    r = client.post("/api/net/tls/proxy", json={})
+    assert r.status_code == 200
+    assert r.json() == {"ok": True}
+
+
+def test_net_tls_proxy_without_setup_is_structured_error(client, monkeypatch, tmp_path):
+    # no lab cert built yet -> structured error, never a 500
+    import services.tls_lab as tls_lab
+
+    monkeypatch.setattr(tls_lab, "SERV_CRT", tmp_path / "server.crt")
+    monkeypatch.setattr(tls_lab, "SERV_KEY", tmp_path / "server.key")
+    r = client.post("/api/net/tls/proxy", json={})
+    assert r.status_code == 200
+    assert r.json() == {"ok": False, "error": "run TLS setup first"}
+
+
+def test_net_tls_proxy_without_socat_is_structured_error(client, monkeypatch, tmp_path):
+    # certs built but socat missing -> structured error, never a 500
+    import services.tls_lab as tls_lab
+
+    cert = tmp_path / "server.crt"
+    key = tmp_path / "server.key"
+    cert.write_bytes(b"cert")
+    key.write_bytes(b"key")
+    monkeypatch.setattr(tls_lab, "SERV_CRT", cert)
+    monkeypatch.setattr(tls_lab, "SERV_KEY", key)
+    monkeypatch.setattr(tls_lab, "_which", lambda _tool: None)
+    r = client.post("/api/net/tls/proxy", json={})
+    assert r.status_code == 200
+    assert r.json() == {"ok": False, "error": "socat required"}
 
 
 # ---------------- ai providers ----------------
