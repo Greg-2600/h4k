@@ -633,3 +633,65 @@ def test_ui_exposes_the_json_delta_digest() -> None:
     )
     assert "/api/findings/json-delta/digest" in js
     assert 'data-cmd="findingsjsondeltadigest"' in html
+
+
+def test_schema_valid_empty_exports_preserve_schema_version() -> None:
+    empty_document = _document([])
+
+    out = diff_findings_json(empty_document, _text([]))
+
+    assert out["before"] == {"rows": 0, "schema_version": 1}
+    assert out["after"] == {"rows": 0, "schema_version": 1}
+    assert out["count_delta"] == 0
+    assert out["changed"] is False
+    assert out["added_count"] == out["fixed_count"] == 0
+    assert out["changed_count"] == out["unchanged_count"] == 0
+    assert out["errors"] == []
+
+
+def test_missing_finding_keys_are_reported_on_before_side() -> None:
+    before = _document(
+        [
+            {"host": "10.0.0.5"},
+            {"finding": "missing host"},
+            {"host": "10.0.0.6", "finding": "   "},
+        ]
+    )
+
+    out = diff_findings_json(before, None)
+
+    assert out["before"]["rows"] == 0
+    assert out["fixed_count"] == 0
+    assert out["error_count"] == 3
+    assert out["errors"] == [
+        "before[0]: host and finding required",
+        "before[1]: host and finding required",
+        "before[2]: host and finding required",
+    ]
+
+
+def test_duplicate_keys_are_normalized_and_first_row_wins_on_each_side() -> None:
+    before = _document(
+        [
+            _finding(" 10.0.0.5 ", " dup ", "high"),
+            _finding("10.0.0.5", "dup", "low"),
+        ]
+    )
+    after = _document(
+        [
+            _finding("10.0.0.5", "dup", "critical"),
+            _finding(" 10.0.0.5 ", " dup ", "low"),
+        ]
+    )
+
+    out = diff_findings_json(before, after)
+
+    assert out["before"]["rows"] == out["after"]["rows"] == 1
+    assert out["duplicates"] == {
+        "before": {"entries": 1, "keys": ["10.0.0.5: dup"]},
+        "after": {"entries": 1, "keys": ["10.0.0.5: dup"]},
+    }
+    assert out["changed_count"] == 1
+    assert out["changed_rows"][0]["changes"] == [
+        {"column": "severity", "before": "high", "after": "critical"}
+    ]
