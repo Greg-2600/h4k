@@ -17,7 +17,7 @@ import re
 import sqlite3
 import threading
 import uuid
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
@@ -207,7 +207,95 @@ CREATE TABLE IF NOT EXISTS watch_snapshots (
     change_count  INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_watch_eng ON watch_snapshots(engagement_id);
+-- Applied migration number, so the store can upgrade a database in place
+-- instead of relying on a growing pile of idempotent ALTERs at every open.
+-- A database created before this table existed reads as version 0 and replays
+-- the migrations below (each one is safe to re-run).
+CREATE TABLE IF NOT EXISTS schema_version (
+    id         INTEGER PRIMARY KEY CHECK (id = 1),
+    version    INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL DEFAULT ''
+);
+INSERT OR IGNORE INTO schema_version (id, version, updated_at) VALUES (1, 0, '');
 """
+
+
+# ---- schema migrations ----------------------------------------------------
+# A migration is a version, a human name and a callable that upgrades a
+# connection from the previous version. Each callable MUST tolerate being run
+# against a database that already has its change: legacy databases start at
+# version 0 and replay every migration once.
+
+
+def _migrate_watch_preferences(conn: sqlite3.Connection) -> None:
+    """Lab Watch preferences (phase 2): columns added after the base schema."""
+    for sql in (
+        "ALTER TABLE engagements ADD COLUMN watch_mode TEXT NOT NULL"
+        " DEFAULT 'notable'",
+        "ALTER TABLE engagements ADD COLUMN watch_retain INTEGER NOT NULL DEFAULT 30",
+        "ALTER TABLE engagements ADD COLUMN watch_interval INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE engagements ADD COLUMN watch_last_scheduled REAL",
+    ):
+        with suppress(sqlite3.OperationalError):  # duplicate column
+            conn.execute(sql)
+
+
+def _migrate_crown_jewel_objectives(conn: sqlite3.Connection) -> None:
+    """crown_jewels gained kind/criticality and per-label uniqueness."""
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(crown_jewels)")}
+    if "kind" in columns:
+        return
+    conn.executescript("""
+        ALTER TABLE crown_jewels RENAME TO crown_jewels_legacy;
+        CREATE TABLE crown_jewels (
+            id            TEXT PRIMARY KEY,
+            engagement_id TEXT NOT NULL,
+            host          TEXT NOT NULL,
+            label         TEXT NOT NULL,
+            value         INTEGER NOT NULL DEFAULT 50,
+            kind          TEXT NOT NULL DEFAULT 'host',
+            criticality   TEXT NOT NULL DEFAULT 'high',
+            created_at    TEXT NOT NULL,
+            UNIQUE(engagement_id, host, label)
+        );
+        INSERT INTO crown_jewels
+            (id, engagement_id, host, label, value, kind,
+             criticality, created_at)
+        SELECT id, engagement_id, host, label, value, 'host',
+            CASE
+                WHEN value >= 80 THEN 'critical'
+                WHEN value >= 60 THEN 'high'
+                WHEN value >= 35 THEN 'medium'
+                ELSE 'low'
+            END,
+            created_at
+        FROM crown_jewels_legacy;
+        DROP TABLE crown_jewels_legacy;
+        CREATE INDEX IF NOT EXISTS idx_crown_jewels_eng
+            ON crown_jewels(engagement_id);
+        """)
+
+
+# (version, name, apply) — append new migrations here and bump SCHEMA_VERSION.
+MIGRATIONS: tuple[tuple[int, str, Callable[[sqlite3.Connection], None]], ...] = (
+    (1, "watch preferences", _migrate_watch_preferences),
+    (2, "crown jewel objectives", _migrate_crown_jewel_objectives),
+)
+SCHEMA_VERSION = MIGRATIONS[-1][0]
+
+
+def _schema_version(conn: sqlite3.Connection) -> int:
+    row = conn.execute("SELECT version FROM schema_version WHERE id = 1").fetchone()
+    return int(row[0]) if row else 0
+
+
+def _set_schema_version(conn: sqlite3.Connection, version: int) -> None:
+    conn.execute(
+        "INSERT INTO schema_version (id, version, updated_at) VALUES (1, ?, ?)"
+        " ON CONFLICT(id) DO UPDATE SET version=excluded.version,"
+        " updated_at=excluded.updated_at",
+        (version, _now()),
+    )
 
 
 def _now() -> str:
@@ -257,61 +345,31 @@ class EngagementStore:
     def _init_db(self) -> None:
         with self._lock, self._connect() as conn:
             conn.executescript(SCHEMA)
-            # Lab Watch preferences (phase 2): added after the base schema.
-            # ALTER is idempotent-guarded so old databases migrate on open.
-            with suppress(Exception):
-                conn.execute(
-                    "ALTER TABLE engagements ADD COLUMN watch_mode TEXT NOT NULL DEFAULT 'notable'"
+            version = _schema_version(conn)
+            if version > SCHEMA_VERSION:
+                # Newer database, older code: never rewrite it, just report.
+                logger.warning(
+                    "engagements schema v%s is newer than this build (v%s);"
+                    " continuing without migrations",
+                    version,
+                    SCHEMA_VERSION,
                 )
-            with suppress(Exception):
-                conn.execute(
-                    "ALTER TABLE engagements ADD COLUMN watch_retain INTEGER NOT NULL DEFAULT 30"
+            for number, name, migrate in MIGRATIONS:
+                if number <= version:
+                    continue
+                migrate(conn)
+                _set_schema_version(conn, number)
+                logger.debug(
+                    "applied engagements schema migration %s (%s)", number, name
                 )
-            with suppress(Exception):
-                conn.execute(
-                    "ALTER TABLE engagements ADD COLUMN watch_interval INTEGER NOT NULL DEFAULT 0"
-                )
-            with suppress(Exception):
-                conn.execute(
-                    "ALTER TABLE engagements ADD COLUMN watch_last_scheduled REAL"
-                )
-            # Objectives migration: crown_jewels gained kind/criticality and
-            # per-label uniqueness. Rebuild once when the columns are absent.
-            jewel_cols = {
-                row[1] for row in conn.execute("PRAGMA table_info(crown_jewels)")
-            }
-            if "kind" not in jewel_cols:
-                conn.executescript("""
-                    ALTER TABLE crown_jewels RENAME TO crown_jewels_legacy;
-                    CREATE TABLE crown_jewels (
-                        id            TEXT PRIMARY KEY,
-                        engagement_id TEXT NOT NULL,
-                        host          TEXT NOT NULL,
-                        label         TEXT NOT NULL,
-                        value         INTEGER NOT NULL DEFAULT 50,
-                        kind          TEXT NOT NULL DEFAULT 'host',
-                        criticality   TEXT NOT NULL DEFAULT 'high',
-                        created_at    TEXT NOT NULL,
-                        UNIQUE(engagement_id, host, label)
-                    );
-                    INSERT INTO crown_jewels
-                        (id, engagement_id, host, label, value, kind,
-                         criticality, created_at)
-                    SELECT id, engagement_id, host, label, value, 'host',
-                        CASE
-                            WHEN value >= 80 THEN 'critical'
-                            WHEN value >= 60 THEN 'high'
-                            WHEN value >= 35 THEN 'medium'
-                            ELSE 'low'
-                        END,
-                        created_at
-                    FROM crown_jewels_legacy;
-                    DROP TABLE crown_jewels_legacy;
-                    CREATE INDEX IF NOT EXISTS idx_crown_jewels_eng
-                        ON crown_jewels(engagement_id);
-                    """)
         with suppress(OSError):  # non-POSIX / read-only fs
             self.path.chmod(0o600)  # holds verified credentials
+
+    @property
+    def schema_version(self) -> int:
+        """Highest migration applied to this database (0 = pre-versioning)."""
+        with self._lock, self._connect() as conn:
+            return _schema_version(conn)
 
     def _query(self, sql: str, args: tuple = ()) -> list[sqlite3.Row]:
         with self._lock, self._connect() as conn:

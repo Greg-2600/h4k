@@ -482,3 +482,157 @@ def test_ui_exposes_the_csv_delta() -> None:
     assert "/api/findings/csv-delta" in js
     assert 'data-cmd="findingsdelta"' in html
     assert 'data-cmd="findingsdeltadigest"' in html
+
+
+def test_bom_prefix_is_stripped() -> None:
+    # A UTF-8 BOM must not corrupt the first column name (host).
+    text = _csv([_finding("10.0.0.5", "OpenSSH outdated")])
+    out = diff_findings_csv("\ufeff" + text, None)
+    assert out["before"]["rows"] == 1
+    assert out["before"]["columns"] == list(CSV_COLUMNS)
+    assert out["fixed_count"] == 1 and out["added_count"] == 0
+    assert out["errors"] == []
+
+
+def test_envelope_with_non_string_content_is_rejected() -> None:
+    # An export envelope whose content is not text is as unusable as a bare int.
+    for content in (5, None, ["a"], b"raw"):
+        with pytest.raises(ValueError, match="CSV text or an object with content"):
+            diff_findings_csv({"content": content}, None)
+
+
+def test_first_duplicate_row_wins() -> None:
+    # When a key repeats, the first occurrence is kept and the rest are counted.
+    text = "\r\n".join(
+        ["host,finding,severity", "10.0.0.5,dup,high", "10.0.0.5,dup,low"]
+    )
+    out = diff_findings_csv(None, text)
+    assert out["after"]["rows"] == 1
+    assert out["added"][0]["row"]["severity"] == "high"
+    assert out["duplicates"]["after"] == {"entries": 1, "keys": ["10.0.0.5: dup"]}
+
+
+def test_repeated_duplicate_rows_count_each_extra_occurrence() -> None:
+    # Three copies of one key are one row plus two duplicate occurrences.
+    text = "\r\n".join(["host,finding,severity"] + ["10.0.0.5,dup,high"] * 3)
+    out = diff_findings_csv(None, text)
+    assert out["after"]["rows"] == 1
+    assert out["duplicates"]["after"]["entries"] == 2
+    assert out["duplicates"]["after"]["keys"] == ["10.0.0.5: dup"]
+
+
+def test_count_delta_can_be_negative() -> None:
+    # A retest with fewer findings reports a negative delta and the removal.
+    before = _csv([_finding("10.0.0.5", "a"), _finding("10.0.0.5", "b")])
+    after = _csv([_finding("10.0.0.5", "a")])
+    out = diff_findings_csv(before, after)
+    assert out["count_delta"] == -1
+    assert out["fixed_count"] == 1 and out["added_count"] == 0
+    assert [row["finding"] for row in out["fixed"]] == ["b"]
+
+
+def test_header_only_csv_keeps_columns_but_no_rows() -> None:
+    # A header with no data rows is a real (empty) export, unlike a blank side.
+    out = diff_findings_csv("host,finding,severity\r\n", None)
+    assert out["before"]["rows"] == 0
+    assert out["before"]["columns"] == ["host", "finding", "severity"]
+    assert out["error_count"] == 0
+    blank = diff_findings_csv("", None)
+    assert blank["before"]["columns"] == []
+
+
+def test_render_digest_handles_empty_report() -> None:
+    # An empty/minimal report still renders a complete zero-filled digest.
+    digest = render_digest({})
+    assert digest.startswith("# Findings retest digest\n")
+    assert "- Before: 0 finding(s)" in digest
+    assert "- After: 0 finding(s)" in digest
+    assert "- Delta: 0 finding(s)" in digest
+    assert "- Changed: no" in digest
+    assert "No severity movement." in digest
+    assert "No findings added." in digest
+    assert "No findings fixed." in digest
+    assert "No findings changed." in digest
+    assert "- Before: 0 duplicate row(s)" in digest
+    assert "- After: 0 duplicate row(s)" in digest
+    assert "No malformed rows." in digest
+
+
+def test_cell_truncates_oversized_values() -> None:
+    from services.findings_delta import _cell
+
+    assert _cell("y" * 120) == "y" * 120
+    assert _cell("y" * 121) == "y" * 120
+    assert _cell("") == ""
+    assert _cell(None) == ""
+
+
+def test_whitespace_only_keys_are_skipped_and_padded_keys_stripped() -> None:
+    # Blank/whitespace host or finding is a skipped row; padded keys are stripped.
+    text = "\r\n".join(
+        [
+            "host,finding,severity",
+            "   ,x,high",
+            "10.0.0.5,   ,high",
+            "  10.0.0.6 ,  padded  ,low",
+        ]
+    )
+    out = diff_findings_csv(None, text)
+    assert out["error_count"] == 2
+    assert out["after"]["rows"] == 1
+    assert out["added"][0]["host"] == "10.0.0.6"
+    assert out["added"][0]["finding"] == "padded"
+
+
+def test_duplicates_alone_do_not_mark_changed() -> None:
+    # Duplicate rows are reported but never count as movement between exports.
+    text = "\r\n".join(
+        ["host,finding,severity", "10.0.0.5,dup,high", "10.0.0.5,dup,low"]
+    )
+    out = diff_findings_csv(text, text)
+    assert out["changed"] is False
+    assert out["added_count"] == out["fixed_count"] == 0
+    assert out["changed_count"] == 0
+    assert out["unchanged_count"] == 1
+    assert out["duplicates"]["before"]["entries"] == 1
+    assert out["duplicates"]["after"]["entries"] == 1
+
+
+def test_short_row_is_tolerated_with_blank_cells() -> None:
+    # Fewer cells than the header is not an error; missing values read as blank.
+    text = "host,finding,severity,cwe\r\n10.0.0.5,x,high\r\n"
+    out = diff_findings_csv(None, text)
+    assert out["error_count"] == 0
+    assert out["after"]["rows"] == 1
+    assert out["added"][0]["row"]["severity"] == "high"
+    assert out["added"][0]["row"]["cwe"] == ""
+
+
+def test_identical_sets_report_no_movement() -> None:
+    # The same export on both sides is a clean no-op diff.
+    text = _csv(
+        [
+            _finding("10.0.0.5", "OpenSSH outdated", "high"),
+            _finding("10.0.0.9", "Info leak", "info"),
+        ]
+    )
+    out = diff_findings_csv(text, text)
+    assert out["changed"] is False
+    assert out["count_delta"] == 0
+    assert out["added_count"] == out["fixed_count"] == out["changed_count"] == 0
+    assert out["unchanged_count"] == 2
+    assert out["severity_changes"] == []
+    assert out["duplicates"]["before"]["entries"] == 0
+
+
+def test_empty_string_and_empty_envelope_sides_are_empty() -> None:
+    # Empty text and empty envelopes are both valid empty exports.
+    both = diff_findings_csv("", "")
+    assert both["changed"] is False
+    assert both["before"]["rows"] == both["after"]["rows"] == 0
+    assert both["count_delta"] == 0
+
+    envelope = diff_findings_csv({"content": ""}, {"content": ""})
+    assert envelope["changed"] is False
+    assert envelope["before"]["rows"] == 0
+    assert envelope["after"]["rows"] == 0
