@@ -90,12 +90,13 @@ def test_every_route_in_openapi_schema(app):
 def test_documented_api_paths_resolve(app):
     """Offline check that API paths mentioned in dev and user documentation resolve against app routes."""
     import re
+
     doc_paths = set()
     for doc_file in ["docs/dev/api.md", "docs/user/workflows.md"]:
         with open(doc_file, "r") as f:
             content = f.read()
             # Match paths starting with /api/
-            for m in re.finditer(r'/api/[a-zA-Z0-9_\-/]+', content):
+            for m in re.finditer(r"/api/[a-zA-Z0-9_\-/]+", content):
                 p = m.group(0).rstrip(".,)")
                 doc_paths.add(p)
 
@@ -129,7 +130,9 @@ def test_documented_api_paths_resolve(app):
         if not resolved:
             unresolved.append(p)
 
-    assert not unresolved, f"Documented API paths not found in app routes / OpenAPI spec: {unresolved}"
+    assert (
+        not unresolved
+    ), f"Documented API paths not found in app routes / OpenAPI spec: {unresolved}"
 
 
 def test_every_capability_has_an_endpoint(app):
@@ -146,5 +149,3 @@ def test_every_capability_has_an_endpoint(app):
         if p not in paths
     ]
     assert not missing, f"mapped endpoints missing from OpenAPI schema: {missing}"
-
-
