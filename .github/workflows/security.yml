@@ -89,7 +89,12 @@ jobs:
           # in 4.2.x/4.3.0, but the unpinned dev tool `safety` requires
           # filelock<4.0 so the fix is a held dependency bump. Each advisory id
           # is ignored individually so any new filelock or other advisory fails.
+          # CVE-2026-137940: same temporary pillow 13.0.0 ignore as the runtime
+          # audit above (no fixed release yet; approved by Greg on Dec 24, 2026).
+          # Needed here because PR branches that make requirements-dev.txt pull
+          # in requirements.txt (-r requirements.txt) audit pillow in this step.
           pip-audit -r requirements-dev.txt \
+            --ignore-vuln CVE-2026-137940 \
             --ignore-vuln PYSEC-2026-500 \
             --ignore-vuln CVE-2026-112907 \
             --ignore-vuln CVE-2026-112908 \
