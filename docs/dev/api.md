@@ -180,7 +180,7 @@ Conventions:
 | `POST` | `/api/source/ai/loop` | Full loop: root cause → trigger → patch → verify |
 | `GET` | `/api/source/ai/models` | Available models |
 | `POST` | `/api/source/rules/test` | Validate a custom Semgrep rule |
-| `POST` | `/api/rules/save` · `/api/rules` · `/api/rules/run` | Custom rule library |
+| `POST` | `/api/source/rules/save` · `/api/source/rules` · `/api/source/rules/run` | Custom rule library |
 | `POST` | `/api/source/ossfuzz` | OSS-Fuzz-style build+asan+fuzz |
 | `POST` | `/api/source/report/merge` · `GET /api/source/report/md` | Consolidated report |
 | `POST` | `/api/source/xss-lab` | Offline XSS catch/replay triage: lab-only catcher plan, reflected/stored/DOM captures (cookie names/token kinds only), replay outcome; optional scope-enforced ledger |
@@ -204,7 +204,7 @@ Conventions:
 |---|---|---|
 | `POST` | `/api/fuzz` | Start a fuzzing run against a target **you own** |
 | `GET` | `/api/fuzz/{id}` | Progress + crash candidates (deduped) |
-| `POST` | `/api/fuzz/minimize` | Minimize a crash artifact (libFuzzer) |
+| `POST` | `/api/source/fuzz/minimize` | Minimize a crash artifact (libFuzzer) |
 | `POST` | `/api/fuzz/bisect` | Delta-debug any pasted input to its minimal trigger: offline `marker` mode, or opt-in replay at the operator's own URL |
 | `POST` | `/api/fuzz-workbench/digest` | Offline Markdown digest of saved fuzz workbench results (`{dictionary, encode, jwt, regex, label?}`; each saved result, raw JSON, content envelope or `null`): dictionary stats only, encoded values, JWT metadata without token/key material and regex match/entry summaries in bounded tables; no request, socket, file, store, clock, network, model or secret echo |
 | `POST` | `/api/fuzz/afl` | Offline AFL++ handoff: persistent-mode harness + compile/run argv, `fuzzer_stats` parse, crash-trace dedup via `CrashRegistry`; sandbox returns canned stats |

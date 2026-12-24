@@ -87,6 +87,54 @@ def test_every_route_in_openapi_schema(app):
     assert not missing, f"routes missing from OpenAPI schema: {missing}"
 
 
+def test_documented_api_paths_resolve(app):
+    """Offline check that API paths mentioned in dev and user documentation resolve against app routes."""
+    import re
+
+    doc_paths = set()
+    for doc_file in ["docs/dev/api.md", "docs/user/workflows.md"]:
+        with open(doc_file) as f:
+            content = f.read()
+            # Match paths starting with /api/
+            for m in re.finditer(r"/api/[a-zA-Z0-9_\-/]+", content):
+                p = m.group(0).rstrip(".,)")
+                doc_paths.add(p)
+
+    spec = app.openapi()
+    openapi_paths = spec["paths"]
+
+    unresolved = []
+    for p in sorted(doc_paths):
+        # Normalize trailing slashes or path parameters if any
+        resolved = False
+        if p in openapi_paths:
+            resolved = True
+        else:
+            # Try with/without trailing slash or substituting path params
+            # e.g. /api/engagement/{id} -> check prefix or regex
+            base = p.rstrip("/")
+            if base in openapi_paths or f"{base}/" in openapi_paths:
+                resolved = True
+            else:
+                for op_path in openapi_paths:
+                    # Convert fastapi path like /api/engagement/{id} or /api/export/{id} to regex pattern
+                    pattern = "^" + re.sub(r"\{[^}]+\}", r"[^/]+", op_path) + "$"
+                    if re.match(pattern, p):
+                        resolved = True
+                        break
+                    # Also handle case where documented path uses literal or placeholder without curly braces or trailing parts
+                    # e.g. /api/export/ matches /api/export/{id}
+                    if op_path.startswith(p.rstrip("/")) and "{" in op_path:
+                        resolved = True
+                        break
+        if not resolved:
+            unresolved.append(p)
+
+    assert (
+        not unresolved
+    ), f"Documented API paths not found in app routes / OpenAPI spec: {unresolved}"
+
+
 def test_every_capability_has_an_endpoint(app):
     from services.capabilities import TOOLS
 

@@ -1,8 +1,4 @@
-# Runtime dependencies (also needed in the built container)
-fastapi
-uvicorn
-pymetasploit3
-pydantic
+-r requirements.txt
 
 # Testing
 pytest
