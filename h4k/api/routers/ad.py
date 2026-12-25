@@ -5,7 +5,11 @@ import logging
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
+from routers.request_fields import float_field, int_field
 from services.ad_attacks import (
+    DEFAULT_DELAY,
+    MAX_USERS,
+    MIN_DELAY,
     ADCredentialAttacks,
     ADTarget,
     asrep_roast,
@@ -15,12 +19,20 @@ from services.ad_attacks import (
 )
 from services.ad_audit import ADDomainAudit
 
+# Upper bound for the AD attack timeout; the service default is 60s.
+_MAX_TIMEOUT = 3_600.0
+# The spray service clamps delay to [MIN_DELAY, 60.0]; reject outside it instead.
+_MAX_DELAY = 60.0
+# audit max_samples: the service samples per check; cap the request at 100.
+_MAX_SAMPLES = 100
+
 logger = logging.getLogger("h4k.routers.ad")
 
 router = APIRouter(prefix="/api/ad")
 
 
 def _target(body: dict[str, Any]) -> ADTarget:
+    timeout = float_field(body, "timeout", 60.0, minimum=0.1, maximum=_MAX_TIMEOUT)
     try:
         return ADTarget(
             domain=str((body or {}).get("domain") or ""),
@@ -28,7 +40,7 @@ def _target(body: dict[str, Any]) -> ADTarget:
             username=str((body or {}).get("username") or ""),
             password=str((body or {}).get("password") or ""),
             base_dn=str((body or {}).get("base_dn") or ""),
-            timeout=float((body or {}).get("timeout") or 60),
+            timeout=timeout,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -73,7 +85,7 @@ def ad_policy(body: dict[str, Any]) -> dict[str, Any]:
 def ad_users(body: dict[str, Any]) -> dict[str, Any]:
     target = _target(body)
     _demand_scope(target)
-    limit = int((body or {}).get("limit") or 500)
+    limit = int_field(body, "limit", MAX_USERS, minimum=1, maximum=MAX_USERS)
     return ADCredentialAttacks().users(target, limit=limit)
 
 
@@ -111,7 +123,9 @@ def ad_spray(body: dict[str, Any]) -> dict[str, Any]:
         users,
         passwords,
         execute=bool((body or {}).get("execute")),
-        delay=float((body or {}).get("delay") or 1.5),
+        delay=float_field(
+            body, "delay", DEFAULT_DELAY, minimum=MIN_DELAY, maximum=_MAX_DELAY
+        ),
         force=bool((body or {}).get("force")),
         stop_on_success=bool((body or {}).get("stop_on_success")),
     )
@@ -125,5 +139,5 @@ def ad_audit(body: dict[str, Any]) -> dict[str, Any]:
     return audit.audit(
         target,
         include_smb=bool((body or {}).get("include_smb", True)),
-        max_samples=int((body or {}).get("max_samples") or 10),
+        max_samples=int_field(body, "max_samples", 10, minimum=0, maximum=_MAX_SAMPLES),
     )

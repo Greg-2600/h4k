@@ -4,6 +4,7 @@ import logging
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
+from routers.request_fields import int_field, str_field
 from services import sniffer
 
 logger = logging.getLogger("h4k.routers.net")
@@ -22,27 +23,27 @@ def net_interfaces() -> dict[str, Any]:
 @router.post("/sniff")
 def net_sniff(body: dict[str, Any]) -> dict[str, Any]:
     """Capture a few packets on an interface (tcpdump). body={interface,count?}."""
-    interface = (body or {}).get("interface") or "eth0"
+    interface = str_field(body, "interface", "eth0")
     return sniffer.sniff_packets(
         interface,
-        count=int((body or {}).get("count", 20)),
-        timeout=int((body or {}).get("timeout", 15)),
+        count=int_field(body, "count", 20, minimum=1, maximum=10_000),
+        timeout=int_field(body, "timeout", 15, minimum=1, maximum=3_600),
     )
 
 
 @router.post("/arp")
 def net_arp(body: dict[str, Any]) -> dict[str, Any]:
     """Show recent ARP activity on an interface."""
-    interface = (body or {}).get("interface") or "eth0"
+    interface = str_field(body, "interface", "eth0")
     return sniffer.arp_who(interface)
 
 
 @router.post("/mitm")
 def net_mitm(body: dict[str, Any]) -> dict[str, Any]:
     """Run a short bettercap ARP-spoof on a lab target (opt-in, brief)."""
-    interface = (body or {}).get("interface") or "eth0"
-    target = (body or {}).get("target") or ""
-    seconds = int((body or {}).get("seconds", 20))
+    interface = str_field(body, "interface", "eth0")
+    target = str_field(body, "target", "")
+    seconds = int_field(body, "seconds", 20, minimum=1, maximum=600)
     if not target:
         raise HTTPException(status_code=400, detail="target IP required")
     result = sniffer.mitm_arp_poison(interface, target, seconds)
@@ -52,7 +53,7 @@ def net_mitm(body: dict[str, Any]) -> dict[str, Any]:
 @router.post("/wifi/scan")
 def net_wifi_scan(body: dict[str, Any]) -> dict[str, Any]:
     """Scan nearby APs with airmon/airodump on a monitor interface."""
-    interface = (body or {}).get("interface") or ""
+    interface = str_field(body, "interface", "")
     if not interface:
         raise HTTPException(
             status_code=400, detail="interface (monitor-capable) required"
@@ -63,12 +64,12 @@ def net_wifi_scan(body: dict[str, Any]) -> dict[str, Any]:
 @router.post("/wifi/capture")
 def net_wifi_capture(body: dict[str, Any]) -> dict[str, Any]:
     """Capture raw frames for offline cracking (airodump-ng)."""
-    interface = (body or {}).get("interface") or ""
+    interface = str_field(body, "interface", "")
     if not interface:
         raise HTTPException(status_code=400, detail="interface required")
     return sniffer.wifi_capture(
         interface,
-        seconds=int((body or {}).get("seconds", 20)),
+        seconds=int_field(body, "seconds", 20, minimum=1, maximum=600),
         channel=str((body or {}).get("channel", "6")),
     )
 
@@ -108,9 +109,9 @@ def tls_proxy(body: dict[str, Any]) -> dict[str, Any]:
     from services.tls_lab import start_https_proxy
 
     return start_https_proxy(
-        listen_port=int((body or {}).get("listen_port", 8443)),
+        listen_port=int_field(body, "listen_port", 8443, minimum=1, maximum=65_535),
         backend_host=str((body or {}).get("backend_host", "127.0.0.1")),
-        backend_port=int((body or {}).get("backend_port", 8080)),
+        backend_port=int_field(body, "backend_port", 8080, minimum=1, maximum=65_535),
     )
 
 
@@ -122,8 +123,8 @@ def net_sniff_deep(body: dict[str, Any]) -> dict[str, Any]:
     active, fold the findings into the engagement graph."""
     from services.passive_sniff import PassiveSniffer
 
-    interface = (body or {}).get("interface") or "eth0"
-    duration = int((body or {}).get("duration", 30))
+    interface = str_field(body, "interface", "eth0")
+    duration = int_field(body, "duration", 30, minimum=1, maximum=3_600)
     bpf_filter = (body or {}).get("filter")
     eng_id, store = None, None
     try:
