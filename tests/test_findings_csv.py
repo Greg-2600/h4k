@@ -320,3 +320,220 @@ def test_ui_exposes_the_csv_export() -> None:
     assert 'data-testid="btn-vulns-csv"' in html
     assert "$('btn-vulns-csv').addEventListener('click', downloadFindingsCsv)" in js
     assert "/vulns/export" in js
+
+
+# ---- Renderer edge cases (empty, missing fields, quoting) ------------------
+
+
+def test_empty_and_iterable_inputs_render_header_only() -> None:
+    for vulns in ([], (), iter([])):
+        out = render_findings_csv(vulns)
+        assert out["count"] == 0
+        assert out["content"].splitlines() == [",".join(CSV_COLUMNS)]
+
+    out = render_findings_csv(iter([_vuln("10.0.0.5", "lazy")]))
+    assert out["count"] == 1
+    assert _rows(out["content"])[0]["finding"] == "lazy"
+
+
+def test_values_needing_csv_quoting_round_trip() -> None:
+    vuln = _vuln(
+        "host, with comma",
+        'SSH banner: "OpenSSH 7.4p2", risky',
+        "high",
+        module='http, "weird"',
+    )
+    content = render_findings_csv([vuln])["content"]
+
+    # Comma/quote cells are quoted and stay inside a single physical record.
+    assert len(content.splitlines()) == 2
+    assert '"host, with comma"' in content
+    assert '"SSH banner: ""OpenSSH 7.4p2"", risky"' in content
+
+    row = _rows(content)[0]
+    assert row["host"] == "host, with comma"
+    assert row["finding"] == 'SSH banner: "OpenSSH 7.4p2", risky'
+    assert row["module"] == 'http, "weird"'
+
+
+def test_missing_fields_render_empty_cells() -> None:
+    rows = _rows(
+        render_findings_csv(
+            [
+                {},  # no host, no name, nothing else
+                {"host": "10.0.0.5"},  # host only
+                {"name": "orphan", "severity": None, "cwe": None},
+            ]
+        )["content"]
+    )
+    assert len(rows) == 3
+    by_key = {(r["host"], r["finding"]): r for r in rows}
+
+    bare = by_key[("", "")]
+    for col in ("severity", "cwe", "cvss_score", "cvss_vector"):
+        assert bare[col] == "", col
+    for col in ("module", "reference", "first_seen"):
+        assert bare[col] == "", col
+    assert bare["suppressed"] == "no" and bare["rescored"] == "no"
+    assert bare["suppression_reason"] == "" and bare["suppression_expires_at"] == ""
+
+    assert by_key[("10.0.0.5", "")]["finding"] == ""
+    assert by_key[("", "orphan")]["severity"] == ""
+    assert by_key[("", "orphan")]["cwe"] == ""
+
+
+def test_dash_and_tab_formula_prefixes_are_neutralised() -> None:
+    vuln = _vuln(
+        "10.0.0.5",
+        "plain value",
+        "high",
+        reference="-cmd|' /C calc'!A0",
+        module="\tTabbed banner",
+        cwe="CWE-79=inert",  # mid-cell symbols are not a formula
+    )
+    row = _rows(render_findings_csv([vuln])["content"])[0]
+
+    assert row["reference"] == "'-cmd|' /C calc'!A0"
+    assert row["module"] == "'\tTabbed banner"
+    assert row["cwe"] == "CWE-79=inert"
+    assert row["finding"] == "plain value"
+
+
+def test_score_edge_cases() -> None:
+    missing = {"score": None, "actor": "bob"}
+    rows = _rows(
+        render_findings_csv(
+            [
+                _vuln("10.0.0.5", "none-score", override=missing),
+                _vuln("10.0.0.6", "zero", override={"score": 0}),
+                _vuln("10.0.0.7", "max", override={"score": 10}),
+                _vuln("10.0.0.8", "round", override={"score": 9.87}),
+                _vuln("10.0.0.9", "list", override={"score": [1, 2]}),
+                _vuln("10.0.0.10", "padded", override={"score": " 8.5 "}),
+            ]
+        )["content"]
+    )
+    by_name = {row["finding"]: row for row in rows}
+
+    assert by_name["none-score"]["cvss_score"] == ""
+    assert by_name["none-score"]["rescored"] == "yes"  # override still counts
+    assert by_name["none-score"]["rescore_actor"] == "bob"
+    assert by_name["zero"]["cvss_score"] == "0.0"
+    assert by_name["max"]["cvss_score"] == "10.0"
+    assert by_name["round"]["cvss_score"] == "9.9"
+    assert by_name["list"]["cvss_score"] == "[1, 2]"
+    assert by_name["padded"]["cvss_score"] == "8.5"
+
+
+def test_empty_override_dict_is_not_a_rescore() -> None:
+    out = render_findings_csv([_vuln("10.0.0.5", "x", override={})])
+    row = _rows(out["content"])[0]
+    assert row["rescored"] == "no"
+    assert row["cvss_score"] == "" and row["cvss_vector"] == ""
+    assert row["original_severity"] == "" and row["rescore_actor"] == ""
+    assert row["rescored_at"] == ""
+
+
+def test_suppressed_without_matching_suppression_row() -> None:
+    out = render_findings_csv(
+        [_vuln("10.0.0.5", "gone", suppressed=True)],
+        suppressions=[{"host": "10.0.0.9", "name": "other", "reason": "unrelated"}],
+    )
+    row = _rows(out["content"])[0]
+    assert row["suppressed"] == "yes"
+    assert row["suppression_reason"] == ""
+    assert row["suppression_expires_at"] == ""
+
+
+def test_first_duplicate_suppression_row_wins() -> None:
+    vuln = _vuln("10.0.0.5", "dup", suppressed=True)
+    suppressions = (
+        {
+            "host": "10.0.0.5",
+            "name": "dup",
+            "reason": "first",
+            "expires_at": "2027-01-01T00:00:00+00:00",
+        },
+        {
+            "host": "10.0.0.5",
+            "name": "dup",
+            "reason": "second",
+            "expires_at": "2028-01-01T00:00:00+00:00",
+        },
+    )
+    out = render_findings_csv([vuln], suppressions=suppressions)
+    row = _rows(out["content"])[0]
+    assert row["suppression_reason"] == "first"
+    assert row["suppression_expires_at"] == "2027-01-01T00:00:00+00:00"
+
+
+def test_suppression_rows_missing_identity_keys_do_not_match() -> None:
+    vuln = _vuln("10.0.0.5", "keyed", suppressed=True)
+    suppressions = [
+        {"reason": "no host or name"},  # key ("", "")
+        {"name": "keyed", "reason": "no host"},  # key ("", "keyed")
+    ]
+    out = render_findings_csv([vuln], suppressions=suppressions)
+    row = _rows(out["content"])[0]
+    assert row["suppressed"] == "yes"
+    assert row["suppression_reason"] == ""
+
+
+def test_severity_ranking_and_tie_breaks() -> None:
+    vulns = [
+        _vuln("b", "upper", "CRITICAL"),
+        _vuln("a", "lower", "critical"),
+        _vuln("c", "none-sev", "none"),
+        _vuln("d", "null-sev", None),
+        _vuln("e", "info-sev", "info"),
+        _vuln("h", "zeta", "high"),
+        _vuln("h", "alpha", "high"),
+    ]
+    rows = _rows(render_findings_csv(vulns)["content"])
+    assert [(r["host"], r["finding"]) for r in rows] == [
+        ("a", "lower"),  # critical, host tie-break
+        ("b", "upper"),  # CRITICAL matches case-insensitively
+        ("h", "alpha"),  # high, finding tie-break
+        ("h", "zeta"),
+        ("e", "info-sev"),
+        ("c", "none-sev"),  # explicit "none" ranks above unknown
+        ("d", "null-sev"),  # missing severity sorts last
+    ]
+
+
+def test_include_suppressed_false_keeps_falsy_suppressed_values() -> None:
+    vulns = [
+        _vuln("10.0.0.5", "false", suppressed=False),
+        _vuln("10.0.0.6", "null", suppressed=None),
+        _vuln("10.0.0.7", "zero", suppressed=0),
+        _vuln("10.0.0.8", "true", suppressed=True),
+    ]
+    out = render_findings_csv(vulns, include_suppressed=False)
+    assert out["count"] == 3
+    assert [r["finding"] for r in _rows(out["content"])] == ["false", "null", "zero"]
+
+
+def test_duplicate_host_name_rows_are_both_rendered() -> None:
+    vulns = [
+        _vuln("10.0.0.5", "same", "high", cwe="CWE-1"),
+        _vuln("10.0.0.5", "same", "high", cwe="CWE-2"),
+    ]
+    out = render_findings_csv(vulns)
+    assert out["count"] == 2
+    # Identical sort keys keep input order (stable sort): no silent dedup.
+    assert [r["cwe"] for r in _rows(out["content"])] == ["CWE-1", "CWE-2"]
+
+
+def test_csv_filename_edge_cases() -> None:
+    assert csv_filename("a_b-1") == "h4k-findings-a_b-1.csv"
+    assert csv_filename(None) == "h4k-findings-engagement.csv"  # type: ignore[arg-type]
+    assert csv_filename("!!!") == "h4k-findings-engagement.csv"
+
+
+def test_safe_cell_none_and_non_string_values() -> None:
+    from services.findings_csv import safe_cell
+
+    assert safe_cell(None) == ""
+    assert safe_cell(42) == "42"
+    assert safe_cell(9.8) == "9.8"
+    assert safe_cell("") == ""
