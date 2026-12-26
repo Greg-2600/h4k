@@ -28,6 +28,15 @@ unchanged; non-finite floats (NaN/±inf) are rejected as malformed. Tests:
 `tests/test_malformed_request_fields.py` (offline, HTTP-level per route plus
 direct helper coverage).
 
+## Fix #295 — fail closed on nightly engagement lookups
+
+Nightly schedule creation and updates now fail with HTTP 503 when the
+engagement store cannot be queried, instead of treating every engagement as
+valid. A PATCH that supplies a replacement `engagement_id` checks that the
+engagement exists (and rejects an empty ID) before updating the schedule, so a
+failed validation leaves the stored schedule unchanged. Offline API tests
+cover the raising-store and unknown-engagement cases.
+
 ## Tech debt TD-11 — engagement schema migrations
 
 `engagements.db` used to evolve by a growing pile of idempotent `ALTER`s inside

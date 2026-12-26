@@ -50,8 +50,10 @@ def _engagement_exists(engagement_id: str) -> bool:
         return any(
             e["id"] == engagement_id for e in EngagementStore().list_engagements()
         )
-    except Exception:  # pragma: no cover - store unavailable in a partial test
-        return True
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503, detail="engagement lookup unavailable"
+        ) from exc
 
 
 @router.get("/status")
@@ -156,8 +158,18 @@ def get_schedule(schedule_id: str) -> dict[str, Any]:
 
 @router.patch("/schedules/{schedule_id}")
 def update_schedule(schedule_id: str, body: dict[str, Any]) -> dict[str, Any]:
+    body = body or {}
+    if "engagement_id" in body:
+        engagement_id = str(body.get("engagement_id") or "")
+        if not engagement_id:
+            raise HTTPException(
+                status_code=400,
+                detail="engagement_id is required: an unattended run still needs an authorized scope",
+            )
+        if not _engagement_exists(engagement_id):
+            raise HTTPException(status_code=404, detail="engagement not found")
     try:
-        return get_scheduler().store.update(schedule_id, body or {})
+        return get_scheduler().store.update(schedule_id, body)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="schedule not found") from exc
     except (ValueError, nightly.CronError) as exc:
