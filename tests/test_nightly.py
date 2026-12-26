@@ -210,6 +210,7 @@ def test_scheduler_env_flags(monkeypatch):
 def client(monkeypatch, tmp_path):
     import app_state
     import routers.automation as auto_router
+    import services.engagement as engagement
 
     class _CveStub:
         cves: tuple = ()
@@ -218,9 +219,14 @@ def client(monkeypatch, tmp_path):
         def refresh(self) -> bool:
             return False
 
+    class _EngagementStub:
+        def list_engagements(self):
+            return [{"id": "eng1"}]
+
     app_state.msf_client = None
     app_state.cve_db = _CveStub()  # type: ignore[assignment]
     app_state.active_engagement_id = None
+    monkeypatch.setattr(engagement, "EngagementStore", _EngagementStub)
 
     scheduler = nightly.NightlyScheduler(
         store=nightly.ScheduleStore(tmp_path / "api-automation.db"),
@@ -232,7 +238,6 @@ def client(monkeypatch, tmp_path):
         },
     )
     monkeypatch.setattr(auto_router, "get_scheduler", lambda: scheduler)
-    monkeypatch.setattr(auto_router, "_engagement_exists", lambda engagement_id: True)
 
     @asynccontextmanager
     async def _noop(_app):
@@ -318,6 +323,38 @@ def test_api_schedule_crud_and_runs(client, monkeypatch):
         client.get(f"/api/automation/schedules/{schedule['id']}/runs").status_code
         == 404
     )
+
+
+def test_api_engagement_lookup_failure_returns_503(client, monkeypatch):
+    import services.engagement as engagement
+
+    class _RaisingEngagementStore:
+        def list_engagements(self):
+            raise RuntimeError("engagement database unavailable")
+
+    monkeypatch.setattr(engagement, "EngagementStore", _RaisingEngagementStore)
+    response = client.post(
+        "/api/automation/schedules",
+        json={"name": "x", "cron": "* * * * *", "engagement_id": "eng1"},
+    )
+    assert response.status_code == 503
+    assert response.json()["detail"] == "engagement lookup unavailable"
+    assert client.get("/api/automation/schedules").json()["schedules"] == []
+
+
+def test_api_schedule_patch_rejects_unknown_engagement_before_update(client):
+    created = client.post(
+        "/api/automation/schedules",
+        json={"name": "x", "cron": "* * * * *", "engagement_id": "eng1"},
+    ).json()
+
+    response = client.patch(
+        f"/api/automation/schedules/{created['id']}",
+        json={"engagement_id": "missing"},
+    )
+    assert response.status_code == 404
+    unchanged = client.get(f"/api/automation/schedules/{created['id']}").json()
+    assert unchanged["engagement_id"] == "eng1"
 
 
 def test_api_background_run_and_unknown_scope(client, monkeypatch):

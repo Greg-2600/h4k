@@ -120,6 +120,7 @@ Host recon/scan:
 - `POST /vulnleads`, `GET /api/cpe/correlate` (banner fields → CPE 2.3 → version-aware CVE matches)
 - `GET /api/kev/check` + `POST /api/kev/enrich` (bundled snapshot) + `POST /api/kev/refresh` (opt-in live)
 - `POST /spider` (opt-in same-origin DAST crawl: depth-bounded link/form map, auth header/cookie, scope-enforced asset ledger)
+- `GET /api/automation/status`, `GET|POST /api/automation/schedules`, `PATCH|DELETE /api/automation/schedules/{id}` (nightly schedule CRUD; engagement lookups fail closed with 503, and PATCH validates a replacement engagement before writing)
 - `POST /fuzz`, `GET /fuzz/{id}`, `POST /fuzz/minimize`, `POST /fuzz/bisect`
 - `GET|POST /api/fuzz-workbench/*` (offline string workbench: dictionary presets, encoders, unsigned/HMAC JWT builder, regex tester) + `POST /api/fuzz-workbench/digest` (bounded Markdown handoff of saved dictionary/encode/jwt/regex results; no token, key material or secret echo)
 - `POST /api/fuzz/shard` (N workers, merged registry)
