@@ -60,6 +60,13 @@ def test_sniff_pcap_missing_file_returns_error(client, no_capture_tools):
     assert body["parsed_hosts"] == []
     assert body["findings"] == []
     assert body["ingestion"] == {"hosts": 0, "credentials": 0, "findings": 0}
+    assert isinstance(body["flows"], dict)
+    assert isinstance(body["credentials"], dict)
+    assert isinstance(body["tls"], dict)
+    assert isinstance(body["arp"], dict)
+    assert isinstance(body["dns"], dict)
+    assert isinstance(body["anomalies"], (dict, list))
+    assert isinstance(body["extracted_files"], (dict, list))
 
 
 def test_sniff_deep_requires_interface_gracefully(client, no_capture_tools):
@@ -67,7 +74,7 @@ def test_sniff_deep_requires_interface_gracefully(client, no_capture_tools):
     r = client.post("/api/net/sniff/deep", json={"interface": "lo", "duration": 1})
     assert r.status_code == 200
     body = r.json()
-    assert body["error"] == "tshark not installed"
+    assert body == {"error": "tshark not installed", "pcap": body["pcap"]}
     assert body["pcap"].endswith(".pcap")
 
 
