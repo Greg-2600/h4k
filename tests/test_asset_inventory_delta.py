@@ -591,3 +591,50 @@ def test_malformed_rows_from_both_sides_are_aggregated() -> None:
     assert out["errors_truncated"] is False
     assert [row["host"] for row in out["added"]] == ["10.0.0.6"]
     assert [row["host"] for row in out["removed"]] == ["10.0.0.5"]
+
+
+def test_asset_inventory_delta_additional_edge_cases() -> None:
+    # Edge case 1: Whitespace-only / empty rows intermixed with valid rows and missing hostnames
+    text_before = "\r\n".join(
+        [
+            "host,os",
+            "   ",
+            "10.0.0.1,Linux",
+            " ,Windows",
+            "10.0.0.1,Linux",  # duplicate
+        ]
+    )
+    text_after = "\r\n".join(
+        [
+            "host,os",
+            "10.0.0.1,Ubuntu",
+            "10.0.0.2,Alpine",
+            ",MissingHost",
+            "10.0.0.2,Alpine",  # duplicate
+        ]
+    )
+
+    out = diff_asset_inventory_csv(text_before, text_after)
+    assert out["before"]["hosts"] == 1
+    assert out["after"]["hosts"] == 2
+    assert out["duplicates"]["before"]["entries"] == 1
+    assert out["duplicates"]["before"]["hosts"] == ["10.0.0.1"]
+    assert out["duplicates"]["after"]["entries"] == 1
+    assert out["duplicates"]["after"]["hosts"] == ["10.0.0.2"]
+    assert out["error_count"] == 3
+    assert "before[2]: host required" in out["errors"]
+    assert "after[2]: host required" in out["errors"]
+    assert "before[1]: host required" in out["errors"] or any("host required" in e for e in out["errors"])
+
+    # Edge case 2: Excessively long fields / values with newlines or quotes handled properly by csv reader
+    text_quoted = 'host,os\r\n"10.0.0.10","Linux\nEmbedded"\r\n'
+    out_quoted = diff_asset_inventory_csv(None, text_quoted)
+    assert out_quoted["after"]["hosts"] == 1
+    assert out_quoted["added"][0]["row"]["os"] == "Linux\nEmbedded"
+
+    # Edge case 3: Envelope with content as non-string or missing content key raising ValueError explicitly
+    with pytest.raises(ValueError, match="must be CSV text or an object with content"):
+        diff_asset_inventory_csv({"wrong": "data"}, None)
+    with pytest.raises(ValueError, match="must be CSV text or an object with content"):
+        diff_asset_inventory_csv({"content": 123}, None)
+
