@@ -9,6 +9,7 @@ import threading
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
+from routers.request_fields import int_field
 from services import nightly
 
 logger = logging.getLogger("h4k.routers.automation")
@@ -100,7 +101,8 @@ def validate_cron(body: dict[str, Any]) -> dict[str, Any]:
         schedule = nightly.parse_cron(expression)
         upcoming = nightly.upcoming(
             expression,
-            count=int((body or {}).get("count") or 5),
+            # nightly.upcoming() itself clamps to [1, 20]; reject outside it.
+            count=int_field(body, "count", 5, minimum=1, maximum=20),
             tz=tz,
         )
     except nightly.CronError as exc:

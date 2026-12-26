@@ -429,6 +429,11 @@ Full documentation in `docs/` (see `docs/index.md`).
   `neighbors.db` and `engagements.db`). Tests and E2E use a temp dir.
 - **nmap XML parsing splits on `"<host "`** — a canned XML must include
   attributes on the `<host>` element or the parser sees no hosts.
+- **Never bare-cast a request-body field** — `int(body.get(...))` /
+  `float(...)` raise `ValueError`/`TypeError` on junk and escape to the global
+  500 handler (#293). Use `routers/request_fields.py` (`int_field`,
+  `float_field`, `str_field`, `int_list_field`) so malformed values answer a
+  clear 400 and bounds are enforced where the route implies them.
 
 ## Convergence notes
 

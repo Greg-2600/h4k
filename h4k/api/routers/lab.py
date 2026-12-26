@@ -12,6 +12,7 @@ import uuid
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
+from routers.request_fields import coerce_int, float_field, int_field, int_list_field
 from schemas import LabTrafficKitRequest, LabTrafficKitResult
 from services import iot_ot, lab_traffic, wire
 
@@ -129,22 +130,33 @@ def traffic_run(body: dict[str, Any]) -> dict[str, Any]:
         raise HTTPException(
             status_code=400, detail=f"unknown traffic profile: {profile}"
         )
-    _scope_check(wire.parse_target(target).host)
+    try:
+        parsed = wire.parse_target(target)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    _scope_check(parsed.host)
     try:
         wire.check_lab_target(
-            wire.parse_target(target).host,
+            parsed.host,
             allow_public=bool((body or {}).get("allow_public")),
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    seed = (body or {}).get("seed")
+    if seed is not None:
+        seed = coerce_int(seed, "seed")
     runner = lab_traffic.TrafficRunner(stop_event=threading.Event())
     kwargs = {
-        "count": int((body or {}).get("count") or 20),
-        "duration_s": float((body or {}).get("duration_s") or 0),
-        "rate_per_s": float((body or {}).get("rate_per_s") or 2),
+        "count": int_field(
+            body, "count", 20, minimum=1, maximum=lab_traffic.MAX_EVENTS
+        ),
+        "duration_s": float_field(
+            body, "duration_s", 0.0, minimum=0.0, maximum=lab_traffic.MAX_DURATION
+        ),
+        "rate_per_s": float_field(body, "rate_per_s", 2.0, minimum=0.1, maximum=100.0),
         "allow_public": bool((body or {}).get("allow_public")),
-        "ports": [int(p) for p in ((body or {}).get("ports") or [])],
-        "seed": (body or {}).get("seed"),
+        "ports": int_list_field(body, "ports", [], minimum=1, maximum=65_535),
+        "seed": seed,
     }
     if (body or {}).get("wait"):
         try:

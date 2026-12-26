@@ -1,5 +1,33 @@
 # h4k — Release Notes
 
+## Fix #293 — reject malformed numeric and target fields with 400
+
+Several lab/AD/automation routes cast request-body fields with bare `int()` /
+`float()`. A non-numeric value (`"abc"`, `[]`, `{}`, `true`) raised
+`ValueError`/`TypeError` inside the handler and reached the global 500
+handler; a malformed IPv6 target (`"[::1"`) did the same in the traffic kit.
+A new shared helper, `h4k/api/routers/request_fields.py`
+(`int_field` / `float_field` / `str_field` / `int_list_field`, plus the
+`coerce_*` primitives), answers with a clear HTTP 400 naming the field and
+the offending value, and enforces the bounds the route already implied
+(port range, the service's own clamps, sanity caps):
+
+- `net.py`: `/sniff` count/timeout, `/mitm` seconds + target/interface
+  strings, `/wifi/capture` seconds, `/tls/proxy` listen/backend ports,
+  `/sniff/deep` duration.
+- `ad.py`: target `timeout` (also closes a `TypeError` 500 for non-numeric
+  values), `/users` limit (≤ `MAX_USERS`), `/spray` delay (within the
+  service's `[MIN_DELAY, 60]` clamp), `/audit` max_samples.
+- `lab.py`: `/traffic/run` count/duration_s/rate_per_s/ports/seed (bounded by
+  `MAX_EVENTS`/`MAX_DURATION` and the service's rate clamp) and a malformed
+  IPv6 target now 400s instead of 500ing.
+- `automation.py`: `/validate` count (the `nightly.upcoming` `[1, 20]` clamp).
+
+Missing/null fields keep their defaults and valid in-range requests are
+unchanged; non-finite floats (NaN/±inf) are rejected as malformed. Tests:
+`tests/test_malformed_request_fields.py` (offline, HTTP-level per route plus
+direct helper coverage).
+
 ## Tech debt TD-11 — engagement schema migrations
 
 `engagements.db` used to evolve by a growing pile of idempotent `ALTER`s inside
