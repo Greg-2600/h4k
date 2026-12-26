@@ -68,6 +68,48 @@ def test_decode_rejects() -> None:
     assert decode_token(GOOD)["header"]["alg"] == "HS256"
 
 
+def test_decode_edge_cases() -> None:
+    # Malformed token segments (empty or wrong number of parts)
+    with pytest.raises(ValueError):
+        decode_token("..")
+    with pytest.raises(ValueError):
+        decode_token("a..c")
+    with pytest.raises(ValueError):
+        decode_token("a.b.c.d")
+
+    # Invalid base64url padding / invalid base64 characters
+    with pytest.raises(ValueError):
+        decode_token("!@#.#{}.sig")
+
+    # alg=none handling in audit
+    none_token = f"{_b64e({'alg': 'none'})}.{_b64e({'sub': 'u'})}.sig"
+    audit_res = audit_token(none_token, crack=False)
+    assert audit_res["alg"].lower() == "none"
+    assert any("unsigned" in f["title"] for f in audit_res["findings"])
+
+    # HMAC verification failures (crack_hmac returns cracked=False for wrong secret)
+    bad_crack = crack_hmac(GOOD, ["wrong-secret-123"], "HS256")
+    assert bad_crack["cracked"] is False
+    assert bad_crack["attempts"] == 1
+
+    # Unsupported alg in crack_hmac
+    unsupported_crack = crack_hmac(GOOD, ["secret"], "RSA256")
+    assert unsupported_crack["cracked"] is False
+    assert "unsupported" in unsupported_crack["error"]
+
+    # Expired claim edge cases
+    expired_token = _hs({"sub": "u", "exp": NOW - 3600}, "a-strong-secret-9x!")
+    audit_expired = audit_token(expired_token, crack=False)
+    assert any("already expired" in f["title"] for f in audit_expired["findings"])
+
+    # Future claim edge cases (exp far in future vs near future)
+    future_token = _hs({"sub": "u", "exp": NOW + 60}, "a-strong-secret-9x!")
+    audit_future = audit_token(future_token, crack=False)
+    # 60 seconds is not > 30 days and not in the past
+    exp_findings = [f for f in audit_future["findings"] if f["where"] == "exp"]
+    assert exp_findings == []
+
+
 @pytest.mark.parametrize(
     ("token", "reason"),
     [
