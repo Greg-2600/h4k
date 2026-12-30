@@ -624,7 +624,9 @@ def test_asset_inventory_delta_additional_edge_cases() -> None:
     assert out["error_count"] == 3
     assert "before[2]: host required" in out["errors"]
     assert "after[2]: host required" in out["errors"]
-    assert "before[1]: host required" in out["errors"] or any("host required" in e for e in out["errors"])
+    assert "before[1]: host required" in out["errors"] or any(
+        "host required" in e for e in out["errors"]
+    )
 
     # Edge case 2: Excessively long fields / values with newlines or quotes handled properly by csv reader
     text_quoted = 'host,os\r\n"10.0.0.10","Linux\nEmbedded"\r\n'
@@ -637,4 +639,3 @@ def test_asset_inventory_delta_additional_edge_cases() -> None:
         diff_asset_inventory_csv({"wrong": "data"}, None)
     with pytest.raises(ValueError, match="must be CSV text or an object with content"):
         diff_asset_inventory_csv({"content": 123}, None)
-
