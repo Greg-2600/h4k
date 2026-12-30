@@ -103,7 +103,11 @@ def test_decode_edge_cases() -> None:
     assert any("already expired" in f["title"] for f in audit_expired["findings"])
 
     # Future claim edge cases (exp far in future vs near future)
-    future_token = _hs({"sub": "u", "exp": NOW + 60}, "a-strong-secret-9x!")
+    # Use the clock at assertion time. NOW is captured at import, and this suite
+    # can run for several minutes, so NOW + 60 can already be expired.
+    future_token = _hs(
+        {"sub": "u", "exp": int(time.time()) + 3600}, "a-strong-secret-9x!"
+    )
     audit_future = audit_token(future_token, crack=False)
     # 60 seconds is not > 30 days and not in the past
     exp_findings = [f for f in audit_future["findings"] if f["where"] == "exp"]
