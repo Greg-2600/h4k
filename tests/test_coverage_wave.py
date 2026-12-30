@@ -232,21 +232,32 @@ def test_net_tls_endpoints(client, monkeypatch):
     assert r.status_code == 200
     assert r.json() == {"ok": True, "ready": True}
 
-    monkeypatch.setattr("services.tls_lab.setup_ca", lambda: {"ok": True, "ca_created": True})
+    monkeypatch.setattr(
+        "services.tls_lab.setup_ca", lambda: {"ok": True, "ca_created": True}
+    )
     r = client.post("/api/net/tls/setup")
     assert r.status_code == 200
     assert r.json() == {"ok": True, "ca_created": True}
 
-    monkeypatch.setattr("services.tls_lab.install_ca_to_trust", lambda: {"ok": True, "ca_installed": True})
+    monkeypatch.setattr(
+        "services.tls_lab.install_ca_to_trust",
+        lambda: {"ok": True, "ca_installed": True},
+    )
     r = client.post("/api/net/tls/trust")
     assert r.status_code == 200
     assert r.json() == {"ok": True, "ca_installed": True}
 
     monkeypatch.setattr(
         "services.tls_lab.start_https_proxy",
-        lambda listen_port=8443, backend_host="127.0.0.1", backend_port=8080: {"ok": True, "listening": f"https://127.0.0.1:{listen_port}"},
+        lambda listen_port=8443, backend_host="127.0.0.1", backend_port=8080: {
+            "ok": True,
+            "listening": f"https://127.0.0.1:{listen_port}",
+        },
     )
-    r = client.post("/api/net/tls/proxy", json={"listen_port": 8443, "backend_host": "127.0.0.1", "backend_port": 8080})
+    r = client.post(
+        "/api/net/tls/proxy",
+        json={"listen_port": 8443, "backend_host": "127.0.0.1", "backend_port": 8080},
+    )
     assert r.status_code == 200
     assert r.json() == {"ok": True, "listening": "https://127.0.0.1:8443"}
 
