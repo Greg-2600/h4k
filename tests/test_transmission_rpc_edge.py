@@ -53,7 +53,6 @@ def _install_urlopen(monkeypatch, script):
     an exception instance to raise. Recorded requests land in the returned
     list as dicts with method/url/data/headers/timeout.
     """
-    global LAST_REQUEST
     seen: list[dict] = []
     queue = list(script)
 
