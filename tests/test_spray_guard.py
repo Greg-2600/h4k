@@ -101,6 +101,65 @@ def test_apply_policy_holds_locked() -> None:
     assert out["pairs"] == [] and out["held_locked"] == 1
 
 
+def test_attempt_cap_at_and_past_threshold() -> None:
+    pairs = [
+        {"user": "alice", "host": "10.0.0.9"},
+        {"user": "alice", "host": "10.0.0.11"},
+    ]
+
+    at_threshold = apply_policy(
+        pairs[:1],
+        [{"user": "alice", "result": "failed"}],
+        SprayPolicy(max_per_user=2),
+    )
+    past_threshold = apply_policy(
+        pairs[1:],
+        [
+            {"user": "alice", "result": "failed"},
+            {"user": "alice", "result": "failed"},
+        ],
+        SprayPolicy(max_per_user=2),
+    )
+
+    assert at_threshold["pairs"] == pairs[:1]
+    assert at_threshold["held_capped"] == 0
+    assert past_threshold["pairs"] == []
+    assert past_threshold["held_capped"] == 1
+
+
+def test_attempt_cap_is_separate_per_account() -> None:
+    pairs = [
+        {"user": "alice", "host": "10.0.0.9"},
+        {"user": "bob", "host": "10.0.0.11"},
+    ]
+
+    out = apply_policy(
+        pairs,
+        [{"user": "alice", "result": "failed"}],
+        SprayPolicy(max_per_user=2),
+    )
+
+    assert out["pairs"] == pairs
+    assert out["held_capped"] == 0
+
+
+def test_policy_normalizes_out_of_range_configuration() -> None:
+    assert SprayPolicy(max_per_user=0, jitter_max=-1).normalized() == SprayPolicy(
+        max_per_user=1, jitter_max=0.0
+    )
+    assert SprayPolicy(max_per_user=501, jitter_max=61).normalized() == SprayPolicy(
+        max_per_user=500, jitter_max=60.0
+    )
+
+
+def test_apply_policy_handles_empty_inputs() -> None:
+    out = apply_policy([], [], SprayPolicy())
+
+    assert out["pairs"] == []
+    assert out["held_locked"] == 0
+    assert out["held_capped"] == 0
+
+
 def test_locked_users_never_retried(tmp_path: Any) -> None:
     store = EngagementStore(tmp_path / "locked.db")
     eng = _eng(store)
