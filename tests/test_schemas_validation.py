@@ -495,3 +495,88 @@ def test_union_field_accepts_str_dict_and_none():
     digest = TlsInventoryDigestRequest(inventory={"entries": []})
     assert digest.inventory == {"entries": []}
     assert TlsInventoryDigestRequest(label="run-1").label == "run-1"
+
+
+# ---- extra-field handling and serialization round trips ---------------------
+
+
+def test_extra_fields_are_ignored_at_top_level_and_nested():
+    request = ScanRequest.model_validate(
+        {"target": "lab.example", "unexpected": "ignored"}
+    )
+    assert request.target == "lab.example"
+    assert "unexpected" not in request.model_dump()
+
+    job = Job.model_validate(
+        {
+            "id": "job-1",
+            "status": "done",
+            "unexpected": "ignored",
+            "report": {
+                "target": "lab.example",
+                "mode": "overt",
+                "created_at": "2026-01-01T00:00:00Z",
+                "unexpected": "ignored",
+                "hosts": [{"address": "192.0.2.10", "unexpected": "ignored"}],
+            },
+        }
+    )
+    dumped = job.model_dump()
+    assert "unexpected" not in dumped
+    assert "unexpected" not in dumped["report"]
+    assert "unexpected" not in dumped["report"]["hosts"][0]
+
+
+def test_main_request_model_round_trips_through_json_dump():
+    request = ScanRequest(
+        target="lab.example",
+        mode=ScanMode.stealth,
+        do_dns_recon=False,
+        do_attack=True,
+        depth=ScanDepth.full,
+    )
+
+    payload = request.model_dump(mode="json")
+    assert payload["mode"] == "stealth"
+    assert payload["depth"] == "full"
+    assert ScanRequest.model_validate(payload) == request
+
+
+def test_main_response_models_round_trip_with_nested_models():
+    report = Report(
+        target="lab.example",
+        mode=ScanMode.overt,
+        created_at="2026-01-01T00:00:00Z",
+        hosts=[
+            Host(
+                address="192.0.2.10",
+                services=[Service(port=443, service="https", state="open")],
+            )
+        ],
+        credentials=[
+            Credential(
+                service="https",
+                host="192.0.2.10",
+                user="operator",
+                password="test-only",
+                verified=True,
+            )
+        ],
+        coverage=Coverage(depth="full", ports_spec="1-65535", max_ports=65535),
+    )
+    job = Job(
+        id="job-1",
+        status="done",
+        progress=100.0,
+        report=report,
+        log=["scan complete"],
+        target="lab.example",
+        type="scan",
+    )
+
+    report_payload = report.model_dump(mode="json")
+    job_payload = job.model_dump(mode="json")
+    assert report_payload["mode"] == "overt"
+    assert job_payload["report"] == report_payload
+    assert Report.model_validate(report_payload) == report
+    assert Job.model_validate(job_payload) == job
