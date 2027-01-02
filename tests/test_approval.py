@@ -127,6 +127,94 @@ def test_request_expiry(store, monkeypatch):
         store.check(["hydra", "x"], approval_id=request_id)
 
 
+def test_duplicate_pending_requests_share_existing_request(store):
+    _rule(store, ["hydra"], "ask", match_type="argv_prefix")
+
+    with pytest.raises(approval.ApprovalRequired) as first:
+        store.check(["hydra", "x"])
+    with pytest.raises(approval.ApprovalRequired) as duplicate:
+        store.check(["hydra", "x"])
+
+    assert duplicate.value.request_id == first.value.request_id
+    assert len(store.requests(status="pending")) == 1
+
+
+@pytest.mark.parametrize(
+    ("method", "expected_status", "expected_action"),
+    [
+        ("approve", "approved", "allow"),
+        ("deny", "denied", "deny"),
+    ],
+)
+def test_direct_decisions_transition_pending_request(
+    store, method, expected_status, expected_action
+):
+    request = store.create_request(["hydra", "x"])
+
+    result = getattr(store, method)(
+        request["id"], decided_by="operator", note="reviewed"
+    )
+
+    assert result["status"] == expected_status
+    assert result["decided_by"] == "operator"
+    assert result["note"] == "reviewed"
+    assert result["decision"]["action"] == expected_action
+    assert result["decision"]["request_id"] == request["id"]
+
+
+@pytest.mark.parametrize(
+    ("first_method", "second_method", "status"),
+    [
+        ("approve", "approve", "approved"),
+        ("approve", "deny", "approved"),
+        ("deny", "deny", "denied"),
+        ("deny", "approve", "denied"),
+    ],
+)
+def test_repeated_or_conflicting_decisions_are_rejected(
+    store, first_method, second_method, status
+):
+    request = store.create_request(["hydra", "x"])
+    getattr(store, first_method)(request["id"])
+
+    with pytest.raises(approval.ApprovalError, match=f"already {status}"):
+        getattr(store, second_method)(request["id"])
+
+
+@pytest.mark.parametrize("method", ["approve", "deny"])
+def test_decision_for_unknown_request_is_rejected(store, method):
+    with pytest.raises(approval.ApprovalError, match="approval request not found"):
+        getattr(store, method)("Q-unknown")
+
+
+def test_expired_request_cannot_be_decided_with_faked_clock(store, monkeypatch):
+    class FakeDateTime:
+        current = approval.datetime(2025, 1, 1, tzinfo=approval.UTC)
+
+        @classmethod
+        def now(cls, tz=None):
+            return cls.current
+
+    monkeypatch.setattr(approval, "datetime", FakeDateTime)
+    monkeypatch.setenv("H4K_APPROVAL_TTL", "30")
+    request = store.create_request(["hydra", "x"])
+    FakeDateTime.current += approval.timedelta(seconds=31)
+    assert store.requests()[0]["status"] == "expired"
+
+    with pytest.raises(approval.ApprovalError, match="already expired"):
+        store.approve(request["id"])
+    assert store.get_request(request["id"])["status"] == "expired"
+
+
+def test_invalid_approval_inputs_are_rejected(store):
+    with pytest.raises(approval.ApprovalError, match="approval request not found"):
+        store.approve("")
+    with pytest.raises(approval.ApprovalError, match="approval request not found"):
+        store.deny("")
+    with pytest.raises(approval.ApprovalError):
+        store.add_rule("invalid action", "hydra", action="bogus")
+
+
 def test_redaction_in_requests_and_decisions(store):
     _rule(store, "hydra", "ask")
     with pytest.raises(approval.ApprovalRequired) as exc:
