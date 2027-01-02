@@ -537,3 +537,113 @@ def test_safe_cell_none_and_non_string_values() -> None:
     assert safe_cell(42) == "42"
     assert safe_cell(9.8) == "9.8"
     assert safe_cell("") == ""
+
+
+# ---- Unicode and column-order stability (issue #354) -----------------------
+
+UNICODE_VALUES = [
+    "héllo.example",  # accented Latin
+    " hosts 日本 ",  # CJK
+    "🔥 ransomware lead",  # non-BMP emoji
+    "‮mirror.example",  # bidi override mark
+    'café "quoted", comma',  # unicode mixed with comma + quote
+]
+
+
+def test_unicode_values_round_trip_through_csv() -> None:
+    values = UNICODE_VALUES
+    vulns = [
+        _vuln(
+            "h1",
+            "v0",
+            cwe=values[0],
+            module=values[1],
+            reference=values[2],
+            first_seen=values[3],
+        ),
+        _vuln("h2", values[4]),
+    ]
+    content = render_findings_csv(vulns)["content"]
+
+    by_host = {row["host"]: row for row in _rows(content)}
+    assert by_host["h1"]["cwe"] == values[0]
+    assert by_host["h1"]["module"] == values[1]
+    assert by_host["h1"]["reference"] == values[2]
+    assert by_host["h1"]["first_seen"] == values[3]
+    assert by_host["h2"]["finding"] == values[4]
+    # Unicode (incl. the comma/quote cell) stays inside physical records:
+    # header + exactly two.
+    assert len(content.splitlines()) == 3
+
+
+def test_column_order_is_stable_across_calls_and_inputs() -> None:
+    # The exported order is part of the handoff contract: downstream deltas,
+    # re-import and human review all index into these positions.
+    expected = [
+        "host",
+        "finding",
+        "severity",
+        "cwe",
+        "cvss_score",
+        "cvss_vector",
+        "suppressed",
+        "suppression_reason",
+        "suppression_expires_at",
+        "rescored",
+        "original_severity",
+        "rescore_actor",
+        "rescored_at",
+        "module",
+        "reference",
+        "first_seen",
+    ]
+    assert list(CSV_COLUMNS) == expected
+
+    inputs = [
+        [],
+        [_vuln("10.0.0.5", "solo")],
+        [
+            _vuln("10.0.0.5", "b", "critical", suppressed=True),
+            _vuln("10.0.0.6", "a", "low", override={"score": 5.1}),
+            _vuln("10.0.0.7", "c", None),
+        ],
+    ]
+    header = ",".join(expected)
+    for vulns in inputs:
+        out = render_findings_csv(vulns, suppressions=[{"host": "x", "name": "y"}])
+        assert out["columns"] == expected
+        assert out["content"].splitlines()[0] == header
+        for row in _rows(out["content"]):
+            assert list(row.keys()) == expected
+
+
+def test_render_is_deterministic_regardless_of_input_order() -> None:
+    vulns = [
+        _vuln("10.0.0.1", "zeta", "high"),
+        _vuln("10.0.0.2", "alpha", "critical"),
+        _vuln("10.0.0.3", "mid", "low"),
+    ]
+    forward = render_findings_csv(vulns)["content"]
+    # Unique severity/host/finding keys make the sort total, so the rendered
+    # bytes do not depend on input iteration order.
+    assert render_findings_csv(list(reversed(vulns)))["content"] == forward
+    # Same input, same bytes, twice.
+    assert render_findings_csv(vulns)["content"] == forward
+
+
+def test_carriage_return_prefix_is_normalized_not_escaped() -> None:
+    # safe_cell replaces CR/CRLF with spaces *before* the formula-prefix
+    # check, so a leading \r can never start a formula; it renders as a
+    # leading space instead of gaining an apostrophe.
+    vuln = _vuln(
+        "10.0.0.5",
+        "plain",
+        "high",
+        module="\rCarriage banner",
+        reference="\r\nCRLF banner",
+    )
+    row = _rows(render_findings_csv([vuln])["content"])[0]
+    assert row["module"] == " Carriage banner"
+    assert row["reference"] == " CRLF banner"
+    assert not row["module"].startswith("'")
+    assert not row["reference"].startswith("'")
